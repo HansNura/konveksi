@@ -567,14 +567,45 @@ Setiap halaman daftar, tabel, atau kartu ringkasan yang belum memuat baris data 
 
 ---
 
-## 7. Kebutuhan Non-Fungsional, Keamanan & Ketergantungan (*NFR & Prerequisites*)
+## 7. Analisis Kebutuhan Non-Fungsional Perangkat Lunak (*Non-Functional Requirements Analysis*)
 
-### 7.1 Keandalan, Ketersediaan & Pemeliharaan (*SLA & Reliability*)
+Bagian ini menjelaskan **kebutuhan perilaku (*behavioral & performance requirements*)** yang wajib dimiliki oleh perangkat lunak. Kebutuhan ini dirumuskan sebagai **kalimat pernyataan harapan (*expectation statements*) yang mengikat dan harus dipenuhi oleh tim implementasi / engineering** dalam membangun sistem operasional konveksi, mencakup aspek performa, efektivitas sumber daya, kemudahan penggunaan (*usability*), keamanan (*security*), serta dukungan lingkungan (*environment support*).
+
+---
+
+### 7.1 Matriks Kalimat Harapan Kebutuhan Non-Fungsional (Expectation Statements)
+
+| ID NFR | Kategori Kebutuhan | Parameter Perilaku Sistem | Kalimat Harapan untuk Tim Implementasi | Metrik Pengujian & Ambang Batas |
+| :--- | :--- | :--- | :--- | :--- |
+| **NFR-PERF-01** | **Performa** | Latensi Pemuatan Halaman (*Page Load*) | Perangkat lunak diharapkan mampu memuat halaman antarmuka tabel master dan daftar transaksi dengan cepat agar alur kerja operasional staf tidak terhambat. | Latensi respons (P95) $\le 1.5$ detik pada pagination 25 baris data. |
+| **NFR-PERF-02** | **Performa** | Kecepatan Parsing Batch CSV Presensi | Perangkat lunak diharapkan mampu memproses pengunggahan dan pemetaan berkas log presensi berukuran besar tanpa menyebabkan antarmuka mengalami *freeze* atau *timeout*. | Parsing 1.000 baris log $\le 3.0$ detik; parsing 10.000 baris log $\le 12.0$ detik. |
+| **NFR-PERF-03** | **Performa** | Kecepatan Kalkulasi Payroll Massal | Perangkat lunak diharapkan mampu mengkalkulasi seluruh komponen gaji dinamis (pokok, lembur, denda poin, kasbon) untuk ratusan pegawai secara serentak dalam hitungan detik. | Kalkulasi draf gaji untuk 200 pegawai aktif selesai dalam waktu $\le 8.0$ detik. |
+| **NFR-PERF-04** | **Performa** | Kecepatan Rendering Dokumen PDF | Perangkat lunak diharapkan mampu menghasilkan berkas cetak resmi (PO, Surat Jalan, SPK, Slip Gaji) secara instan saat tombol cetak ditekan oleh staf lapangan. | Single PDF generation $\le 2.0$ detik; Bulk 100 slip gaji via queue background $\le 45.0$ detik. |
+| **NFR-PERF-05** | **Performa** | Konkurensi Pengguna Aktif (*Concurrency*) | Perangkat lunak diharapkan mampu melayani akses simultan dari seluruh divisi (Admin, Gudang, Direksi) tanpa penurunan performa sistem yang signifikan. | Mendukung minimal 15 pengguna simultan secara bersamaan tanpa lonjakan latensi. |
+| **NFR-RES-01** | **Efektivitas Sumber Daya** | Efisiensi Memori & Beban Server | Tim implementasi diharapkan mengoptimasi alokasi RAM dan penggunaan CPU server, terutama saat menangani proses berat seperti parsing berkas atau ekspor data. | Konsumsi memori server $\le 512$ MB per proses worker; CPU utilization rata-rata $\le 60\%$. |
+| **NFR-RES-02** | **Efektivitas Sumber Daya** | Optimasi Query Database (*Query Efficiency*) | Perangkat lunak diharapkan menerapkan teknik *eager loading*, indeks database pada kolom pencarian/relasi asing, serta menghindari masalah *N+1 query*. | Tidak ada query N+1; eksekusi query transaksi database rata-rata $\le 50$ milidetik. |
+| **NFR-RES-03** | **Efektivitas Sumber Daya** | Efisiensi Penyimpanan Berkas (*Storage*) | Perangkat lunak diharapkan membatasi ukuran berkas upload dan mengompresi PDF arsip agar media penyimpanan server tidak cepat penuh. | Ukuran berkas PDF slip gaji rata-rata $\le 150$ KB; batas upload file log presensi dibatasi maksimal 10 MB. |
+| **NFR-USE-01** | **Kemudahan Penggunaan** | Kurva Pembelajaran Cepat (*Learnability*) | Perangkat lunak diharapkan memiliki alur navigasi yang intuitif sehingga staf gudang dan admin dapat mengoperasikan sistem tanpa memerlukan pelatihan teknis lebih dari 1 jam. | Pengguna baru dapat menyelesaikan 1 transaksi penerimaan barang mandiri dalam waktu $\le 3$ menit. |
+| **NFR-USE-02** | **Kemudahan Penggunaan** | Aksesibilitas Lapangan (*Field Usability*) | Antarmuka modul gudang diharapkan ramah sentuhan (*touch-friendly*) dan nyaman digunakan pada perangkat tablet dengan kondisi pencahayaan gudang konveksi yang dinamis. | Elemen tombol aksi minimal $44 \times 44\text{ px}$; ukuran font body minimal 14px; kontras rasio warna minimal 4.5:1 (WCAG AA). |
+| **NFR-USE-03** | **Kemudahan Penggunaan** | Kejelasan Pesan Kesalahan (*Error Clarity*) | Perangkat lunak diharapkan menyajikan pesan kesalahan (*error message*) dalam bahasa Indonesia yang manusiawi, solutif, dan bebas dari istilah teknis koding mentah. | Setiap pesan validasi wajib menyertakan: (1) letak kesalahan dan (2) tindakan perbaikan yang harus dilakukan. |
+| **NFR-USE-04** | **Kemudahan Penggunaan** | Penyajian Satuan Ganda (*Human-Readable*) | Perangkat lunak diharapkan menampilkan stok persediaan secara otomatis dalam format konversi gabungan yang lazim digunakan di konveksi (Roll + Meter). | Tampilan antarmuka menyajikan informasi format ganda: *"450 Meter [4 Roll + 50 Meter]"*. |
+| **NFR-SEC-01** | **Keamanan** | Proteksi Kredensial & Kriptografi Sandi | Perangkat lunak diharapkan mengamankan kata sandi pengguna menggunakan algoritma *hashing* yang teruji secara industri dan kebal terhadap serangan kamus (*dictionary attack*). | Sandi dienkripsi dengan algoritma Bcrypt (cost factor min 10) atau Argon2id; tidak ada sandi disimpan dalam teks biasa. |
+| **NFR-SEC-02** | **Keamanan** | Pencegahan Serangan Brute-Force & Bot | Perangkat lunak diharapkan mampu mendeteksi dan menangkal upaya pembobolan akun secara paksa pada antarmuka login. | Akun dikunci otomatis 15 menit setelah 5x gagal login berturut-turut; rate limiting 10 request/menit per IP. |
+| **NFR-SEC-03** | **Keamanan** | Integritas Transaksi (*Anti-Race Condition*) | Perangkat lunak diharapkan menjamin keakuratan saldo stok persediaan dan mencegah terjadinya angka stok negatif pada kondisi transaksi keluar bersamaan. | Operasi mutasi stok wajib dibungkus dalam blok ACID Transaction dengan *pessimistic locking* (`SELECT ... FOR UPDATE`). |
+| **NFR-SEC-04** | **Keamanan** | Anti-Manipulasi Data (*Immutability & Audit*) | Perangkat lunak diharapkan menjaga integritas histori transaksi masa lalu dan merekam seluruh rekam jejak aktivitas tanpa celah pengubahan secara sepihak. | Tabel log audit bersifat *append-only* (dilarang ada query UPDATE/DELETE); master data menggunakan mekanisme *Soft Delete*. |
+| **NFR-SEC-05** | **Keamanan** | Proteksi Tautan Dokumen Privat (*Document Security*) | Perangkat lunak diharapkan melindungi berkas PDF berisi data sensitif (seperti slip gaji pegawai) agar tidak bisa diakses sembarang orang tanpa login. | Tautan unduh PDF menggunakan *Signed Temporary URL* dengan masa kedaluwarsa maksimal 60 menit. |
+| **NFR-ENV-01** | **Dukungan Lingkungan** | Kompatibilitas Runtime & Database | Perangkat lunak diharapkan kompatibel dan dapat dijalankan secara optimal pada lingkungan server yang telah tersedia di infrastruktur lokal. | Beroperasi optimal pada runtime PHP 8.4+ / Node.js 22+, Composer 2.x, dan Database MariaDB 10.11+ / MySQL 8.0+. |
+| **NFR-ENV-02** | **Dukungan Lingkungan** | Dukungan Multi-Peramban (*Browser Support*) | Perangkat lunak diharapkan dapat diakses dengan tata letak visual yang presisi di seluruh peramban web modern tanpa memerlukan instalasi plugin tambahan. | Kompatibel penuh dengan Google Chrome 95+, Mozilla Firefox 95+, Microsoft Edge 95+, dan Apple Safari 15+. |
+| **NFR-ENV-03** | **Dukungan Lingkungan** | Ketahanan Jaringan Lemah (*Network Resilience*) | Perangkat lunak diharapkan toleran terhadap fluktuasi koneksi internet lokal di area pabrik/workshop konveksi tanpa merusak konsistensi data. | Dilengkapi mekanisme SOP *offline fallback* formulir fisik; waktu pemulihan koneksi tidak memicu duplikasi data saat sync ulang. |
+
+---
+
+### 7.2 Keandalan, Ketersediaan & Pemeliharaan (*SLA & Reliability*)
 - **Service Level Agreement (SLA) Ketersediaan:** Menjamin minimal **99.5% uptime** pada jam operasional kerja aktif konveksi (Senin–Sabtu, pukul 07:00–18:00 WIB).
 - **Jadwal Pemeliharaan Terjadwal (Maintenance Window):** Pemeliharaan server dan pembaruan rilis dilakukan eksklusif di luar jam kerja (Hari Minggu, pukul 22:00–02:00 WIB).
 - **Prosedur Cadangan Operasional (*Offline Fallback*):** Jika terjadi pemadaman koneksi internet lokal atau server mengalami downtime tak terduga, Staf Gudang mencatat mutasi fisik pada formulir fisik standar; data tersebut wajib diinput ke sistem maksimal 2 jam setelah konektivitas kembali normal.
 
-### 7.2 Tolok Ukur Kinerja Sistem (*Performance Latency Benchmarks*)
+### 7.3 Tolok Ukur Kinerja Sistem (*Performance Latency Benchmarks*)
 
 | Jenis Operasi / Permintaan Sistem | Target Latensi Maksimum (P95) | Kondisi Pengujian Beban |
 | :--- | :--- | :--- |
@@ -586,21 +617,21 @@ Setiap halaman daftar, tabel, atau kartu ringkasan yang belum memuat baris data 
 | Pembuatan Bulk PDF Slip Gaji (100 Slip) | $\le 45.0$ detik | Diproses melalui antrean latar belakang (*background job*)|
 | Pengguna Bersamaan (*Concurrent Users*) | Mendukung $\ge 15$ user simultan | 3 Admin + 8 Gudang + 2 Direksi + 2 Cadangan |
 
-### 7.3 Aksesibilitas & Kompatibilitas Peramban (*Accessibility & Browser Matrix*)
+### 7.4 Aksesibilitas & Kompatibilitas Peramban (*Accessibility & Browser Matrix*)
 - **Aksesibilitas Visual:** Kontras rasio warna minimal 4.5:1 untuk teks biasa dan 3:1 untuk teks besar/elemen UI grafis mengacu pada standar WCAG 2.1 Level AA. Ukuran font body text minimal 14px dan label formulir minimal 12px.
 - **Responsivitas Perangkat:** Mendukung resolusi layar Tablet Landscape ($1024 \times 768\text{ px}$) untuk operasional meja gudang serta Desktop Monitor Standar ($1280 \times 800\text{ px}$ hingga $1920 \times 1080\text{ px}$).
 - **Matriks Kompatibilitas Browser:**
   - *Didukung Penuh:* Google Chrome versi 95+, Mozilla Firefox versi 95+, Microsoft Edge versi 95+, dan Apple Safari versi 15+.
   - *Ditolak / Diblokir:* Internet Explorer (seluruh versi); sistem menampilkan halaman blokir ramah pengguna untuk menyarankan pembaruan browser.
 
-### 7.4 Strategi Pencadangan & Pemulihan Bencana (*Backup & Disaster Recovery*)
+### 7.5 Strategi Pencadangan & Pemulihan Bencana (*Backup & Disaster Recovery*)
 - **Frekuensi Pencadangan:** Pencadangan snapshot database otomatis dijalankan **setiap hari pada pukul 01:00 WIB**.
 - **Retensi Berkas Cadangan:** Berkas cadangan diarsipkan dengan kebijakan retensi *rolling 30 hari*.
 - **Target RPO (Recovery Point Objective):** Maksimal 24 jam (potensi kehilangan data terburuk terbatas pada transaksi 1 hari terakhir).
 - **Target RTO (Recovery Time Objective):** Maksimal 4 jam pemulihan penuh sistem hingga siap digunakan kembali oleh pengguna.
 - **Penyimpanan Dokumen PDF:** Dokumen PDF disimpan pada direktori terproteksi di local disk / Object Storage; tautan unduh diakses melalui enkripsi *Signed Temporary URL* dengan masa kedaluwarsa 60 menit.
 
-### 7.5 Matriks Ketergantungan Awal & Prasyarat (*Dependencies & Prerequisites*)
+### 7.6 Matriks Ketergantungan Awal & Prasyarat (*Dependencies & Prerequisites*)
 
 | Komponen Dependensi | Penanggung Jawab (*Owner*) | Target Penyelesaian | Dampak Kritis / Blocker |
 | :--- | :--- | :--- | :--- |
@@ -610,7 +641,7 @@ Setiap halaman daftar, tabel, atau kartu ringkasan yang belum memuat baris data 
 | Data Master Awal Bahan Kain & Vendor | Staf Gudang | Sebelum Sprint 2 | Blocker pengujian modul inventori |
 | Penyediaan Server VPS & Domain Web | Tim IT / Infrastruktur | Sebelum Sprint 4 | Blocker deployment & UAT |
 
-### 7.6 Panduan Inisialisasi & Data Seeding Sistem (*Initial Setup Sequence*)
+### 7.7 Panduan Inisialisasi & Data Seeding Sistem (*Initial Setup Sequence*)
 1. Eksekusi database migration awal otomatis membuat 1 akun bawaan: `Super Admin` (username: `admin_konveksi`, password wajib diganti saat login perdana).
 2. Urutan penginputan data master (*Seed Sequence*) yang disyaratkan agar relasi data konsisten:
    $$\text{Jadwal Kerja} \rightarrow \text{Role & Gaji} \rightarrow \text{Master Pegawai} \rightarrow \text{Satuan Barang} \rightarrow \text{Master Barang} \rightarrow \text{Vendor \& Pelanggan}$$
