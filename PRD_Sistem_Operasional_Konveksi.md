@@ -4,12 +4,53 @@
 | Metadata Proyek | Keterangan |
 | :--- | :--- |
 | **Nama Proyek** | Sistem Operasional & ERP Ringan Konveksi |
-| **Versi Dokumen** | 1.2 (Production-Ready — Hasil Resolusi Audit Komprehensif) |
+| **Versi Dokumen** | 1.4 (Production-Ready — Ratifikasi Basis Data PostgreSQL 16+ & Docker Coolify) |
 | **Status** | Approved for Execution / Ready for Development |
 | **Target Pengguna** | Admin Operasional, Staf Gudang, Direksi / Owner |
 | **Penyusun** | Senior Product Manager & System Analyst |
 | **Tanggal Efektif**| 30 November 2026 |
-| **Changelog v1.2** | Menambahkan: (1) Problem statement berbasis data riil & Business Alignment OKR, (2) Success Metrics (North Star, Primary, Leading, Guardrail) & Event Tracking Schema, (3) User Story Audit Trail Viewer (`US-AUDIT-01`) & Notifikasi In-App (`US-NOTIF-01`), (4) Skenario Concurrency & Database Locking (`SELECT FOR UPDATE`), (5) Matriks Komprehensif Penanganan Error Upload CSV, (6) Penanganan Gaji Nol/Negatif, (7) Sinkronisasi Matriks Hak Akses (RBAC) & Aturan Kontrol Void, (8) Standar Global Empty State, Pagination, & Search, (9) Hardening Keamanan (Account Lockout & Rate Limiting), (10) SLA Ketersediaan, Benchmark Latensi Lengkap, Browser Matrix, & Dependencies Setup. |
+| **Changelog v1.4** | Menambahkan: (1) Migrasi dan ratifikasi resmi basis data ke PostgreSQL 16+ (ACID, MVCC, JSONB, GIN indexing, dan Check Constraints), (2) Tumpukan teknologi terpadu Laravel 11 + Inertia.js v2 + React 18/19 (TypeScript) + Shadcn UI (MIT), (3) Panduan kesiapan server dan deployment kontainer produksi ke `sidewa-vps` via Coolify Git-Ops. |
+
+---
+
+## 📑 Daftar Isi
+
+- [1. Ringkasan Eksekutif & Penyelarasan Bisnis](#1-ringkasan-eksekutif--penyelarasan-bisnis)
+  - [1.1 Latar Belakang & Data Titik Masalah (*Pain Points*)](#11-latar-belakang--data-titik-masalah-pain-points)
+  - [1.2 Tujuan Sistem](#12-tujuan-sistem)
+  - [1.3 Penyelarasan Sasaran Bisnis (*Business Objectives Alignment / OKR*)](#13-penyelarasan-sasaran-bisnis-business-objectives-alignment--okr)
+  - [1.4 Batasan Ruang Lingkup (*Scope Boundaries*)](#14-batasan-ruang-lingkup-scope-boundaries)
+- [2. Metrik Keberhasilan & Rencana Analitik (*Success Metrics & Analytics*)](#2-metrik-keberhasilan--rencana-analitik-success-metrics--analytics)
+  - [2.1 Kerangka Metrik Keberhasilan (*Metrics Framework*)](#21-kerangka-metrik-keberhasilan-metrics-framework)
+  - [2.2 Skema Pelacakan Event (*Event Tracking Plan*)](#22-skema-pelacakan-event-event-tracking-plan)
+- [3. Profil Pengguna & Matriks Hak Akses (RBAC)](#3-profil-pengguna--matriks-hak-akses-rbac)
+  - [3.1 Profil Pengguna Mendalam (*Enriched User Personas*)](#31-profil-pengguna-mendalam-enriched-user-personas)
+  - [3.2 Matriks Hak Akses Definitif (*Definitive RBAC Matrix*)](#32-matriks-hak-akses-definitif-definitive-rbac-matrix)
+- [4. Analisis Kebutuhan Fungsional Perangkat Lunak](#4-analisis-kebutuhan-fungsional-perangkat-lunak)
+  - [4.1 Katalog & Matriks Kebutuhan Fungsional (*Functional Requirements Catalog*)](#41-katalog--matriks-kebutuhan-fungsional-functional-requirements-catalog)
+  - [4.2 Analisis Penyelesaian Masalah Pekerjaan Riil Melalui Perangkat Lunak](#42-analisis-penyelesaian-masalah-pekerjaan-riil-melalui-perangkat-lunak)
+  - [4.3 Spesifikasi Fungsional & Kriteria Penerimaan (*User Stories & BDD Acceptance Criteria*)](#43-spesifikasi-fungsional--kriteria-penerimaan-user-stories--bdd-acceptance-criteria)
+    - [4.3.1 Modul Autentikasi, Keamanan & Akun](#431-modul-autentikasi-keamanan--akun)
+    - [4.3.2 Modul Presensi & Penggajian Dinamis (Payroll)](#432-modul-presensi--penggajian-dinamis-payroll)
+    - [4.3.3 Modul Manajemen Inventori & Gudang](#433-modul-manajemen-inventori--gudang)
+    - [4.3.4 Modul Jejak Audit, Notifikasi & Laporan](#434-modul-jejak-audit-notifikasi--laporan)
+- [5. Arsitektur Alur Bisnis & Rekayasa Sistem (*System Engineering & Concurrency*)](#5-arsitektur-alur-bisnis--rekayasa-sistem-system-engineering--concurrency)
+  - [5.1 Diagram Logika Penggajian End-to-End](#51-diagram-logika-penggajian-end-to-end)
+  - [5.2 Spesifikasi Penanganan Persaingan Data (*Concurrency & Race Condition Handling*)](#52-spesifikasi-penanganan-persaingan-data-concurrency--race-condition-handling)
+  - [5.3 Arsitektur & Spesifikasi Tumpukan Teknologi (*Technology Stack Specification*)](#53-arsitektur--spesifikasi-tumpukan-teknologi-technology-stack-specification)
+- [6. Standar Desain Antarmuka Global (*Global UI Standards*)](#6-standar-desain-antarmuka-global-global-ui-standards)
+  - [6.1 Pedoman Tampilan Data Kosong (*Standard Empty States*)](#61-pedoman-tampilan-data-kosong-standard-empty-states)
+  - [6.2 Standar Navigasi Tabel, Pencarian & Paginasi](#62-standar-navigasi-tabel-pencarian--paginasi)
+  - [6.3 Panduan Tata Letak Antarmuka Kritis (*Wireframe Architecture Specifications*)](#63-panduan-tata-letak-antarmuka-kritis-wireframe-architecture-specifications)
+- [7. Analisis Kebutuhan Non-Fungsional Perangkat Lunak (*Non-Functional Requirements Analysis*)](#7-analisis-kebutuhan-non-fungsional-perangkat-lunak-non-functional-requirements-analysis)
+  - [7.1 Matriks Kalimat Harapan Kebutuhan Non-Fungsional (*Expectation Statements*)](#71-matriks-kalimat-harapan-kebutuhan-non-fungsional-expectation-statements)
+  - [7.2 Keandalan, Ketersediaan & Pemeliharaan (*SLA & Reliability*)](#72-keandalan-ketersediaan--pemeliharaan-sla--reliability)
+  - [7.3 Tolok Ukur Kinerja Sistem (*Performance Latency Benchmarks*)](#73-tolok-ukur-kinerja-sistem-performance-latency-benchmarks)
+  - [7.4 Aksesibilitas & Kompatibilitas Peramban (*Accessibility & Browser Matrix*)](#74-aksesibilitas--kompatibilitas-peramban-accessibility--browser-matrix)
+  - [7.5 Strategi Pencadangan & Pemulihan Bencana (*Backup & Disaster Recovery*)](#75-strategi-pencadangan--pemulihan-bencana-backup--disaster-recovery)
+  - [7.6 Matriks Ketergantungan Awal & Prasyarat (*Dependencies & Prerequisites*)](#76-matriks-ketergantungan-awal--prasyarat-dependencies--prerequisites)
+  - [7.7 Panduan Inisialisasi & Data Seeding Sistem (*Initial Setup Sequence*)](#77-panduan-inisialisasi--data-seeding-sistem-initial-setup-sequence)
+- [8. Jadwal Rilis & Pembagian Sprint (*Implementation Roadmap*)](#8-jadwal-rilis--pembagian-sprint-implementation-roadmap)
 
 ---
 
@@ -236,7 +277,7 @@ Secara operasional di lapangan, sistem konveksi ini dirancang khusus untuk memec
 
 ### 4.3 Spesifikasi Fungsional & Kriteria Penerimaan (*User Stories & BDD Acceptance Criteria*)
 
-### 4.1 Modul Autentikasi, Keamanan & Akun
+#### 4.3.1 Modul Autentikasi, Keamanan & Akun
 
 #### US-AUTH-01: Manajemen Akun Pengguna & Kebijakan Sandi
 - **User Story:** Sebagai Admin, saya ingin mengelola data akun pengguna sistem dengan standar keamanan ketat agar akses data operasional terisolasi sesuai wewenang.
@@ -256,7 +297,7 @@ Secara operasional di lapangan, sistem konveksi ini dirancang khusus untuk memec
 
 ---
 
-### 4.2 Modul Presensi & Penggajian Dinamis (Payroll)
+#### 4.3.2 Modul Presensi & Penggajian Dinamis (Payroll)
 
 #### US-PAY-01: Master Jadwal Kerja & Toleransi Keterlambatan
 - **User Story:** Sebagai Admin, saya ingin menetapkan konfigurasi jam kerja standar agar sistem dapat menghitung status keterlambatan dan pulang cepat secara otomatis dari log presensi.
@@ -332,7 +373,7 @@ Secara operasional di lapangan, sistem konveksi ini dirancang khusus untuk memec
 
 ---
 
-### 4.3 Modul Manajemen Inventori & Gudang
+#### 4.3.3 Modul Manajemen Inventori & Gudang
 
 #### US-INV-01: Master Barang, Atribut & Konversi Multi-Satuan (*Unit Conversion*)
 - **Kriteria Penerimaan:**
@@ -397,7 +438,7 @@ Secara operasional di lapangan, sistem konveksi ini dirancang khusus untuk memec
 
 ---
 
-### 4.4 Modul Jejak Audit, Notifikasi & Laporan
+#### 4.3.4 Modul Jejak Audit, Notifikasi & Laporan
 
 #### US-AUDIT-01: Penampil Jejak Audit (*Audit Trail Viewer*)
 - **User Story:** Sebagai Admin atau Direksi, saya ingin memeriksa log riwayat seluruh perubahan data kritis agar dapat melakukan investigasi forensik jika terjadi perbedaan data atau dugaan manipulasi.
@@ -484,6 +525,59 @@ Untuk mencegah anomali data persediaan dan transaksi ganda pada lingkungan multi
 - Tombol aksi kritis pada sisi frontend (tombol *"Approve Gaji"*, *"Approve Opname"*, dan *"Simpan Transaksi"*) otomatis dinonaktifkan (*disabled + loading spinner*) seketika setelah klik pertama.
 - Permintaan API ke backend menyertakan *Client-Generated Idempotency Key* (UUID v4) pada header `X-Idempotency-Key`.
 - Backend memvalidasi status dokumen pada database: Jika status telah berubah menjadi `APPROVED`, permintaan duplikat seketika diabaikan tanpa memproses ulang jurnal.
+
+### 5.3 Arsitektur & Spesifikasi Tumpukan Teknologi (*Technology Stack Specification*)
+
+Untuk memenuhi seluruh kebutuhan fungsional (24 use cases), keandalan konkurensi data, dan kecepatan pengembangan internal konveksi, sistem menggunakan arsitektur **Modern Monolith** terintegrasi:
+
+```
++---------------------------------------------------------------------------------------+
+|                                FRONTEND LAYER (CLIENT)                                |
+|  React 18/19 (TypeScript) + Inertia.js v2 Client + Tailwind CSS + Shadcn UI (Radix)   |
+|  - TanStack Table v8 (Data Table Presensi & Mutasi)                                   |
+|  - Recharts (Visualisasi Dasbor Eksekutif Direksi)                                    |
+|  - Lucide React (Sistem Ikonografi Standar)                                           |
++-------------------------------------------+-------------------------------------------+
+                                            |
+                                            | (Inertia HTTP Protocol / JSON Protocol)
+                                            v
++---------------------------------------------------------------------------------------+
+|                                BACKEND LAYER (SERVER)                                 |
+|  Laravel 11.x (PHP 8.4+)                                                              |
+|  - Routing, Middleware & Form Request Validation                                      |
+|  - Eloquent ORM + Pessimistic Row Locking (`SELECT ... FOR UPDATE`)                   |
+|  - Spatie Laravel-Permission (RBAC 3 Peran: Admin, Gudang, Direksi)                   |
+|  - Laravel Queue & Worker (Background Ingestion CSV & Bulk PDF)                       |
+|  - Laravel Excel / OpenSpout (Streaming Parser CSV Fingerprint & Excel Exporter)      |
+|  - Barryvdh DomPDF / Spatie Browsershot (Generator Slip Gaji, PO, SPK, Surat Jalan)   |
+|  - HttpOnly Cookie Session Guard (Proteksi Token XSS & Brute Force Lockout)           |
++-------------------------------------------+-------------------------------------------+
+                                            |
+                                            | (ACID Transactions & MVCC Concurrency Engine)
+                                            v
++---------------------------------------------------------------------------------------+
+|                                 DATABASE & STORAGE                                    |
+|  - Database: PostgreSQL 16+ (ACID, MVCC, JSONB, GIN & B-Tree Indexes)                 |
+|  - Cache & Queue Driver: Redis / Database Driver                                      |
+|  - Dokumen Storage: Local Encrypted Storage / Object Storage (Signed Temporary URL)  |
++---------------------------------------------------------------------------------------+
+```
+
+#### 1. Rincian Komponen Arsitektur Utama
+
+| Layer / Domain | Teknologi Terpilih | Justifikasi Teknis & Keselarasan Sistem |
+| :--- | :--- | :--- |
+| **Backend Framework** | **Laravel 11.x (PHP 8.4+)** | Ekosistem enterprise paling matang untuk aplikasi ERP. Menyediakan transaksi database ACID, abstraksi Queue latar belakang, sistem otentikasi sesi bawaan, serta manajemen event/audit trail yang tangguh. |
+| **Frontend Library** | **React 18 / 19 (TypeScript)** | Menangani antarmuka tabel dinamis berkepadatan tinggi (koreksi presensi massal, matriks komponen gaji, kalkulasi otomatis baris PO/Surat Jalan) dengan performa render optimal. |
+| **Pola Integrasi (Glue)** | **Inertia.js v2** | Menghubungkan Laravel dan React sebagai *Single-Page Application (SPA)* tanpa perlu membangun REST API terpisah. Memberikan kecepatan delivery 2x lipat, navigasi tanpa reload halaman, dan eliminasi kompleksitas sinkronisasi state/token. |
+| **Sistem Desain & UI** | **Tailwind CSS + Shadcn UI** | Komponen UI modular berbasis **Radix UI Primitives** (100% Free & Open-Source berlisensi MIT). Komponen disalin langsung ke codebase proyek (`resources/js/components/ui/`), memberikan kendali penuh terhadap penyesuaian gaya tabel operasional, modal dialog, dan kartu KPI. |
+| **Ikonografi** | **Lucide React** | Pustaka ikon SVG modern, ringan, dan konsisten di seluruh modul. |
+| **Basis Data Relasional** | **PostgreSQL 16+** | Standar basis data enterprise dengan dukungan penuh transaksi ACID, MVCC concurrency, tipe data JSONB terindeks GIN untuk audit trail, check constraints fisik (stok $\ge 0$), dan penguncian baris pesimis (*pessimistic row locking*). |
+| **Tabel Data Kompleks** | **TanStack Table v8** | Menangani paginasi, pengurutan (*sorting*), dan pemfilteran multi-kolom secara mulus pada data ribuan log scan fingerprint dan mutasi stok. |
+| **Visualisasi Dasbor** | **Recharts** | Pustaka grafik deklaratif berbasis SVG untuk menyajikan tren pengeluaran gaji bulanan, denda keterlambatan, dan komposisi aset gudang bagi Direksi. |
+| **Otorisasi & Keamanan** | **Spatie Laravel-Permission** | Mengisolasi akses menu dan aksi operasional secara ketat sesuai 3 persona (Admin, Staf Gudang, Direksi) dengan *Gate* dan *Policies*. |
+| **Pengolahan Dokumen** | **Laravel-DomPDF / Browsershot** | Kompilasi template HTML/CSS berstandar cetak presisi ke format PDF untuk Slip Gaji, PO Vendor, Surat Jalan, dan SPK Bahan. |
+| **Pemrosesan CSV & Excel** | **Laravel Excel (Maatwebsite) / OpenSpout** | Memproses ingestion file CSV presensi puluhan ribu baris secara *memory-efficient* (streaming chunk) dan ekspor laporan keuangan. |
 
 ---
 
@@ -594,7 +688,7 @@ Bagian ini menjelaskan **kebutuhan perilaku (*behavioral & performance requireme
 | **NFR-SEC-03** | **Keamanan** | Integritas Transaksi (*Anti-Race Condition*) | Perangkat lunak diharapkan menjamin keakuratan saldo stok persediaan dan mencegah terjadinya angka stok negatif pada kondisi transaksi keluar bersamaan. | Operasi mutasi stok wajib dibungkus dalam blok ACID Transaction dengan *pessimistic locking* (`SELECT ... FOR UPDATE`). |
 | **NFR-SEC-04** | **Keamanan** | Anti-Manipulasi Data (*Immutability & Audit*) | Perangkat lunak diharapkan menjaga integritas histori transaksi masa lalu dan merekam seluruh rekam jejak aktivitas tanpa celah pengubahan secara sepihak. | Tabel log audit bersifat *append-only* (dilarang ada query UPDATE/DELETE); master data menggunakan mekanisme *Soft Delete*. |
 | **NFR-SEC-05** | **Keamanan** | Proteksi Tautan Dokumen Privat (*Document Security*) | Perangkat lunak diharapkan melindungi berkas PDF berisi data sensitif (seperti slip gaji pegawai) agar tidak bisa diakses sembarang orang tanpa login. | Tautan unduh PDF menggunakan *Signed Temporary URL* dengan masa kedaluwarsa maksimal 60 menit. |
-| **NFR-ENV-01** | **Dukungan Lingkungan** | Kompatibilitas Runtime & Database | Perangkat lunak diharapkan kompatibel dan dapat dijalankan secara optimal pada lingkungan server yang telah tersedia di infrastruktur lokal. | Beroperasi optimal pada runtime PHP 8.4+ / Node.js 22+, Composer 2.x, dan Database MariaDB 10.11+ / MySQL 8.0+. |
+| **NFR-ENV-01** | **Dukungan Lingkungan** | Kompatibilitas Runtime & Database | Perangkat lunak diharapkan kompatibel dan dapat dijalankan secara optimal pada lingkungan server yang telah tersedia di infrastruktur lokal. | Beroperasi optimal pada runtime PHP 8.4+ / Node.js 22+, Composer 2.x, dan Database PostgreSQL 16+ (PostgreSQL Client & `pdo_pgsql`). |
 | **NFR-ENV-02** | **Dukungan Lingkungan** | Dukungan Multi-Peramban (*Browser Support*) | Perangkat lunak diharapkan dapat diakses dengan tata letak visual yang presisi di seluruh peramban web modern tanpa memerlukan instalasi plugin tambahan. | Kompatibel penuh dengan Google Chrome 95+, Mozilla Firefox 95+, Microsoft Edge 95+, dan Apple Safari 15+. |
 | **NFR-ENV-03** | **Dukungan Lingkungan** | Ketahanan Jaringan Lemah (*Network Resilience*) | Perangkat lunak diharapkan toleran terhadap fluktuasi koneksi internet lokal di area pabrik/workshop konveksi tanpa merusak konsistensi data. | Dilengkapi mekanisme SOP *offline fallback* formulir fisik; waktu pemulihan koneksi tidak memicu duplikasi data saat sync ulang. |
 
@@ -639,7 +733,7 @@ Bagian ini menjelaskan **kebutuhan perilaku (*behavioral & performance requireme
 | Sampel Berkas Ekspor CSV Fingerprint | Admin Konveksi | Sebelum Sprint 3 | Blocker parser column mapping |
 | Data Master Awal Pegawai & Role | Bagian HR / Admin | Sebelum Sprint 1 | Blocker data seeding master data |
 | Data Master Awal Bahan Kain & Vendor | Staf Gudang | Sebelum Sprint 2 | Blocker pengujian modul inventori |
-| Penyediaan Server VPS & Domain Web | Tim IT / Infrastruktur | Sebelum Sprint 4 | Blocker deployment & UAT |
+| Penyediaan Server VPS & Domain Web | Tim IT / Infrastruktur | **TERSEDIA (Ready di sidewa-vps)** | Server aktif (Ubuntu 24.04, 4 vCPU, 4GB RAM, Docker + Coolify v4 + Traefik Auto-SSL). Rujukan teknis: `docs/DEPLOYMENT_GUIDE.md` |
 
 ### 7.7 Panduan Inisialisasi & Data Seeding Sistem (*Initial Setup Sequence*)
 1. Eksekusi database migration awal otomatis membuat 1 akun bawaan: `Super Admin` (username: `admin_konveksi`, password wajib diganti saat login perdana).

@@ -37,12 +37,18 @@ Aplikasi web terpusat untuk mengelola operasional pabrik konveksi dan garmen ska
 
 ---
 
-## 📄 Dokumentasi Proyek
+## 📚 Dokumentasi Lengkap Proyek
 
-Dokumentasi spesifikasi lengkap produk telah disusun dan disahkan pada dokumen PRD:
+Dokumentasi spesifikasi produk, analisis rekayasa sistem, diagram permodelan, dan perancangan basis data telah disusun secara komprehensif:
 
-- **Product Requirements Document (PRD v1.2):** [PRD_Sistem_Operasional_Konveksi.md](PRD_Sistem_Operasional_Konveksi.md)
-- **Format Dokumen Microsoft Word (.docx):** [PRD_Sistem_Operasional_Konveksi.docx](PRD_Sistem_Operasional_Konveksi.docx)
+| Dokumen | Format / Lokasi | Deskripsi Singkat |
+| :--- | :--- | :--- |
+| **Product Requirements Document (PRD v1.4)** | [PRD_Sistem_Operasional_Konveksi.md](PRD_Sistem_Operasional_Konveksi.md) | Dokumen induk spesifikasi produk, OKR bisnis, metrik sukses, 24 kebutuhan fungsional & non-fungsional, matriks RBAC, basis data PostgreSQL 16+, tumpukan teknologi resmi, dan roadmap. |
+| **Use Case Diagram** | [docs/USE_CASE_DIAGRAM.md](docs/USE_CASE_DIAGRAM.md) | Pemetaan visual use case diagram berbasis Mermaid per batasan aktor (Admin, Staf Gudang, Direksi) beserta relasi *include* & *extend*. |
+| **Use Case Specifications** | [docs/USE_CASE_SPECIFICATIONS.md](docs/USE_CASE_SPECIFICATIONS.md) | Uraian spesifikasi tabel standar untuk seluruh 24 use case (Aktor, Pre-condition, Post-condition, Basic Path, dan Alternative Path). |
+| **Activity Diagrams** | [docs/ACTIVITY_DIAGRAMS.md](docs/ACTIVITY_DIAGRAMS.md) | 24 diagram aktivitas visual swimlane Mermaid menggambarkan alur interaksi Aktor vs Sistem, percabangan logika, validasi, dan locking data. |
+| **Perancangan Data & ERD** | [docs/DATABASE_DESIGN_ERD.md](docs/DATABASE_DESIGN_ERD.md) | Desain basis data konseptual & fisikal, Entity Relationship Diagram (ERD), kamus data komprehensif 16 tabel relasional, serta skrip DDL SQL resmi PostgreSQL 16+. |
+| **Panduan Deployment & Kesiapan VPS** | [docs/DEPLOYMENT_GUIDE.md](docs/DEPLOYMENT_GUIDE.md) | Panduan deployment kontainer produksi ke server `sidewa-vps` (Docker Multi-Stage, Coolify Git-Ops, Traefik Auto-SSL, Environment Variables, & Backup/Restore). |
 
 ---
 
@@ -56,12 +62,26 @@ Dokumentasi spesifikasi lengkap produk telah disusun dan disahkan pada dokumen P
 
 ---
 
-## 🛠️ Rekomendasi Tech Stack
+## 🛠️ Tumpukan Teknologi Resmi (*Official Tech Stack*)
 
-- **Backend:** Node.js (NestJS / Express) atau PHP (Laravel 11)
-- **Database:** PostgreSQL atau MySQL 8.0 (ACID Compliant)
-- **Frontend:** React.js / Next.js atau Vue 3 / Inertia.js dengan Tailwind CSS
-- **PDF Engine:** Puppeteer / Chromium Headless atau DomPDF
+Sistem dibangun menggunakan pendekatan arsitektur **Modern Monolith Terintegrasi** yang mengombinasikan keandalan transaksi backend dengan reaktivitas tinggi antarmuka pengguna:
+
+- **Arsitektur Utama:** Modern Integrated Monolith via **Laravel 11 + Inertia.js v2 + React**
+- **Backend Framework:** PHP 8.4+ / **Laravel 11.x**
+  - **ORM & Locking:** Eloquent ORM dengan *Pessimistic Row Locking* (`SELECT ... FOR UPDATE`) & Database Transactions
+  - **Otorisasi & Keamanan:** `spatie/laravel-permission` (RBAC), HttpOnly Session Guard, Rate Limiting, Brute-Force Lockout
+  - **Background Worker:** Laravel Queue & Jobs (Database / Redis Driver) untuk pemrosesan file CSV besar dan bulk PDF
+- **Frontend SPA & UI:** **React 18 / 19 (TypeScript)**
+  - **Client-Side Adapter:** `@inertiajs/react` v2 (navigasi SPA secepat kilat tanpa full page reload)
+  - **Styling:** Tailwind CSS v3/v4 + PostCSS
+  - **Sistem Komponen:** **Shadcn UI** (berbasis *Radix UI Primitives*, 100% Free & Open-Source berlisensi MIT)
+  - **Ikonografi:** Lucide React
+  - **Tabel Kompleks:** TanStack Table v8 (Data Table log presensi, mutasi persediaan, dan approval payroll)
+  - **Visualisasi Dasbor:** Recharts (Grafik analitik penggajian dan valuasi aset gudang Direksi)
+- **Basis Data (Database):** **PostgreSQL 16+** (ACID Transactions, MVCC Concurrency, JSONB GIN Indexing, Check Constraints)
+- **Pengolahan Dokumen & Data:**
+  - **Generator Dokumen PDF:** `barryvdh/laravel-dompdf` / `spatie/browsershot` (Puppeteer)
+  - **Ingestion & Export Excel/CSV:** `maatwebsite/excel` (Laravel Excel) / `openspout/openspout` (Streaming CSV parsing)
 
 ---
 

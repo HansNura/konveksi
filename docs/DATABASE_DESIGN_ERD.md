@@ -475,7 +475,7 @@ erDiagram
 
 ## 3. Kamus Data & Spesifikasi Struktur Tabel Fisik (*Data Dictionary*)
 
-Berikut adalah kamus data terperinci untuk setiap tabel pada skema basis data MariaDB 10.11+ / MySQL 8.0+:
+Berikut adalah kamus data terperinci untuk setiap tabel pada skema basis data **PostgreSQL 16+** (kompatibel penuh dengan Laravel 11 Eloquent Migrations):
 
 ### 3.1 Domain Keamanan & Pengguna
 
@@ -925,108 +925,363 @@ Menyimpan pencatatan pembatalan transaksi inventori yang berusia $\le 24$ jam.
 
 ---
 
-## 4. Skrip Migrasi DDL Fisik (*SQL DDL Migration Script*)
+## 4. Skrip Migrasi DDL Fisik (*SQL DDL Migration Script - PostgreSQL 16+*)
 
-Berikut adalah cuplikan sintaks SQL DDL berstandar MariaDB 10.11+ / MySQL 8.0+ yang siap dijalankan sebagai migrasi database awal:
+Berikut adalah sintaks SQL DDL berstandar **PostgreSQL 16+** yang siap dijalankan sebagai migrasi database awal (kompatibel penuh dengan Laravel 11 Migration Engine):
 
 ```sql
+-- ============================================================================
+-- EKSTENSI & ENUM TYPES POSTGRESQL
+-- ============================================================================
+CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+
+CREATE TYPE user_role AS ENUM ('ADMIN', 'GUDANG', 'DIREKSI');
+CREATE TYPE po_status AS ENUM ('ORDERED', 'PARTIALLY_RECEIVED', 'COMPLETED', 'CANCELLED');
+CREATE TYPE gr_status AS ENUM ('RECEIVED', 'VERIFIED');
+CREATE TYPE do_status AS ENUM ('PREPARED', 'IN_TRANSIT', 'DELIVERED', 'RETURNED');
+CREATE TYPE opname_status AS ENUM ('DRAFT', 'WAITING_APPROVAL', 'APPROVED', 'REJECTED');
+CREATE TYPE opname_reason AS ENUM ('SUSUT', 'CACAT', 'RUSAK', 'HILANG', 'KOREKSI');
+CREATE TYPE payroll_status AS ENUM ('DRAFT', 'SUBMITTED_FOR_APPROVAL', 'APPROVED', 'REJECTED');
+CREATE TYPE attendance_status AS ENUM ('HADIR', 'TERLAMBAT_1', 'TERLAMBAT_2', 'PULANG_CEPAT', 'IZIN', 'SAKIT', 'ALPA', 'DINAS_LUAR');
+
 -- ============================================================================
 -- 1. MODUL AUTENTIKASI, AKUN & AUDIT TRAIL
 -- ============================================================================
 CREATE TABLE users (
-    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    id BIGSERIAL PRIMARY KEY,
     username VARCHAR(50) NOT NULL UNIQUE,
     password_hash VARCHAR(255) NOT NULL,
     full_name VARCHAR(100) NOT NULL,
-    role ENUM('ADMIN', 'GUDANG', 'DIREKSI') NOT NULL DEFAULT 'GUDANG',
+    role user_role NOT NULL DEFAULT 'GUDANG',
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
-    failed_login_attempts INT UNSIGNED NOT NULL DEFAULT 0,
-    locked_until DATETIME NULL,
+    failed_login_attempts INT NOT NULL DEFAULT 0,
+    locked_until TIMESTAMPTZ NULL,
     must_change_password BOOLEAN NOT NULL DEFAULT FALSE,
-    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    INDEX idx_users_role (role)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX idx_users_role ON users(role);
 
 CREATE TABLE audit_trail_logs (
-    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    user_id BIGINT UNSIGNED NULL,
+    id BIGSERIAL PRIMARY KEY,
+    user_id BIGINT NULL REFERENCES users(id) ON DELETE SET NULL,
     action VARCHAR(30) NOT NULL,
     module VARCHAR(50) NOT NULL,
     record_id VARCHAR(100) NULL,
-    old_values JSON NULL,
-    new_values JSON NULL,
+    old_values JSONB NULL,
+    new_values JSONB NULL,
     ip_address VARCHAR(45) NULL,
     user_agent TEXT NULL,
-    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    INDEX idx_audit_user_id (user_id),
-    INDEX idx_audit_module_created (module, created_at),
-    CONSTRAINT fk_audit_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX idx_audit_user_id ON audit_trail_logs(user_id);
+CREATE INDEX idx_audit_module_created ON audit_trail_logs(module, created_at DESC);
+CREATE INDEX idx_audit_old_values_gin ON audit_trail_logs USING gin (old_values);
+CREATE INDEX idx_audit_new_values_gin ON audit_trail_logs USING gin (new_values);
 
 -- ============================================================================
 -- 2. MODUL INVENTORI & PENGADAAN (DILENGKAPI PESSIMISTIC LOCKING & CONVERSION)
 -- ============================================================================
 CREATE TABLE item_categories (
-    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    id BIGSERIAL PRIMARY KEY,
     code VARCHAR(30) NOT NULL UNIQUE,
     name VARCHAR(100) NOT NULL,
     description TEXT NULL,
-    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 
 CREATE TABLE inventory_items (
-    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    id BIGSERIAL PRIMARY KEY,
     sku VARCHAR(50) NOT NULL UNIQUE,
     name VARCHAR(150) NOT NULL,
-    category_id BIGINT UNSIGNED NOT NULL,
+    category_id BIGINT NOT NULL REFERENCES item_categories(id) ON DELETE RESTRICT,
     color VARCHAR(50) NULL,
     size VARCHAR(20) NULL,
-    hpp_price DECIMAL(15,2) NOT NULL DEFAULT 0.00,
-    sale_price DECIMAL(15,2) NULL,
+    hpp_price NUMERIC(15,2) NOT NULL DEFAULT 0.00,
+    sale_price NUMERIC(15,2) NULL,
     base_unit VARCHAR(20) NOT NULL DEFAULT 'METER',
-    reorder_point DECIMAL(12,2) NOT NULL DEFAULT 0.00,
-    current_stock DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+    reorder_point NUMERIC(12,2) NOT NULL DEFAULT 0.00,
+    current_stock NUMERIC(12,2) NOT NULL DEFAULT 0.00,
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
-    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    deleted_at DATETIME NULL,
-    INDEX idx_items_category (category_id),
-    INDEX idx_items_reorder_alert (current_stock, reorder_point),
-    CONSTRAINT chk_stock_non_negative CHECK (current_stock >= 0.00),
-    CONSTRAINT fk_items_category FOREIGN KEY (category_id) REFERENCES item_categories(id) ON DELETE RESTRICT
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    deleted_at TIMESTAMPTZ NULL,
+    CONSTRAINT chk_stock_non_negative CHECK (current_stock >= 0.00)
+);
+CREATE INDEX idx_items_category ON inventory_items(category_id);
+CREATE INDEX idx_items_reorder_alert ON inventory_items(current_stock, reorder_point);
 
 CREATE TABLE item_units (
-    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    item_id BIGINT UNSIGNED NOT NULL,
+    id BIGSERIAL PRIMARY KEY,
+    item_id BIGINT NOT NULL REFERENCES inventory_items(id) ON DELETE CASCADE,
     unit_name VARCHAR(30) NOT NULL,
-    conversion_ratio DECIMAL(10,4) NOT NULL DEFAULT 1.0000,
+    conversion_ratio NUMERIC(10,4) NOT NULL DEFAULT 1.0000,
     is_purchase_unit BOOLEAN NOT NULL DEFAULT TRUE,
-    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    UNIQUE KEY uk_item_unit (item_id, unit_name),
-    CONSTRAINT fk_units_item FOREIGN KEY (item_id) REFERENCES inventory_items(id) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_item_unit UNIQUE (item_id, unit_name)
+);
+
+CREATE TABLE vendors (
+    id BIGSERIAL PRIMARY KEY,
+    code VARCHAR(30) NOT NULL UNIQUE,
+    name VARCHAR(150) NOT NULL,
+    pic_name VARCHAR(100) NULL,
+    phone VARCHAR(30) NULL,
+    address TEXT NULL,
+    term_of_payment VARCHAR(50) NULL DEFAULT 'CASH',
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE purchase_orders (
+    id BIGSERIAL PRIMARY KEY,
+    po_number VARCHAR(50) NOT NULL UNIQUE,
+    vendor_id BIGINT NOT NULL REFERENCES vendors(id) ON DELETE RESTRICT,
+    order_date DATE NOT NULL,
+    expected_delivery_date DATE NULL,
+    status po_status NOT NULL DEFAULT 'ORDERED',
+    total_amount NUMERIC(15,2) NOT NULL DEFAULT 0.00,
+    notes TEXT NULL,
+    created_by BIGINT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX idx_po_vendor ON purchase_orders(vendor_id);
+CREATE INDEX idx_po_status ON purchase_orders(status);
+
+CREATE TABLE purchase_order_items (
+    id BIGSERIAL PRIMARY KEY,
+    purchase_order_id BIGINT NOT NULL REFERENCES purchase_orders(id) ON DELETE CASCADE,
+    item_id BIGINT NOT NULL REFERENCES inventory_items(id) ON DELETE RESTRICT,
+    unit_name VARCHAR(30) NOT NULL,
+    ordered_qty NUMERIC(12,2) NOT NULL,
+    received_qty NUMERIC(12,2) NOT NULL DEFAULT 0.00,
+    unit_price NUMERIC(15,2) NOT NULL DEFAULT 0.00,
+    subtotal NUMERIC(15,2) NOT NULL DEFAULT 0.00,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE goods_receipts (
+    id BIGSERIAL PRIMARY KEY,
+    gr_number VARCHAR(50) NOT NULL UNIQUE,
+    purchase_order_id BIGINT NOT NULL REFERENCES purchase_orders(id) ON DELETE RESTRICT,
+    receipt_date DATE NOT NULL,
+    delivery_note_ref VARCHAR(100) NULL,
+    received_by BIGINT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    notes TEXT NULL,
+    status gr_status NOT NULL DEFAULT 'RECEIVED',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE goods_receipt_items (
+    id BIGSERIAL PRIMARY KEY,
+    goods_receipt_id BIGINT NOT NULL REFERENCES goods_receipts(id) ON DELETE CASCADE,
+    item_id BIGINT NOT NULL REFERENCES inventory_items(id) ON DELETE RESTRICT,
+    unit_name VARCHAR(30) NOT NULL,
+    received_qty NUMERIC(12,2) NOT NULL,
+    conversion_ratio NUMERIC(10,4) NOT NULL DEFAULT 1.0000,
+    base_qty NUMERIC(12,2) NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE delivery_orders (
+    id BIGSERIAL PRIMARY KEY,
+    do_number VARCHAR(50) NOT NULL UNIQUE,
+    customer_name VARCHAR(150) NOT NULL,
+    customer_phone VARCHAR(30) NULL,
+    destination_address TEXT NOT NULL,
+    delivery_date DATE NOT NULL,
+    expedition_name VARCHAR(100) NULL,
+    vehicle_plate_number VARCHAR(20) NULL,
+    status do_status NOT NULL DEFAULT 'PREPARED',
+    notes TEXT NULL,
+    created_by BIGINT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE delivery_order_items (
+    id BIGSERIAL PRIMARY KEY,
+    delivery_order_id BIGINT NOT NULL REFERENCES delivery_orders(id) ON DELETE CASCADE,
+    item_id BIGINT NOT NULL REFERENCES inventory_items(id) ON DELETE RESTRICT,
+    shipped_qty NUMERIC(12,2) NOT NULL,
+    unit_name VARCHAR(30) NOT NULL DEFAULT 'PCS',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 
 CREATE TABLE inventory_ledger (
-    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    item_id BIGINT UNSIGNED NOT NULL,
+    id BIGSERIAL PRIMARY KEY,
+    item_id BIGINT NOT NULL REFERENCES inventory_items(id) ON DELETE RESTRICT,
     transaction_type VARCHAR(30) NOT NULL,
     reference_type VARCHAR(50) NOT NULL,
-    reference_id BIGINT UNSIGNED NOT NULL,
+    reference_id BIGINT NOT NULL,
     reference_number VARCHAR(50) NOT NULL,
-    qty_in DECIMAL(12,2) NOT NULL DEFAULT 0.00,
-    qty_out DECIMAL(12,2) NOT NULL DEFAULT 0.00,
-    balance_after DECIMAL(12,2) NOT NULL,
-    unit_hpp DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+    qty_in NUMERIC(12,2) NOT NULL DEFAULT 0.00,
+    qty_out NUMERIC(12,2) NOT NULL DEFAULT 0.00,
+    balance_after NUMERIC(12,2) NOT NULL,
+    unit_hpp NUMERIC(15,2) NOT NULL DEFAULT 0.00,
     notes TEXT NULL,
-    created_by BIGINT UNSIGNED NOT NULL,
-    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    INDEX idx_ledger_item_time (item_id, created_at DESC),
-    INDEX idx_ledger_reference (reference_type, reference_id),
-    CONSTRAINT fk_ledger_item FOREIGN KEY (item_id) REFERENCES inventory_items(id) ON DELETE RESTRICT,
-    CONSTRAINT fk_ledger_user FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE RESTRICT
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    created_by BIGINT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX idx_ledger_item_time ON inventory_ledger(item_id, created_at DESC);
+CREATE INDEX idx_ledger_reference ON inventory_ledger(reference_type, reference_id);
+
+CREATE TABLE stock_opnames (
+    id BIGSERIAL PRIMARY KEY,
+    opname_number VARCHAR(50) NOT NULL UNIQUE,
+    opname_date DATE NOT NULL,
+    status opname_status NOT NULL DEFAULT 'DRAFT',
+    total_discrepancy_valuation NUMERIC(15,2) NOT NULL DEFAULT 0.00,
+    created_by BIGINT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    approved_by BIGINT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    approved_at TIMESTAMPTZ NULL,
+    rejection_notes TEXT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE stock_opname_items (
+    id BIGSERIAL PRIMARY KEY,
+    stock_opname_id BIGINT NOT NULL REFERENCES stock_opnames(id) ON DELETE CASCADE,
+    item_id BIGINT NOT NULL REFERENCES inventory_items(id) ON DELETE RESTRICT,
+    system_stock_qty NUMERIC(12,2) NOT NULL,
+    physical_stock_qty NUMERIC(12,2) NOT NULL,
+    discrepancy_qty NUMERIC(12,2) NOT NULL,
+    reason opname_reason NOT NULL DEFAULT 'KOREKSI',
+    unit_hpp NUMERIC(15,2) NOT NULL DEFAULT 0.00,
+    discrepancy_valuation NUMERIC(15,2) NOT NULL DEFAULT 0.00,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE void_transactions (
+    id BIGSERIAL PRIMARY KEY,
+    original_ledger_id BIGINT NOT NULL REFERENCES inventory_ledger(id) ON DELETE RESTRICT,
+    reversal_ledger_id BIGINT NOT NULL REFERENCES inventory_ledger(id) ON DELETE RESTRICT,
+    reason TEXT NOT NULL,
+    voided_by BIGINT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    voided_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX idx_void_original ON void_transactions(original_ledger_id);
+CREATE INDEX idx_void_user ON void_transactions(voided_by);
+
+-- ============================================================================
+-- 3. MODUL PRESENSI & PENGGAJIAN DINAMIS (PAYROLL)
+-- ============================================================================
+CREATE TABLE work_schedules (
+    id BIGSERIAL PRIMARY KEY,
+    name VARCHAR(100) NOT NULL,
+    standard_in_time TIME NOT NULL,
+    standard_out_time TIME NOT NULL,
+    grace_period_minutes INT NOT NULL DEFAULT 10,
+    active_days JSONB NOT NULL DEFAULT '["Senin","Selasa","Rabu","Kamis","Jumat","Sabtu"]'::jsonb,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE roles (
+    id BIGSERIAL PRIMARY KEY,
+    name VARCHAR(100) NOT NULL UNIQUE,
+    department VARCHAR(50) NOT NULL,
+    description TEXT NULL,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE role_salary_histories (
+    id BIGSERIAL PRIMARY KEY,
+    role_id BIGINT NOT NULL REFERENCES roles(id) ON DELETE CASCADE,
+    base_salary NUMERIC(15,2) NOT NULL,
+    effective_date DATE NOT NULL,
+    notes VARCHAR(255) NULL,
+    created_by BIGINT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX idx_role_salary_date ON role_salary_histories(role_id, effective_date DESC);
+
+CREATE TABLE employees (
+    id BIGSERIAL PRIMARY KEY,
+    nip VARCHAR(30) NOT NULL UNIQUE,
+    fingerprint_pin VARCHAR(20) NOT NULL UNIQUE,
+    full_name VARCHAR(150) NOT NULL,
+    role_id BIGINT NOT NULL REFERENCES roles(id) ON DELETE RESTRICT,
+    work_schedule_id BIGINT NOT NULL REFERENCES work_schedules(id) ON DELETE RESTRICT,
+    join_date DATE NOT NULL,
+    bank_account_number VARCHAR(50) NULL,
+    bank_name VARCHAR(50) NULL,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    deleted_at TIMESTAMPTZ NULL
+);
+CREATE INDEX idx_emp_role ON employees(role_id);
+CREATE INDEX idx_emp_schedule ON employees(work_schedule_id);
+
+CREATE TABLE attendance_logs (
+    id BIGSERIAL PRIMARY KEY,
+    employee_id BIGINT NOT NULL REFERENCES employees(id) ON DELETE RESTRICT,
+    log_date DATE NOT NULL,
+    scan_in TIMESTAMPTZ NULL,
+    scan_out TIMESTAMPTZ NULL,
+    status attendance_status NOT NULL DEFAULT 'HADIR',
+    overtime_hours NUMERIC(4,2) NOT NULL DEFAULT 0.00,
+    notes TEXT NULL,
+    corrected_by BIGINT NULL REFERENCES users(id) ON DELETE SET NULL,
+    corrected_at TIMESTAMPTZ NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_employee_log_date UNIQUE (employee_id, log_date)
+);
+CREATE INDEX idx_attendance_date ON attendance_logs(log_date);
+
+CREATE TABLE penalty_rules (
+    id BIGSERIAL PRIMARY KEY,
+    rule_name VARCHAR(100) NOT NULL UNIQUE,
+    point_deduction NUMERIC(4,2) NOT NULL DEFAULT 1.00,
+    rupiah_per_point NUMERIC(15,2) NOT NULL DEFAULT 10000.00,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE payrolls (
+    id BIGSERIAL PRIMARY KEY,
+    payroll_number VARCHAR(50) NOT NULL UNIQUE,
+    period_start_date DATE NOT NULL,
+    period_end_date DATE NOT NULL,
+    total_gross_salary NUMERIC(15,2) NOT NULL DEFAULT 0.00,
+    total_deductions NUMERIC(15,2) NOT NULL DEFAULT 0.00,
+    total_net_salary NUMERIC(15,2) NOT NULL DEFAULT 0.00,
+    status payroll_status NOT NULL DEFAULT 'DRAFT',
+    created_by BIGINT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    approved_by BIGINT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    approved_at TIMESTAMPTZ NULL,
+    rejection_notes TEXT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT chk_payroll_period CHECK (period_end_date >= period_start_date)
+);
+CREATE INDEX idx_payroll_period ON payrolls(period_start_date, period_end_date);
+CREATE INDEX idx_payroll_status ON payrolls(status);
+
+CREATE TABLE payroll_items (
+    id BIGSERIAL PRIMARY KEY,
+    payroll_id BIGINT NOT NULL REFERENCES payrolls(id) ON DELETE CASCADE,
+    employee_id BIGINT NOT NULL REFERENCES employees(id) ON DELETE RESTRICT,
+    base_salary NUMERIC(15,2) NOT NULL,
+    attendance_allowance NUMERIC(15,2) NOT NULL DEFAULT 0.00,
+    overtime_pay NUMERIC(15,2) NOT NULL DEFAULT 0.00,
+    point_penalty_deduction NUMERIC(15,2) NOT NULL DEFAULT 0.00,
+    cash_advance_deduction NUMERIC(15,2) NOT NULL DEFAULT 0.00,
+    net_salary NUMERIC(15,2) NOT NULL,
+    notes TEXT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT chk_net_salary_non_negative CHECK (net_salary >= 0.00)
+);
+CREATE INDEX idx_payroll_items_emp ON payroll_items(employee_id);
 ```
