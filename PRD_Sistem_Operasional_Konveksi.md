@@ -4,12 +4,13 @@
 | Metadata Proyek | Keterangan |
 | :--- | :--- |
 | **Nama Proyek** | Sistem Operasional & ERP Ringan Konveksi |
-| **Versi Dokumen** | 1.4 (Production-Ready — Ratifikasi Basis Data PostgreSQL 16+ & Docker Coolify) |
-| **Status** | Approved for Execution / Ready for Development |
-| **Target Pengguna** | Admin Operasional, Staf Gudang, Direksi / Owner |
+| **Versi Dokumen** | **1.5** (Revisi Pasca-Review PM — Model Domain Konveksi & Penutupan Celah Kontrol) |
+| **Status** | **Conditionally Approved** — boleh masuk development setelah 8 keputusan di §7.8 dipenuhi |
+| **Target Pengguna** | Admin Operasional, Staf Gudang, **Mandor / Kepala Produksi**, Direksi / Owner |
 | **Penyusun** | Senior Product Manager & System Analyst |
-| **Tanggal Efektif**| 30 November 2026 |
+| **Tanggal Efektif**| 4 Desember 2026 |
 | **Changelog v1.4** | Menambahkan: (1) Migrasi dan ratifikasi resmi basis data ke PostgreSQL 16+ (ACID, MVCC, JSONB, GIN indexing, dan Check Constraints), (2) Tumpukan teknologi terpadu Laravel 11 + Inertia.js v2 + React 18/19 (TypeScript) + Shadcn UI (MIT), (3) Panduan kesiapan server dan deployment kontainer produksi ke `sidewa-vps` via Coolify Git-Ops. |
+| **Changelog v1.5** | Merespons review PM (lihat `docs/REVIEW_PRD_Inventory_dan_Penggajian.md`) dan audit baliknya (`docs/REVIEW_BALIK_ATAS_REVIEW_PM.md`). **(1) Upah borongan masuk MVP** — tipe pegawai, tarif per operasi/ukuran, dan rekonsiliasi SPK (`KF-PAY-09`, `KF-INV-11`). **(2) Entitas SPK didefinisikan penuh** sebagai pengendali kebocoran kain. **(3) Celah kontrol ditutup** — Admin dilarang mengelola akun Direksi; `Super Admin` dihapus. **(4) Opname berbasis delta + blind count.** **(5) Metode valuasi persediaan (rata-rata bergerak) + lot/celup + panjang roll aktual.** **(6) Idempotency key wajib di seluruh mutasi.** **(7) Status kehadiran dipisah** dari ketepatan waktu. **(8) Persona Mandor ditambahkan.** **(9) Roadmap disusun ulang** — PDF & notifikasi lebih awal, spike parser CSV, UAT per sprint. **(10) §7.8 baru:** daftar keputusan bisnis yang wajib diputuskan sebelum Sprint 3. Rujukan silang ke dokumen ERD v1.1 dan spesifikasi use case diperbaiki. |
 
 ---
 
@@ -78,30 +79,34 @@ Operasional industri konveksi dan garmen skala menengah memiliki kompleksitas ti
 
 ### 1.4 Batasan Ruang Lingkup (Scope Boundaries)
 - **In-Scope (Fase 1 / MVP):**
-  - Autentikasi terpusat, pengamanan akun (lockout, rate limiting), dan RBAC 3 peran (Admin, Gudang, Direksi).
-  - Master Jadwal Kerja (jam masuk/pulang standar, toleransi keterlambatan) yang dapat disetel per divisi.
-  - Ingestion data presensi via upload file CSV/Excel dengan fitur **Column Mapping fleksibel & Template Profil Mesin**.
-  - Koreksi manual status kehadiran (Izin, Sakit, Alpa, Dinas Luar) dan input jam lembur terverifikasi.
+  - Autentikasi terpusat, pengamanan akun (lockout, rate limiting), dan RBAC 4 peran (Admin, Staf Gudang, **Mandor**, Direksi).
+  - Master Jadwal Kerja (jam masuk/pulang standar, toleransi keterlambatan, batas Terlambat Tk-1) yang dapat disetel per divisi, **beserta Kalender Kerja** (libur nasional, cuti bersama, Minggu lembur).
+  - Ingestion data presensi via upload file CSV/Excel dengan fitur **Column Mapping fleksibel & Template Profil Mesin**, termasuk pilihan format tanggal (dd/mm vs mm/dd).
+  - Koreksi manual status kehadiran (Izin, Sakit, Alpa, Dinas Luar) dan input jam lembur terverifikasi, dengan **pemisahan status kehadiran dan status ketepatan waktu**.
+  - **Upah borongan (piece-rate)**: tipe skema bayar per pegawai (Bulanan/Harian/Borongan/Campuran), master tarif per operasi × model × ukuran, dan konversi hasil SPK menjadi upah.
   - Penggajian dinamis berbasis master standar gaji role (dengan riwayat tanggal efektif / *salary history*), master poin potongan, dan master komponen tunjangan/potongan.
-  - Validasi periode penggajian anti-duplikasi dan alur persetujuan (*approval*) draf gaji oleh Direksi.
-  - Master barang dengan **konversi multi-satuan (*Unit Conversion*)**, master vendor, dan master pelanggan/klien.
-  - Alur pengadaan bahan baku berbasis Purchase Order (PO) dan penerimaan fisik (*Goods Receipt*) dengan dukungan penerimaan parsial (*partial fulfillment*).
-  - Mutasi keluar bahan baku (berdasarkan SPK Jahit) dan masuk barang jadi dengan **validasi stok negatif (*hard block*)**.
+  - **Modul kasbon**: plafon pinjaman, cicilan per periode, saldo berjalan, dan pembawaan sisa hutang antar periode.
+  - Validasi periode penggajian anti-duplikasi (termasuk antar draf) dan alur persetujuan (*approval*) draf gaji oleh Direksi, dengan **ringkasan varians perubahan dibanding periode sebelumnya**.
+  - Master barang dengan **konversi multi-satuan (*Unit Conversion*)**, **pelacakan lot/celup dan panjang roll aktual**, serta **metode valuasi persediaan (rata-rata bergerak)**.
+  - Master vendor dan master pelanggan/klien; **Surat Jalan terhubung ke Master Pelanggan**.
+  - **Entitas Surat Perintah Kerja (SPK)**: model, target pcs per ukuran, kain teralokasi, penjahit, tenggat, status, serta alur retur sisa kain dan **rekonsiliasi selisih kain vs hasil jahit**.
+  - Alur pengadaan bahan baku berbasis Purchase Order (PO) dengan **ambang persetujuan Direksi** dan penerimaan fisik (*Goods Receipt*) dengan dukungan penerimaan parsial (*partial fulfillment*) serta **toleransi kelebihan/kekurangan kirim**.
+  - Mutasi keluar bahan baku (berdasarkan SPK) dan masuk barang jadi (good vs reject) dengan **validasi stok negatif (*hard block*)** serta **jalur darurat penerimaan segera** yang tercatat.
   - Pencatatan pengiriman barang jadi ke pelanggan dengan penerbitan Surat Jalan.
-  - Mekanisme pembatalan transaksi (*Void*) dalam batas waktu 24 jam dengan pencatatan jurnal balik (*reverse entry*).
-  - Penyesuaian stok (*Stock Opname*) dengan alur persetujuan Direksi sebelum saldo stok sistem terkoreksi.
-  - Audit Trail Viewer (`US-AUDIT-01`) dan Notifikasi In-App (`US-NOTIF-01`).
+  - Mekanisme pembatalan transaksi (*Void*) dalam batas waktu 24 jam dengan pencatatan jurnal balik (*reverse entry*), termasuk aturan void untuk penerimaan dan pengiriman.
+  - Penyesuaian stok (*Stock Opname*) dengan **posting delta berbasis snapshot** dan **blind count**, serta alur persetujuan Direksi.
+  - Audit Trail Viewer (`US-AUDIT-01`) dan Notifikasi In-App (`US-NOTIF-01`), termasuk pencatatan **ekspor data dan pembacaan data gaji**.
   - Generator PDF resmi: PO Vendor, Surat Jalan, SPK Potong/Jahit, dan Slip Gaji Karyawan.
   - Dashboard analitik untuk Direksi & Admin.
 
 - **Out-of-Scope (Fase 1 — Ditangguhkan ke Fase 2 atau Sistem Eksternal):**
   - Integrasi soket/API langsung secara *real-time* ke perangkat keras mesin fingerprint (menggunakan metode CSV pada MVP).
   - Modul akuntansi buku besar (*General Ledger*) dan integrasi perpajakan otomatis (PPh 21).
-  - Modul otomatisasi *Bill of Materials* (BOM) dengan perhitungan persentase susut kain (*wastage percentage*).
+  - **Pesanan pelanggan (Sales Order)** dan manajemen piutang/invoice — pada MVP, Surat Jalan merujuk langsung ke Master Pelanggan tanpa dokumen pesanan. *(Keputusan: FK pelanggan saja.)*
+  - Modul otomatisasi *Bill of Materials* (BOM) dengan perhitungan persentase susut kain (*wastage percentage*) — MVP memakai **konsumsi standar per SPK**, bukan BOM penuh.
   - Dukungan multi-cabang / multi-gudang (arsitektur dirancang khusus untuk 1 lokasi sentral pabrik konveksi).
   - Transaksi mata uang asing (hanya mendukung mata uang Rupiah / IDR).
-  - Aplikasi mobile native (iOS / Android); aplikasi beroperasi sebagai responsive web application.
-  - Modul retur barang jadi dari pelanggan (penanganan retur dilakukan via penyesuaian manual Stock Opname pada MVP).
+  - Aplikasi mobile native (iOS / Android); aplikasi beroperasi sebagai responsive web application **yang tetap wajib nyaman dipakai di ponsel** untuk modul gudang.
   - Pengiriman otomatis notifikasi slip gaji via WhatsApp Gateway / SMS API.
   - Dukungan multi-bahasa / i18n (antarmuka beroperasi eksklusif dalam Bahasa Indonesia).
 
@@ -179,31 +184,56 @@ Sistem mengimplementasikan event logger internal untuk mengukur kinerja alur ker
 - **Titik Frustrasi:** Tidak mengetahui nilai pasti aset kain yang mengendap di gudang; lambat mendapatkan laporan rekapitulasi gaji bulanan; khawatir menandatangani cek pembayaran gaji jika rincian lembur dan denda tidak transparan.
 - **Implikasi UX/UI:** Tampilan dashboard eksekutif berbasis kartu KPI visual, perbandingan persentase bulanan instan, daftar persetujuan (*Pending Approval Queue*) satu klik lengkap dengan lembar rincian audit sebelum tombol "Approve" ditekan.
 
+#### 4. Bu Rina — Mandor / Kepala Produksi *(baru di v1.5)*
+- **Profil Demografis:** Usia 38 tahun, lulusan SMK Tata Busana, 9 tahun menjadi penjahit senior sebelum diangkat menjadi mandor. Terbiasa memegang tablet gudang dan mencatat produksi di papan tulis.
+- **Tanggung Jawab:** Menerima SPK dari Admin, membagi pekerjaan ke penjahit, mencatat hasil jahit per ukuran (lolos QC vs reject), mengusulkan jam lembur anggota timnya, dan mengembalikan sisa kain ke gudang.
+- **Titik Frustrasi:** Harus mencatat lembur anak buahnya di kertas lalu diserahkan ke Admin, sehingga sering hilang atau salah ketik; tidak tahu sisa kain dari SPK sebelumnya masih ada atau tidak; dituduh kehilangan kain padahal sisa potongan menumpuk di meja jahit.
+- **Implikasi UX/UI:** Form SPK dengan input matriks ukuran (size run) dalam satu layar; tombol besar untuk mencatat hasil jahit; riwayat sisa kain per SPK terlihat jelas; input usulan lembur per anggota tim dengan satu kali simpan. Modul ini **wajib dapat dioperasikan dari ponsel**.
+
 ### 3.2 Matriks Hak Akses Definitif (*Definitive RBAC Matrix*)
 
-| Modul & Hak Fungsional | Admin | Staf Gudang | Direksi | Keterangan Aturan Kontrol |
-| :--- | :---: | :---: | :---: | :--- |
-| **Autentikasi & Profil Sendiri** | Full Access | Full Access | Full Access | Seluruh user terdaftar |
-| **Manajemen Akun User & Reset Password** | **CRUD** | No Access | Read Only | Admin mengelola akun & reset password |
-| **Master Pegawai, Role & Jadwal Kerja** | **CRUD** | No Access | Read Only | Admin mengelola data kepegawaian |
-| **Master Komponen Gaji & Aturan Poin** | **CRUD** | No Access | Read Only | Admin mengonfigurasi skema denda |
-| **Upload Log CSV Presensi & Mapping** | **Create, Read, Update**| No Access | Read Only | Admin mengunggah & memetakan kolom |
-| **Koreksi Kehadiran (Izin/Sakit/Lembur)** | **Create, Read, Update**| No Access | Read Only | Sebelum draf disubmit ke Direksi |
-| **Kalkulasi & Submit Draf Penggajian** | **Create, Read, Update**| No Access | Read Only | Admin menyusun draf (Maker) |
-| **Otorisasi / Approval Gaji Bulanan** | No Access | No Access | **Approve / Reject** | Kewenangan mutlak Direksi (Checker) |
-| **Cetak & Download Slip Gaji (PDF)** | Read, Export PDF | No Access | Read, Export PDF | Terbuka setelah status `APPROVED` |
-| **Master Barang, Satuan & Konversi** | **CRUD** | Read Only | Read Only | Staf gudang hanya melihat katalog |
-| **Master Vendor & Master Pelanggan** | **CRUD** | Read Only | Read Only | Admin mengelola relasi mitra |
-| **Pembuatan Purchase Order (PO)** | **Create, Read, Update**| Read Only | Read Only | Admin membuat pesanan bahan |
-| **Penerimaan Barang (Goods Receipt)** | Read Only | **Create, Read, Update**| Read Only | Staf gudang memvalidasi fisik barang |
-| **Mutasi Keluar Bahan (SPK Potong/Jahit)** | Read Only | **Create, Read** | Read Only | Staf gudang mendistribusikan kain |
-| **Mutasi Masuk Barang Jadi (Kemeja)** | Read Only | **Create, Read** | Read Only | Staf gudang menerima hasil jahit |
-| **Pengiriman Barang Jadi (Surat Jalan)** | **Create, Read, Export**| **Create, Read, Export**| Read Only | Gudang (lapangan) atau Admin (kantor) |
-| **Eksekusi Pembatalan Transaksi (Void)** | **Execute (≤24 Jam)** | No Access | **Execute / Audit** | Wajib input alasan; auto jurnal balik |
-| **Input Draf Stock Opname Fisik** | Read Only | **Create, Read** | Read Only | Staf gudang input hasil cacah fisik |
-| **Otorisasi / Approval Stock Opname** | No Access | No Access | **Approve / Reject** | Stok resmi hanya berubah via Direksi |
-| **Audit Trail Log Viewer** | **Read, Export** | No Access | **Read, Export** | Memantau seluruh perubahan data |
-| **Dashboard Eksekutif (Valuasi & Gaji)**| Limited (Stok & PO) | No Access | **Full Access** | Widget finansial eksklusif Direksi |
+> **Implementasi RBAC (v1.5):** peran disimpan lewat `spatie/laravel-permission` (tabel `roles`,
+> `model_has_roles`), **bukan** kolom `users.role`. Empat peran: `ADMIN`, `GUDANG`, `MANDOR`, `DIREKSI`.
+> Jabatan kerja (Penjahit, Pemotong, Finisher) berada di tabel terpisah `job_roles` dan **tidak**
+> memberi hak akses sistem.
+
+| Modul & Hak Fungsional | Admin | Staf Gudang | Mandor | Direksi | Keterangan Aturan Kontrol |
+| :--- | :---: | :---: | :---: | :---: | :--- |
+| **Autentikasi & Profil Sendiri** | Full Access | Full Access | Full Access | Full Access | Seluruh user terdaftar |
+| **Manajemen Akun User** | **CRUD (kecuali Direksi)** | No Access | No Access | Read Only | **Admin dilarang membuat, menonaktifkan, atau mereset sandi akun Direksi** |
+| **Reset Password Akun Direksi** | **No Access** | No Access | No Access | **Self-service** | Ditutup di v1.5: cegah Admin menyetujui gaji yang ia susun sendiri |
+| **Master Pegawai, Jabatan & Jadwal Kerja** | **CRUD** | No Access | Read Only | Read Only | Admin mengelola data kepegawaian |
+| **Master Komponen Gaji & Aturan Poin** | **CRUD** | No Access | No Access | Read Only | Admin mengonfigurasi skema denda |
+| **Kelola Tarif Borongan (Piece-Rate)** | **CRUD** | No Access | Read Only | Read Only | Mandor melihat tarif timnya |
+| **Kalender Kerja (Libur/Cuti Bersama)** | **CRUD** | No Access | No Access | Read Only | Dasar pengecualian evaluasi Alpa |
+| **Upload Log CSV Presensi & Mapping** | **Create, Read, Update**| No Access | No Access | Read Only | Admin mengunggah & memetakan kolom |
+| **Koreksi Kehadiran (Izin/Sakit)** | **Create, Read, Update**| No Access | No Access | Read Only | Sebelum draf disubmit ke Direksi |
+| **Usulan Jam Lembur Tim** | Read, **Verify** | No Access | **Create, Read (tim sendiri)** | Read Only | Mandor mengusulkan, Admin memverifikasi |
+| **Kelola Kasbon (Pinjaman)** | **CRUD (plafon & cicilan)** | No Access | Read Only (tim) | Read Only | Wajib plafon; sisa hutang dibawa ke periode depan |
+| **Kalkulasi & Submit Draf Penggajian** | **Create, Read, Update**| No Access | No Access | Read Only | Admin menyusun draf (Maker) |
+| **Otorisasi / Approval Gaji** | No Access | No Access | No Access | **Approve / Reject** | Kewenangan mutlak Direksi (Checker) |
+| **Cetak & Download Slip Gaji (PDF)** | Read, Export PDF | No Access | No Access | Read, Export PDF | Terbuka setelah status `APPROVED` |
+| **Master Barang, Satuan & Konversi** | **CRUD** | Read Only | Read Only | Read Only | Staf gudang hanya melihat katalog |
+| **Master Vendor & Master Pelanggan** | **CRUD** | Read Only | No Access | Read Only | Admin mengelola relasi mitra |
+| **Pembuatan Purchase Order (PO)** | **Create, Read, Update**| Read Only | No Access | Read Only | Admin membuat pesanan bahan |
+| **Persetujuan PO di Atas Ambang** | No Access | No Access | No Access | **Approve / Reject** | Ambang nilai ditetapkan Direksi (§7.8) |
+| **Penerimaan Barang (Goods Receipt)** | Read Only | **Create, Read, Update**| Read Only | Read Only | Staf gudang memvalidasi fisik barang |
+| **Penerbitan SPK Produksi** | **CRUD** | Read Only | Read Only | Read Only | Admin menerbitkan perintah kerja |
+| **Pencatatan Hasil Jahit (SPK Output)** | Read Only | **Create, Read** | **Create, Read (tim sendiri)** | Read Only | Good vs reject per ukuran |
+| **Mutasi Keluar Bahan (Berdasarkan SPK)** | Read Only | **Create, Read** | Read Only | Read Only | Staf gudang mendistribusikan kain |
+| **Retur Sisa Kain dari SPK** | Read Only | **Create, Read** | **Create, Read (tim sendiri)** | Read Only | Dasar rekonsiliasi selisih kain |
+| **Pengiriman Barang Jadi (Surat Jalan)** | **Create, Read, Export**| **Create, Read, Export**| No Access | Read Only | Gudang (lapangan) atau Admin (kantor) |
+| **Eksekusi Pembatalan Transaksi (Void)** | **Execute (≤24 Jam)** | No Access | No Access | **Execute / Audit** | Wajib alasan; auto jurnal balik; notifikasi Direksi |
+| **Input Draf Stock Opname Fisik** | Read Only | **Create, Read** | No Access | Read Only | **Blind count**: stok sistem tidak ditampilkan |
+| **Otorisasi Stock Opname** | No Access | No Access | No Access | **Approve / Reject** | Stok resmi hanya berubah via Direksi |
+| **Audit Trail Log Viewer** | **Read, Export** | No Access | No Access | **Read, Export** | Memantau seluruh perubahan data |
+| **Dashboard Eksekutif (Valuasi & Gaji)**| Limited (Stok & PO) | No Access | Limited (Produksi) | **Full Access** | Widget finansial eksklusif Direksi |
+
+**Aturan tambahan penegakan (v1.5):**
+1. Admin **tidak boleh** mengelola akun ber-peran Direksi — dicek via `Policy`, bukan hanya menu.
+2. Approval gaji & opname oleh Direksi mewajibkan **konfirmasi ulang sandi** pada sesi yang sama.
+3. Setiap pembacaan massal data gaji (`payroll_items`) dan setiap ekspor (Excel/PDF) dicatat ke
+   `audit_trail_logs` dengan aksi `VIEW_SALARY` / `EXPORT`.
 
 ---
 
@@ -216,29 +246,31 @@ Bagian ini menjelaskan secara rinci dan terstruktur **apa yang harus dilakukan o
 | Kode KF | Nama Kebutuhan Fungsional | Masalah Pekerjaan yang Diselesaikan | Apa yang Harus Dilakukan Perangkat Lunak | Masukan (Input) | Proses Sistem (Validasi & Komputasi) | Luaran (Output) | Prioritas |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :---: |
 | **KF-AUTH-01** | Otentikasi & Pengelolaan Sesi | Akses tidak sah ke data penggajian dan persediaan konveksi | Memverifikasi identitas pengguna, mengenkripsi sandi, dan membatasi sesi login berdasarkan peran. | Username, Password | Verifikasi hash Bcrypt; evaluasi counter gagal (kunci akun 15 menit jika 5x gagal); buat HttpOnly cookie sesi. | Token sesi aktif, halaman dashboard sesuai peran. | **Must Have** |
-| **KF-AUTH-02** | Manajemen Pengguna & Reset Sandi | Kesulitan mengatur wewenang staf dan mereset akun karyawan | Menyediakan antarmuka bagi Admin untuk menambah, menonaktifkan pengguna, dan mereset password sementara. | Profil user (Nama, Username, Role, Password) | Validasi keunikan username; penegakan aturan sandi min 8 karakter (huruf besar, kecil, angka); flag `must_change_password`. | Akun pengguna baru tersimpan; notifikasi status berhasil. | **Must Have** |
-| **KF-AUTH-03** | Penampil Jejak Audit (Audit Trail) | Sulit membuktikan pelaku perubahan data saat terjadi selisih stok atau gaji | Mencatat setiap aksi `CREATE`, `UPDATE`, `DELETE`, `APPROVE`, `REJECT`, dan `VOID` ke tabel permanen yang tidak dapat dimanipulasi (*append-only*). | Filter (rentang tanggal, modul, username) | Eksekusi query filter log; format perbandingan JSON *old value* vs *new value*; cegah aksi UPDATE/DELETE pada tabel log audit. | Tampilan tabel log kronologis, berkas unduhan `.xlsx`. | **Must Have** |
-| **KF-PAY-01** | Manajemen Pegawai & Riwayat Gaji | Standar upah berubah seiring waktu tanpa histori yang jelas | Mendaftarkan pegawai, menautkan PIN mesin fingerprint, dan menyimpan riwayat gaji pokok per role berdasarkan tanggal efektif. | NIP, Nama, Role, Jadwal, PIN Finger, Standar Gaji | Cek keunikan NIP & PIN; simpan perubahan gaji ke tabel `role_salary_histories` dengan kolom `effective_date`. | Profil pegawai aktif, riwayat gaji pokok tersimpan. | **Must Have** |
-| **KF-PAY-02** | Pengaturan Jadwal Kerja & Shift | Ketidakjelasan batas keterlambatan dan jam kerja harian penjahit | Mengonfigurasi jam masuk, jam pulang, toleransi keterlambatan (*grace period*), dan hari kerja aktif per departemen. | Nama Jadwal, Jam Masuk, Jam Pulang, Toleransi (menit), Hari Aktif | Validasi: Jam Pulang > Jam Masuk; pemetaan jadwal ke divisi/pegawai. | Profil jadwal kerja aktif tersimpan di database. | **Must Have** |
-| **KF-PAY-03** | Konfigurasi Aturan Denda Poin & Komponen | Skema denda kedisiplinan dan tunjangan masih dicatat di kertas manual | Mengelola bobot denda poin pelanggaran, tarif konversi Rupiah/poin, serta komponen tunjangan hadir dan lembur. | Bobot poin pelanggaran, Tarif Rp/Poin, Tarif Tunjangan, Tarif Lembur | Validasi seluruh angka tarif $\ge 0$; pembaruan parameter formula gaji dinamis. | Parameter kalkulasi payroll tersimpan di sistem. | **Must Have** |
+| **KF-AUTH-02** | Manajemen Pengguna & Reset Sandi | Kesulitan mengatur wewenang staf dan mereset akun karyawan | Menyediakan antarmuka bagi Admin untuk menambah, menonaktifkan pengguna, dan mereset password sementara — **dengan larangan tegas atas akun ber-peran Direksi**. | Profil user (Nama, Username, Peran, Password) | Validasi keunikan username; aturan sandi min 8 karakter (huruf besar, kecil, angka); flag `must_change_password`; **Policy `manageUser` menolak target ber-peran `DIREKSI` (HTTP 403)**; perubahan peran dicatat ke audit trail. | Akun pengguna baru tersimpan; notifikasi status berhasil. | **Must Have** |
+| **KF-AUTH-03** | Penampil Jejak Audit (Audit Trail) | Sulit membuktikan pelaku perubahan data saat terjadi selisih stok atau gaji | Mencatat setiap aksi `CREATE`, `UPDATE`, `DELETE`, `APPROVE`, `REJECT`, `VOID`, **`EXPORT`**, dan **`VIEW_SALARY`** ke tabel permanen yang tidak dapat dimanipulasi (*append-only*). | Filter (rentang tanggal, modul, username, aksi) | Eksekusi query filter log; format JSON *old value* vs *new value*; **immutability ditegakkan trigger PostgreSQL** (deny UPDATE/DELETE). | Tampilan tabel log kronologis, berkas unduhan `.xlsx`. | **Must Have** |
+| **KF-PAY-01** | Manajemen Pegawai & Riwayat Gaji | Standar upah berubah seiring waktu tanpa histori yang jelas, dan tidak ada penanda tipe kerja | Mendaftarkan pegawai beserta **skema bayar (Bulanan/Harian/Borongan/Campuran)**, gaji individual, PIN fingerprint, dan riwayat gaji pokok per jabatan berdasarkan tanggal efektif. | NIP, Nama, Jabatan, Jadwal, PIN Finger, Skema Bayar, Gaji Individual/Tarif Harian, Tanggal Masuk/Keluar | Cek keunikan NIP & PIN; simpan perubahan gaji ke `job_role_salary_histories` dengan `effective_date`; `termination_date` menjadi dasar pro-rata. | Profil pegawai aktif, riwayat gaji pokok tersimpan. | **Must Have** |
+| **KF-PAY-02** | Pengaturan Jadwal Kerja, Shift & Kalender | Ketidakjelasan batas keterlambatan, jam kerja harian, dan hari libur sehingga pegawai yang libur dihitung Alpa | Mengonfigurasi jam masuk, jam pulang, toleransi (*grace period*), batas Terlambat Tk-1, hari kerja aktif per departemen, **serta kalender libur nasional/cuti bersama**. | Nama Jadwal, Jam Masuk, Jam Pulang, Toleransi, Batas Tk-1, Hari Aktif, Tanggal Libur | Validasi Jam Pulang > Jam Masuk; pemetaan jadwal ke pegawai; tanggal `day_type = LIBUR` dikecualikan dari evaluasi Alpa. | Profil jadwal & kalender kerja aktif tersimpan. | **Must Have** |
+| **KF-PAY-03** | Konfigurasi Aturan Denda Poin & Komponen | Skema denda kedisiplinan dan tunjangan masih dicatat di kertas manual tanpa tabel keputusan | Mengelola **tabel keputusan** pelanggaran: kode, jenis, bobot poin, apakah membatalkan tunjangan hadir, dan tanggal efektif — beserta tarif Rp/poin, tunjangan hadir, dan pengali lembur. | Kode & jenis pelanggaran, Bobot poin, Flag pembatal tunjangan, Tarif Rp/Poin, Tarif Tunjangan, Pengali Lembur (1,5× / 2,0×) | Validasi seluruh angka $\ge 0$; simpan bertanggal efektif; pembaruan parameter formula gaji dinamis. | Parameter kalkulasi payroll tersimpan & dapat diaudit per periode. | **Must Have** |
 | **KF-PAY-04** | Ingestion & Mapping Log CSV Presensi | Pencocokan manual ratusan log scan fingerprint memakan waktu 3-5 hari | Mengunggah file CSV log mesin fingerprint, memetakan kolom secara fleksibel, dan memfilter scan ganda $\le 5$ menit. | Berkas `.csv`/`.xlsx` (maks 10 MB), pemetaan kolom PIN & Datetime | Validasi format file; deduplikasi scan dalam jendela 5 menit; pencocokan PIN ke master pegawai; pengalihan PIN tak dikenal ke tabel unmapped. | Rekap kehadiran mentah (Check-In & Check-Out) terkomputasi. | **Must Have** |
-| **KF-PAY-05** | Koreksi Kehadiran & Input Lembur | Mesin fingerprint tidak mencatat alasan izin, sakit, atau tugas lembur mandor | Menyediakan antarmuka koreksi status kehadiran (Alpa $\rightarrow$ Izin/Sakit) dan pencatatan jam lembur terverifikasi. | Tanggal, ID Pegawai, Status Baru (Izin/Sakit), Jam Lembur, No. SPK | Validasi bahwa periode belum `APPROVED`; hitung ulang akumulasi poin denda pegawai; catat alasan ke audit trail. | Status kehadiran terkoreksi, jam lembur tersimpan. | **Must Have** |
-| **KF-PAY-06** | Kalkulasi Otomatis Draf Payroll | Kesalahan hitung manual gaji borongan/harian dan risiko duplikasi periode | Menghitung otomatis gaji bersih seluruh pegawai berdasarkan formula dinamis dan memvalidasi tidak ada overlap periode. | Pilihan rentang tanggal periode penggajian | Pengecekan overlap periode terhadap status `APPROVED`; kalkulasi komponen: Pokok + Tunjangan + Lembur - Denda Poin - Kasbon; penanganan gaji $\le 0$. | Lembar draf penggajian bulanan (`DRAFT` / `SUBMITTED`). | **Must Have** |
-| **KF-PAY-07** | Otorisasi / Approval Gaji Direksi | Direksi menandatangani pembayaran tanpa rincian audit yang transparan | Memberikan hak otorisasi tunggal bagi Direksi untuk menyetujui (*Approve*) atau menolak (*Reject*) draf gaji disertai penguncian data. | Keputusan (Approve/Reject), Catatan Alasan (jika Reject), Idempotency Key | Validasi Idempotency Key; update status `APPROVED` (kunci data permanen/immutable) atau status `DRAFT` (jika reject). | Status draf terkunci, aktivasi cetak slip gaji, notifikasi. | **Must Have** |
-| **KF-PAY-08** | Generator Slip Gaji Resmi (PDF) | Pembuatan slip gaji satu per satu via Word/Excel lambat dan tidak standar | Men-generate dokumen slip gaji individual atau massal berformat PDF siap cetak dengan kop surat konveksi resmi. | ID Periode Payroll, ID Pegawai (opsional untuk single) | Ekstraksi rincian gaji; kompilasi template HTML/CSS ke PDF via engine headless; pembuatan Signed Temporary URL 60 menit. | Berkas dokumen PDF Slip Gaji terunduh. | **Must Have** |
-| **KF-INV-01** | Master Barang & Konversi Multi-Satuan | Kerancuan stok saat membeli kain dalam Roll tetapi dipotong dalam Meter | Mengelola katalog barang dengan definisi Satuan Dasar (Meter/Pcs) dan Satuan Pembelian (Roll/Lusin) beserta rasio pengali. | SKU, Nama, Kategori, Warna, Ukuran, HPP, Satuan Beli, Satuan Dasar, Rasio | Validasi keunikan SKU; penyimpanan saldo selalu dalam Satuan Dasar; penyajian UI format ganda (*X Roll + Y Meter*). | Master barang aktif tersimpan; soft delete jika dihapus. | **Must Have** |
+| **KF-PAY-05** | Koreksi Kehadiran & Input Lembur | Mesin fingerprint tidak mencatat alasan izin, sakit, atau tugas lembur mandor | Menyediakan antarmuka koreksi **status kehadiran** (Alpa $\rightarrow$ Izin/Sakit/Dinas Luar) terpisah dari **status ketepatan waktu**, serta pencatatan jam lembur terverifikasi berjenjang (usulan Mandor → verifikasi Admin). | Tanggal, ID Pegawai, Status Kehadiran Baru, Jam Lembur, No. SPK, Pengusul | Validasi bahwa periode belum `APPROVED`; hitung ulang akumulasi poin denda pegawai; **status telat TIDAK membatalkan hak tunjangan hadir kecuali `penalty_rules.affects_attendance_allowance = TRUE`**; catat alasan ke audit trail. | Status kehadiran terkoreksi, jam lembur tersimpan. | **Must Have** |
+| **KF-PAY-06** | Kalkulasi Otomatis Draf Payroll | Kesalahan hitung manual gaji borongan/harian dan risiko duplikasi periode | Menghitung otomatis gaji bersih seluruh pegawai berdasarkan formula dinamis **yang berbeda per skema bayar**, dan memvalidasi tidak ada overlap periode. | Pilihan rentang tanggal periode penggajian | Pengecekan overlap periode **terhadap seluruh draf/submitted/approved** (bukan hanya `APPROVED`); kalkulasi per skema: `BULANAN` = Pokok + Tunjangan + Lembur − Denda − Kasbon; `BORONGAN` = Σ(pcs × tarif); `HARIAN` = hari × tarif; `CAMPURAN` = Pokok minimum + borongan. **Gaji bersih boleh negatif**: disimpan apa adanya, `take_home_pay` di-`GREATEST(0)`, sisa dicatat sebagai `carry_forward_debt`. | Lembar draf penggajian (`DRAFT` / `SUBMITTED_FOR_APPROVAL`). | **Must Have** |
+| **KF-PAY-07** | Otorisasi / Approval Gaji Direksi | Direksi menandatangani pembayaran tanpa rincian audit yang transparan | Memberikan hak otorisasi tunggal bagi Direksi untuk menyetujui (*Approve*) atau menolak (*Reject*) draf gaji, disertai penguncian data dan **ringkasan varians dibanding periode sebelumnya**. | Keputusan (Approve/Reject), Catatan Alasan (jika Reject), Idempotency Key, Konfirmasi Sandi Ulang | Validasi Idempotency Key **di tabel `idempotency_keys`** (bukan hanya cek status); tampilkan varians: pegawai baru/keluar, perubahan gaji, selisih per pegawai vs periode lalu; update `APPROVED` (immutable) atau `DRAFT` (jika reject). | Status draf terkunci, aktivasi cetak slip gaji, notifikasi. | **Must Have** |
+| **KF-PAY-08** | Generator Slip Gaji Resmi (PDF) | Pembuatan slip gaji satu per satu via Word/Excel lambat dan tidak standar | Men-generate dokumen slip gaji individual atau massal berformat PDF siap cetak dengan kop surat konveksi resmi. | ID Periode Payroll, ID Pegawai (opsional untuk single) | Ekstraksi rincian gaji; kompilasi template HTML/CSS ke PDF; pembuatan Signed Temporary URL 60 menit; **bulk > 50 slip diproses via Queue**. | Berkas dokumen PDF Slip Gaji terunduh. | **Must Have** |
+| **KF-PAY-09** | **Upah Borongan (Piece-Rate) & Modul Kasbon** *(baru v1.5)* | Penjahit dan pemotong dibayar per pcs; tanpa modul ini sistem hanya cocok untuk staf kantoran | Menyediakan master tarif borongan per operasi × model × ukuran, menghitung upah dari hasil SPK (good vs reject), serta modul kasbon berplafon dengan cicilan dan saldo berjalan. | Operasi (Potong/Jahit/Finishing/QC), SKU/Model, Ukuran, Tarif/pcs, Tarif Potongan Reject; Pokok Pinjaman, Cicilan, Plafon | Ambil tarif dengan `effective_date` terbaru ≤ akhir periode; `upah = Σ(qty_good × tarif) − Σ(qty_reject × tarif_reject)`; potongan kasbon dibatasi plafon; sisa hutang gaji negatif dibawa ke periode berikutnya. | Baris upah borongan pada `payroll_items`, saldo kasbon mutakhir. | **Must Have** |
+| **KF-INV-01** | Master Barang, Konversi Multi-Satuan, Lot & Valuasi | Kerancuan stok saat membeli kain dalam Roll tetapi dipotong dalam Meter; nilai aset tidak akurat saat harga berubah | Mengelola katalog barang dengan Satuan Dasar dan Satuan Pembelian, **pelacakan lot/celup & panjang roll aktual**, serta **metode valuasi persediaan**. | SKU, Nama, Kategori, Varian Induk, Warna, Ukuran, Satuan Beli, Satuan Dasar, Rasio, Panjang Roll Aktual, Lot/Celup, Metode Valuasi | Validasi keunikan SKU; saldo selalu Satuan Dasar; `avg_cost` diperbarui saat penerimaan barang (rata-rata bergerak); `item_lots.actual_length` mencatat panjang nyata per roll sehingga rasio 1 Roll = 100 M tidak lagi diasumsikan kaku. | Master barang aktif, lot tercatat, nilai persediaan akurat. | **Must Have** |
 | **KF-INV-02** | Master Mitra (Vendor & Pelanggan) | Kontak penyuplai kain dan pembeli pakaian sering tercecer | Mengelola data direktori vendor pemasok bahan baku dan pelanggan pemesan kemeja. | Nama Usaha, Kontak, PIC, Alamat, Term of Payment | Validasi form wajib; soft delete (`is_active = false`) untuk menjaga integritas transaksi lampau. | Data mitra tersedia di dropdown formulir PO & Surat Jalan. | **Must Have** |
-| **KF-INV-03** | Penerbitan Purchase Order (PO) | Pemesanan kain ke vendor via chat tidak terdokumentasi dan rawan salah harga | Menerbitkan dokumen PO resmi dengan nomor urut otomatis, rincian kuantitas Roll/Meter, dan harga kesepakatan. | Vendor, Tanggal Kirim, Daftar SKU Bahan, Kuantitas, Harga | Generate nomor PO otomatis (`PO/BULAN/TAHUN/URUT`); hitung total biaya; set status awal `ORDERED`. | Dokumen PO tersimpan, berkas PDF PO siap cetak. | **Must Have** |
-| **KF-INV-04** | Penerimaan Barang Fisik (Goods Receipt) | Barang datang tidak dicocokkan dengan pesanan, rawan kekurangan kirim | Mencocokkan fisik kain yang tiba dengan dokumen PO, mendukung penerimaan bertahap (*partial*), dan auto-tambah stok. | Nomor PO, Kuantitas Diterima (Roll/Meter) | Validasi kuantitas $\le$ sisa pesanan PO; konversi Roll $\rightarrow$ Meter; tambah `current_stock`; update status PO (`PARTIALLY_RECEIVED` / `COMPLETED`). | Saldo stok bahan bertambah, riwayat ledger tercatat. | **Must Have** |
-| **KF-INV-05** | Mutasi Keluar Bahan (SPK Potong) | Kain keluar ke penjahit tidak terkontrol, memicu selisih stok belasan juta | Mencatat pengeluaran bahan kain berdasarkan nomor SPK potong/jahit dengan proteksi stok negatif (*pessimistic lock*). | Nomor SPK Jahit, SKU Kain, Kuantitas (Meter), Nama Penjahit | Begin ACID Transaction; `SELECT ... FOR UPDATE`; validasi stok $\ge$ kuantitas minta (tolak jika kurang); kurangi `current_stock`. | Saldo stok kain terpotong, SPK Pengeluaran Bahan PDF. | **Must Have** |
-| **KF-INV-06** | Mutasi Masuk Pakaian Jadi | Kemeja hasil jahit tidak terdata detail per ukuran dan warna | Mencatat masuknya kemeja jadi hasil produksi ke gudang berdasarkan nomor referensi SPK Jahit terkait. | Nomor SPK, SKU Kemeja, Warna, Rincian Ukuran (S, M, L, XL), Kuantitas Pcs | Konversi ke Satuan Dasar (Pcs); penambahan saldo stok barang jadi per varian ukuran; pencatatan transaksi ledger. | Saldo stok kemeja bertambah pada database. | **Must Have** |
-| **KF-INV-07** | Pengiriman Barang Jadi & Surat Jalan | Pengiriman barang ke klien rawan salah kirim kuantitas dan tidak ada bukti | Memotong stok kemeja jadi, menerbitkan dokumen Surat Jalan resmi, dan memperbarui status logistik pengiriman. | Pelanggan, SKU Kemeja, Ukuran, Kuantitas Kirim, Ekspedisi, No. Polisi | Validasi stok kemeja $\ge$ kuantitas kirim; potong stok kemeja; generate nomor Surat Jalan (`SJ/...`); status `PREPARED` $\rightarrow$ `IN_TRANSIT` $\rightarrow$ `DELIVERED`. | Saldo kemeja terpotong, berkas Surat Jalan PDF terbit. | **Must Have** |
-| **KF-INV-08** | Input Fisik Stock Opname (Maker) | Staf gudang bisa memanipulasi angka stok di sistem untuk menutupi kehilangan | Memfasilitasi staf gudang menginput hasil hitung fisik dan alasan selisih tanpa mengubah saldo stok sistem secara langsung. | Sesi Opname, Kuantitas Fisik Aktual, Alasan Selisih | Komputasi selisih otomatis; validasi kewajiban mengisi alasan pada item berselisih; set status `WAITING_APPROVAL` (stok sistem belum berubah). | Dokumen opname tersimpan, notifikasi terkirim ke Direksi. | **Must Have** |
-| **KF-INV-09** | Otorisasi Stock Opname Direksi (Checker) | Selisih stok tidak pernah diaudit dampaknya terhadap kerugian finansial | Menyajikan lembar evaluasi selisih beserta valuasi kerugian (IDR) kepada Direksi untuk disetujui atau ditolak. | Keputusan Direksi (Approve/Reject), Catatan | Jika Approve: Eksekusi transaksi penyesuaian otomatis (`current_stock` = stok fisik); update status `APPROVED`. Jika Reject: kembalikan ke status `REJECTED`. | Stok sistem resmi tersinkronisasi dengan fisik riil. | **Must Have** |
-| **KF-INV-10** | Pembatalan Transaksi (Void <= 24 Jam) | Salah ketik kuantitas barang masuk/keluar merusak catatan stok seterusnya | Mengizinkan pembatalan transaksi mutasi yang salah input dalam kurun waktu $\le 24$ jam dengan mekanisme jurnal balik. | ID Transaksi, Alasan Pembatalan Wajib | Validasi usia transaksi $\le 24$ jam; buat baris mutasi pembalik bertipe `VOID_REVERSAL`; kembalikan saldo stok; tandai record asli `VOIDED`. | Saldo stok kembali ke posisi semula, audit trail tercatat. | **Must Have** |
-| **KF-DASH-01** | Dasbor Valuasi Stok & Low-Stock Alert | Direksi dan Admin tidak mengetahui total aset mengendap dan bahan yang habis | Menyajikan kartu KPI total nilai rupiah persediaan gudang serta daftar material yang menembus batas *reorder point*. | Filter Kategori (Bahan Baku vs Barang Jadi) | Agregasi kuantitas $\times$ HPP; query item dengan `current_stock <= reorder_point`; hitung jumlah PO pending. | Kartu KPI valuasi total, daftar peringatan stok menipis. | **Must Have** |
-| **KF-DASH-02** | Dasbor Analitik Payroll & Keuangan | Biaya lembur dan fluktuasi gaji per divisi tidak terpantau secara historis | Menyajikan visualisasi perbandingan beban gaji bulanan, akumulasi denda poin, dan tren biaya lembur (eksklusif Direksi). | Filter Periode (Bulanan, Triwulan, Tahunan) | Pemeriksaan hak akses Direksi (HTTP 403 jika selain Direksi); agregasi payroll bulanan dan pengelompokan biaya per departemen. | Grafik batang komparasi payroll dan tren denda. | **Should Have** |
-| **KF-DASH-03** | Ekspor Laporan Operasional ke Excel | Rekapitulasi untuk audit eksternal memakan waktu jika di-copy manual | Mengekspor tabel mutasi inventori, rekapitulasi gaji, dan transaksi pengadaan ke berkas spreadsheet terformat rapi. | Parameter filter aktif (rentang tanggal, divisi/kategori) | Ekstraksi dataset sesuai filter; formatting kolom mata uang, tanggal, dan formula Excel; streaming unduhan file `.xlsx`. | Berkas file spreadsheet `.xlsx` terunduh. | **Must Have** |
+| **KF-INV-03** | Penerbitan & Persetujuan Purchase Order (PO) | Pemesanan kain via chat tidak terdokumentasi, rawan salah harga, dan pembelian besar tanpa persetujuan | Menerbitkan PO resmi dengan nomor urut atomik, rincian kuantitas Roll/Meter, harga kesepakatan, **serta ambang persetujuan Direksi untuk nilai besar**. | Vendor, Tanggal Kirim, Daftar SKU Bahan, Kuantitas, Harga | Nomor PO diambil dari `document_sequences` dengan `SELECT ... FOR UPDATE` (cegah nomor ganda); bila `total_amount` melewati ambang maka `requires_approval = TRUE` dan status menunggu Direksi sebelum `APPROVED`; status `CANCELLED` hanya untuk PO belum ada penerimaan. | Dokumen PO tersimpan, berkas PDF PO siap cetak. | **Must Have** |
+| **KF-INV-04** | Penerimaan Barang Fisik (Goods Receipt) | Barang datang tidak dicocokkan dengan pesanan; vendor sering lebih/kurang kirim; klik ganda menambah stok dua kali | Mencocokkan fisik kain dengan PO, mendukung penerimaan bertahap, **mencatat harga aktual & cacat kain**, dan **mencegah double-submit**. | Nomor PO, Kuantitas Diterima (Roll/Meter), Panjang Roll Aktual, Lot/Celup, Kuantitas Cacat | Validasi terhadap sisa PO dengan toleransi (kekurangan → `PARTIALLY_RECEIVED`; kelebihan ≤5% diterima, >5% butuh persetujuan); **idempotency key wajib**; update `avg_cost` dan `last_purchase_price`; bentuk baris `item_lots`. | Saldo stok bertambah, lot tercatat, riwayat ledger & harga tercatat. | **Must Have** |
+| **KF-INV-05** | Mutasi Keluar Bahan Berdasarkan SPK | Kain keluar ke penjahit tidak terkontrol, memicu selisih stok belasan juta | Mencatat pengeluaran bahan kain **yang terikat pada satu SPK**, dengan proteksi stok negatif (*pessimistic lock*) dan **jalur darurat penerimaan segera**. | ID SPK, SKU Kain, Lot, Kuantitas (Meter/Roll), Penjahit | Begin ACID Transaction; `SELECT ... FOR UPDATE`; validasi stok ≥ permintaan; **penguncian baris diurutkan menaik berdasarkan `item_id`** (cegah deadlock multi-SKU); kurangi `current_stock`; bila fisik ada tapi sistem belum mencatat penerimaan, tersedia alur "Penerimaan Segera" atau override Admin yang tercatat + notifikasi Direksi. | Saldo kain terpotong, baris `spk_materials` tercatat. | **Must Have** |
+| **KF-INV-06** | Pencatatan Hasil Jahit (SPK Output) & Retur Sisa Kain | Kemeja hasil jahit tidak terdata per ukuran; **sisa kain di penjahit tidak pernah direkonsiliasi** | Mencatat hasil jahit **good vs reject** per ukuran serta **retur sisa kain** ke gudang. | ID SPK, SKU Kemeja, Ukuran, Qty Good, Qty Reject, Sisa Kain Kembali, Kondisi | Konversi ke Satuan Dasar; penambahan stok barang jadi per varian; penambahan stok kain dari retur; **evaluasi rekonsiliasi SPK**: `kain keluar − sisa kembali − kemeja jadi − reject` (dalam ekuivalen kain) harus ≈ 0; selisih ≠ 0 menandai SPK bermasalah. | Saldo kemeja & kain mutakhir, `reconciliation_variance` terisi. | **Must Have** |
+| **KF-INV-07** | Pengiriman Barang Jadi & Surat Jalan | Pengiriman ke klien rawan salah kirim kuantitas dan tidak ada bukti | Memotong stok kemeja jadi, menerbitkan Surat Jalan resmi **yang merujuk Master Pelanggan**, dan memperbarui status logistik. | **Pelanggan (dari Master)**, SKU Kemeja, Ukuran, Kuantitas Kirim, Ekspedisi, No. Polisi | Validasi stok ≥ kuantitas kirim; potong stok; nomor Surat Jalan dari `document_sequences`; **idempotency key wajib**; `customer_id` FK (bukan teks bebas); status `PREPARED` → `IN_TRANSIT` → `DELIVERED` → `RETURNED`. | Saldo kemeja terpotong, Surat Jalan PDF terbit. | **Must Have** |
+| **KF-INV-08** | Input Fisik Stock Opname (Maker, Blind Count) | Staf gudang bisa memanipulasi angka stok; menghitung sambil melihat stok sistem membuat hasil bias | Memfasilitasi staf gudang menginput hasil hitung fisik **tanpa melihat stok sistem** dan tanpa mengubah saldo secara langsung. | Sesi Opname, Kuantitas Fisik Aktual, Alasan Selisih | **Blind count**: `system_stock_qty` tidak ditampilkan ke peran Gudang; snapshot sistem diambil saat sesi dimulai (`snapshot_at`); komputasi selisih; alasan wajib pada item berselisih; status `WAITING_APPROVAL` (stok belum berubah). | Dokumen opname tersimpan, notifikasi ke Direksi. | **Must Have** |
+| **KF-INV-09** | Otorisasi Stock Opname Direksi (Checker) | Penimpaan saldo absolut merusak stok karena transaksi tetap berjalan selama menunggu persetujuan | Menyajikan lembar evaluasi selisih + valuasi kerugian kepada Direksi, lalu **menerapkan selisih (delta)** saat disetujui. | Keputusan Direksi (Approve/Reject), Catatan | Jika Approve: **`current_stock = current_stock_terkini + (physical_stock_qty − system_stock_qty)`** — bukan `= physical`; tulis baris `OPNAME_ADJUSTMENT` ke ledger; simpan `posted_ledger_id`; update status `APPROVED`. Jika Reject: status `REJECTED`. | Stok sistem tersinkron dengan delta yang teraudit. | **Must Have** |
+| **KF-INV-10** | Pembatalan Transaksi (Void ≤ 24 Jam) | Salah ketik kuantitas merusak catatan stok; void penerimaan yang sudah terpakai bisa membuat stok negatif | Mengizinkan pembatalan transaksi ≤ 24 jam dengan jurnal balik, **beserta penjagaan agar saldo tidak menjadi negatif**. | ID Transaksi, Alasan Pembatalan Wajib | Validasi usia ≤ 24 jam; **tolak void bila saldo hasil pembalikan akan < 0** (mis. GR yang kainnya sudah keluar ke SPK) → arahkan ke Stock Opname; satu transaksi hanya boleh di-void sekali (UNIQUE `original_ledger_id`); buat baris `VOID_REVERSAL`; tandai asal; notifikasi Direksi. | Saldo kembali ke posisi semula, jejak audit lengkap. | **Must Have** |
+| **KF-INV-11** | **Manajemen SPK Produksi & Rekonsiliasi Kain** *(baru v1.5)* | Tidak ada entitas yang menghubungkan kain keluar, hasil jahit, dan sisa kain — sumber utama kebocoran material | Menerbitkan SPK berisi model, target pcs per ukuran, penjahit, tenggat, serta mengelola siklus status dan rekonsiliasi material per SPK. | Model, Target pcs per Ukuran, Penjahit, Tenggat, Kain Teralokasi | Status `DRAFT` → `RELEASED` → `IN_PROGRESS` → `COMPLETED` → `CLOSED`; penutupan hanya boleh bila seluruh output & retur tercatat; rekonsiliasi: kain keluar − retur − (good + reject) × konsumsi standar; selisih ≠ 0 memicu bendera merah di dasbor Direksi. | Dokumen SPK & PDF, `reconciliation_variance` per SPK. | **Must Have** |
+| **KF-DASH-01** | Dasbor Valuasi Stok & Low-Stock Alert | Direksi dan Admin tidak mengetahui total aset mengendap dan bahan yang habis | Menyajikan kartu KPI total nilai rupiah persediaan gudang serta daftar material yang menembus batas *reorder point*. | Filter Kategori (Bahan Baku vs Barang Jadi) | Agregasi kuantitas $\times$ **`avg_cost` (biaya rata-rata bergerak)** — bukan HPP statis; query item dengan `current_stock <= reorder_point`; hitung jumlah PO pending; **tampilkan juga nilai kain di tangan penjahit (WIP) terpisah** agar aset tidak hilang dari pandangan. | Kartu KPI valuasi total, daftar peringatan stok menipis. | **Must Have** |
+| **KF-DASH-02** | Dasbor Analitik Payroll & Keuangan | Biaya lembur dan fluktuasi gaji per divisi tidak terpantau secara historis | Menyajikan visualisasi perbandingan beban gaji bulanan, akumulasi denda poin, dan tren biaya lembur (eksklusif Direksi). | Filter Periode (Bulanan, Triwulan, Tahunan) | Pemeriksaan hak akses Direksi (HTTP 403 jika selain Direksi); agregasi payroll bulanan dan pengelompokan biaya per departemen; **daftar SPK dengan `reconciliation_variance ≠ 0`**. | Grafik batang komparasi payroll dan tren denda. | **Should Have** |
+| **KF-DASH-03** | Ekspor Laporan Operasional ke Excel | Rekapitulasi untuk audit eksternal memakan waktu jika di-copy manual | Mengekspor tabel mutasi inventori, rekapitulasi gaji, dan transaksi pengadaan ke berkas spreadsheet terformat rapi. | Parameter filter aktif (rentang tanggal, divisi/kategori) | Ekstraksi dataset sesuai filter; formatting kolom mata uang, tanggal, dan formula Excel; streaming unduhan file `.xlsx`; **setiap ekspor dicatat ke audit trail sebagai aksi `EXPORT`** (ekspor adalah jalur kebocoran data utama). | Berkas file spreadsheet `.xlsx` terunduh & tercatat di audit. | **Must Have** |
 
 ---
 
@@ -352,48 +384,70 @@ Secara operasional di lapangan, sistem konveksi ini dirancang khusus untuk memec
         "Rentang periode bertabrakan dengan periode penggajian yang sudah disetujui sebelumnya."
       And draf gaji tidak disimpan ke database
     ```
-  - **Formula Kalkulasi Payroll Bersih:**
-    $$\text{Gaji Bersih} = \text{Gaji Pokok Role} + \text{Tunjangan Hadir} + \text{Upah Lembur} - \text{Total Denda Poin} - \text{Potongan Kasbon}$$
-    - Di mana: $\text{Tunjangan Hadir} = \text{Jumlah Hari Masuk Kerja} \times \text{Tarif Harian}$.
-    - Di mana: $\text{Upah Lembur} = \text{Total Jam Lembur} \times \text{Tarif Per Jam}$.
+  - **Formula Kalkulasi Payroll Bersih (berbeda per skema bayar):**
+    - **`BULANAN`** (staf kantor):
+      $$\text{Gaji Bersih} = \text{Gaji Pokok} + \text{Tunjangan Hadir} + \text{Upah Lembur} - \text{Total Denda Poin} - \text{Potongan Kasbon}$$
+    - **`HARIAN`**:
+      $$\text{Gaji Bersih} = (\text{Jumlah Hari Hadir} \times \text{Tarif Harian}) + \text{Upah Lembur} - \text{Total Denda Poin} - \text{Potongan Kasbon}$$
+    - **`BORONGAN`** (penjahit/pemotong):
+      $$\text{Gaji Bersih} = \sum (\text{Pcs Lolos QC} \times \text{Tarif Borongan}) - \sum (\text{Pcs Reject} \times \text{Tarif Potongan Reject}) - \text{Potongan Kasbon}$$
+    - **`CAMPURAN`**: Gaji pokok minimum + komponen borongan, dengan denda poin dan kasbon.
+    - Di mana: $\text{Tunjangan Hadir} = \text{Jumlah Hari berstatus HADIR} \times \text{Tarif Harian Tunjangan}$.
+    - Di mana: $\text{Upah Lembur} = (\text{Jam Pertama} \times \text{Tarif} \times 1{,}5) + (\text{Jam Berikutnya} \times \text{Tarif} \times 2{,}0)$ — mengikuti pengali pada `payroll_configs`.
     - Di mana: $\text{Total Denda Poin} = \sum (\text{Frekuensi Pelanggaran} \times \text{Bobot Poin}) \times \text{Tarif Rp/Poin}$.
+    - **Catatan penting:** pegawai berstatus `TERLAMBAT_1`/`TERLAMBAT_2` **tetap dihitung HADIR** untuk tunjangan hadir. Tunjangan hanya gugur bila `penalty_rules.affects_attendance_allowance = TRUE` untuk pelanggaran tersebut.
   - **Penanganan Gaji Bersih Bernilai Nol atau Negatif:**
-    - Jika hasil kalkulasi $\text{Gaji Bersih} \le 0$ akibat akumulasi denda poin dan kasbon yang melebihi hak pendapatan:
-      1. Sistem menampilkan peringatan tegas (*warning badge*) pada baris pegawai terkait: *"Gaji Bersih bernilai minus (Rp -XXX). Evaluasi plafon kasbon atau penyesuaian denda."*
-      2. Draf gaji tetap dapat disimpan, namun baris tersebut disorot merah (*red highlight*) pada tabel verifikasi Direksi.
-      3. Pada dokumen cetak Slip Gaji resmi, nilai Take Home Pay ditampilkan minimal **Rp 0** (sisa saldo minus dicatat sebagai saldo hutang berjalan pada komponen kasbon periode berikutnya).
+    - Jika hasil kalkulasi $\text{Gaji Bersih} < 0$ akibat akumulasi denda poin dan kasbon yang melebihi hak pendapatan:
+      1. Sistem menampilkan peringatan tegas (*warning badge*) pada baris pegawai: *"Gaji Bersih bernilai minus (Rp -XXX). Evaluasi plafon kasbon atau penyesuaian denda."*
+      2. Draf gaji tetap disimpan — **nilai `net_salary` negatif tersimpan apa adanya** (tidak dibulatkan ke nol di database).
+      3. `take_home_pay` yang dibayarkan = $\max(\text{net\_salary}, 0)$, tampil minimal **Rp 0** pada slip gaji.
+      4. Sisa minus dicatat sebagai `carry_forward_debt` pada baris tersebut dan **dibawa sebagai pengurang pada periode penggajian berikutnya**.
+      5. Potongan denda & kasbon dibatasi `deduction_ceiling_percent` dari hak kotor (mis. 50%), agar tidak melampaui batas legal pemotongan upah. Bila plafon terlampaui, sisa potongan juga dibawa ke periode berikutnya.
 
 #### US-PAY-06: Otorisasi Penggajian oleh Direksi & Cetak Slip Gaji (PDF)
 - **Kriteria Penerimaan:**
-  - Status Draf Penggajian: `DRAFT` $\rightarrow$ `SUBMITTED_FOR_APPROVAL` $\rightarrow$ `APPROVED` atau `REJECTED`.
+  - Status Draf Penggajian: `DRAFT` $\rightarrow$ `SUBMITTED_FOR_APPROVAL` $\rightarrow$ `APPROVED` / `REJECTED` $\rightarrow$ `PAID`.
   - Direksi menerima notifikasi in-app pada antarmuka dashboard eksekutif saat draf disubmit oleh Admin.
-  - Direksi dapat menginspeksi rincian per departemen dan per individu pegawai.
-  - Jika Direksi memilih **Reject**, sistem mewajibkan pengisian catatan alasan penolakan, dan status draf dikembalikan menjadi `DRAFT` agar Admin dapat melakukan perbaikan.
-  - Jika Direksi memilih **Approve**, status berubah menjadi `APPROVED`, seluruh angka dikunci permanen (*immutable*), dan tombol aksi **Cetak Slip Gaji (PDF)** aktif untuk Admin dan Direksi.
+  - Direksi dapat menginspeksi rincian per departemen dan per individu pegawai, termasuk **kolom Tunjangan dan Kasbon** (bukan hanya Pokok/Lembur/Denda).
+  - **Ringkasan varians wajib ditampilkan** sebelum tombol Approve: pegawai baru, pegawai keluar, perubahan gaji pokok, dan selisih gaji per pegawai dibanding periode sebelumnya.
+  - **Admin tidak dapat mereset sandi akun Direksi** (`KF-AUTH-02`); tombol Approve mewajibkan **konfirmasi ulang sandi** pada sesi yang sama.
+  - Jika Direksi memilih **Reject**, sistem mewajibkan catatan alasan, dan status kembali `DRAFT` agar Admin memperbaiki. Angka tetap dapat diubah pada status ini — bertentangan dengan US-PAY-04 yang menyebut "terkunci permanen saat SUBMITTED"; **aturan yang berlaku v1.5: penguncian terjadi saat `APPROVED`, bukan saat `SUBMITTED`**.
+  - Jika Direksi memilih **Approve**, status berubah `APPROVED`, seluruh angka dikunci permanen (*immutable*), dan tombol **Cetak Slip Gaji (PDF)** aktif untuk Admin dan Direksi.
+  - Setelah pembayaran dilakukan, Admin menandai status menjadi `PAID` dan mengunggah bukti transfer (`payment_proof_path`). Koreksi setelah `PAID` hanya melalui `adjustment_amount` pada periode berikutnya, dengan catatan wajib.
 
 ---
 
 #### 4.3.3 Modul Manajemen Inventori & Gudang
 
-#### US-INV-01: Master Barang, Atribut & Konversi Multi-Satuan (*Unit Conversion*)
+#### US-INV-01: Master Barang, Atribut, Konversi Multi-Satuan, Lot & Valuasi
 - **Kriteria Penerimaan:**
-  - Atribut Master Barang: Kode SKU unik, Nama Barang, Kategori (`Bahan Baku Kain` / `Aksesoris` / `Barang Jadi Kemeja`), Variasi Warna/Motif, Ukuran (khusus pakaian jadi: S, M, L, XL, XXL, All-Size), Harga Pokok Pembelian (HPP), Batas Minimum Stok (*Reorder Point*), dan Status Aktif (`is_active`).
+  - Atribut Master Barang: Kode SKU unik, Nama Barang, Kategori (`Bahan Baku Kain` / `Aksesoris` / `Barang Jadi Kemeja`), **Induk Varian** (untuk struktur induk-varian), Variasi Warna/Motif, Ukuran (khusus pakaian jadi: S, M, L, XL, XXL, All-Size), Batas Minimum Stok (*Reorder Point*), dan Status Aktif (`is_active`).
   - **Konfigurasi Satuan:**
-    - *Satuan Dasar (Base Unit):* Satuan terkecil yang digunakan pada saldo database (contoh: `Meter` untuk kain, `Pcs` untuk pakaian jadi, `Buah` untuk kancing).
-    - *Satuan Sekunder (Purchase Unit):* Satuan kemasan partai besar saat transaksi pembelian/penerimaan (contoh: `Roll`, `Lusin`, `Gross`).
-    - *Rasio Pengali Konversi:* Nilai pengali antara Satuan Sekunder terhadap Satuan Dasar (contoh: $1\text{ Roll} = 100\text{ Meter}$, $1\text{ Lusin} = 12\text{ Pcs}$).
-  - Database **selalu menyimpan kuantitas stok mutlak dalam Satuan Dasar**. Antarmuka menampilkan penyajian ganda yang mudah dipahami staf gudang (contoh: *"Tersedia: 450 Meter [4 Roll + 50 Meter]"*).
-  - Kebijakan Penghapusan: Master barang menggunakan mekanisme **Soft Delete** (`is_active = false`). Data yang dinonaktifkan tidak dapat dipilih pada transaksi baru namun tetap terpelihara pada riwayat transaksi historis.
+    - *Satuan Dasar (Base Unit):* satuan terkecil pada saldo database (`Meter` untuk kain, `Pcs` untuk pakaian jadi, `Buah` untuk kancing).
+    - *Satuan Sekunder (Purchase Unit):* satuan kemasan partai besar (`Roll`, `Lusin`, `Gross`).
+    - *Rasio Pengali Konversi:* `1 Roll = 100 Meter`, `1 Lusin = 12 Pcs` — **sebagai nilai default, bukan asumsi kaku**.
+  - **Panjang Roll Aktual:** setiap penerimaan dapat mencatat panjang nyata per gulungan (`item_lots.actual_length`, `roll_serial`). Perhitungan stok memakai nilai aktual ini bila tersedia, bukan rasio 100 M.
+  - **Lot & Celup:** setiap penerimaan mencatat `lot_number` dan `color_lot` karena warna kain beda celup dapat berbeda meski SKU sama.
+  - **Metode Valuasi:** ditetapkan per barang — **rata-rata bergerak (default)** atau FIFO. `avg_cost` diperbarui otomatis saat penerimaan barang berdasarkan harga aktual pembelian.
+  - Database **selalu menyimpan kuantitas stok mutlak dalam Satuan Dasar**. Antarmuka menampilkan penyajian ganda (contoh: *"Tersedia: 450 Meter [4 Roll + 50 Meter]"*).
+  - Kebijakan Penghapusan: **Soft Delete** (`is_active = false`). Data nonaktif tidak dapat dipilih pada transaksi baru namun tetap terpelihara pada riwayat.
+  - **Struktur induk-varian:** SKU kemeja dapat didefinisikan sebagai induk (`parent_item_id = NULL`) dengan varian ukuran sebagai anak, untuk menghindari ledakan jumlah SKU dan memungkinkan input matriks ukuran (*size run*).
 
 #### US-INV-02: Pengadaan Bahan Baku Berbasis PO & Penerimaan Barang (*Goods Receipt*)
 - **Kriteria Penerimaan:**
-  - Admin membuat Purchase Order (PO): Memilih Vendor terdaftar, estimasi tanggal pengiriman, daftar item bahan baku, kuantitas order (dalam satuan Roll atau Meter), dan harga kesepakatan. Status awal PO: `ORDERED`.
-  - Saat vendor mengirimkan barang fisik ke pabrik, Staf Gudang membuka dokumen PO terkait di sistem dan mencatat penerimaan fisik barang (*Goods Receipt*).
+  - Admin membuat Purchase Order (PO): memilih Vendor terdaftar, estimasi tanggal pengiriman, daftar item bahan baku, kuantitas order (dalam Roll atau Meter), dan harga kesepakatan. Status awal PO: `ORDERED`.
+  - **Persetujuan PO:** bila `total_amount` melewati **ambang nilai** yang ditetapkan Direksi, PO berstatus `requires_approval = TRUE` dan tidak boleh diproses sampai Direksi menyetujui (`APPROVED`).
+  - **Pembatalan PO:** status `CANCELLED` hanya tersedia untuk PO yang belum memiliki penerimaan fisik sama sekali.
+  - Saat vendor mengirimkan barang, Staf Gudang mencatat penerimaan fisik (*Goods Receipt*) dengan **idempotency key wajib** (klik ganda tidak menambah stok dua kali).
   - **Dukungan Penerimaan Parsial (*Partial Receipt*):**
-    - Jika kuantitas fisik yang diterima < kuantitas pada PO: Status PO diperbarui menjadi `PARTIALLY_RECEIVED`.
-    - Sisa kuantitas yang belum terkirim tetap terbuka pada sistem hingga pengiriman susulan tiba.
-    - Begitu seluruh akumulasi penerimaan fisik telah memenuhi kuantitas order, status PO otomatis berubah menjadi `COMPLETED`.
-  - Penambahan saldo stok bahan baku pada database dieksekusi secara instan saat Staf Gudang menekan tombol simpan penerimaan.
+    - Kuantitas diterima < pesanan → status `PARTIALLY_RECEIVED`; sisa tetap terbuka.
+    - Begitu akumulasi penerimaan memenuhi kuantitas order → `COMPLETED` otomatis.
+    - **Toleransi selisih kirim:** kekurangan selalu diterima; **kelebihan ≤ 5%** diterima dengan catatan; **kelebihan > 5%** butuh persetujuan Admin sebelum disimpan.
+  - **Pencatatan cacat kain:** `defect_qty` dicatat per baris penerimaan; kain cacat tidak menambah stok layak pakai.
+  - **Harga aktual** pada penerimaan (`unit_price`) menjadi dasar pembaruan `avg_cost`, `last_purchase_price`, dan baris `item_vendor_histories`.
+  - Setiap penerimaan membentuk baris `item_lots` bila pelacakan lot aktif untuk barang tersebut.
+
+> **Catatan retur ke vendor:** pada MVP, retur kain cacat ke vendor dicatat sebagai **Void penerimaan** (bila ≤ 24 jam) atau **Stock Opname** dengan alasan `CACAT`. Modul retur vendor tersendiri masuk Fase 2.
 
 #### US-INV-03: Mutasi Pengeluaran Bahan & Validasi Stok Negatif (*Hard Block*)
 - **Kriteria Penerimaan (BDD Scenarios):**
@@ -407,34 +461,59 @@ Secara operasional di lapangan, sistem konveksi ini dirancang khusus untuk memec
         "Kuantitas pengeluaran melebihi stok tersedia. Stok saat ini: 25 Meter, Permintaan: 40 Meter."
       And saldo stok pada database tetap bernilai 25 Meter
     ```
-  - Staf Gudang mencatat mutasi keluar dengan mengisi: Tanggal, SKU Kain, Kuantitas Keluar (Meter/Roll), Divisi/Penjahit Tujuan, dan wajib menyertakan **Nomor Surat Perintah Kerja (SPK)**.
-  - Setiap mutasi keluar mencatat saldo akhir stok terkini pada tabel riwayat ledger persediaan (`inventory_ledger`).
+  - Staf Gudang mencatat mutasi keluar dengan mengisi: Tanggal, **ID SPK (dipilih, bukan diketik bebas)**, SKU Kain, Lot, Kuantitas Keluar (Meter/Roll), Penjahit Tujuan.
+  - Setiap mutasi keluar mencatat saldo akhir stok terkini pada `inventory_ledger` dan membentuk baris `spk_materials`.
+  - **Jalur darurat (*escape hatch*):** bila kain fisik sudah ada di gudang tetapi penerimaan belum diinput, tersedia aksi **"Penerimaan Segera"** (membuat Goods Receipt ringkas lebih dulu) atau **override Admin** yang tercatat di audit trail dan memicu notifikasi ke Direksi. Tanpa ini, staf akan mencatat ke SKU lain atau menunda pencatatan sehingga kontrol justru bocor.
+  - **Pencegahan deadlock:** penguncian baris `inventory_items` selalu diurutkan menaik berdasarkan `id` saat satu SPK memuat banyak SKU.
 
 #### US-INV-04: Pengiriman Barang Jadi ke Pelanggan & Surat Jalan
 - **Kriteria Penerimaan:**
-  - Staf Gudang atau Admin mencatat pengiriman pakaian jadi dengan memilih Pelanggan dari Master Pelanggan, memilih kemeja jadi (SKU, Warna, Ukuran), memasukkan kuantitas kirim (Pcs/Lusin), ekspedisi/kurir pengantar, dan nomor polisi kendaraan.
+  - Staf Gudang atau Admin mencatat pengiriman pakaian jadi dengan **memilih Pelanggan dari Master Pelanggan** (`customer_id` FK — bukan mengetik nama bebas), memilih kemeja jadi (SKU, Ukuran), memasukkan kuantitas kirim (Pcs/Lusin), ekspedisi/kurir pengantar, dan nomor polisi kendaraan.
   - Transaksi dikenakan validasi stok negatif yang sama: kuantitas kirim tidak boleh melebihi stok kemeja tersedia.
-  - Saldo stok kemeja jadi berkurang secara otomatis seketika transaksi disimpan.
-  - **Siklus Status Pengiriman:** Status tercatat sebagai `PREPARED` $\rightarrow$ `IN_TRANSIT` $\rightarrow$ `DELIVERED` (diperbarui saat konfirmasi kirim kembali dari sopir).
+  - Saldo stok kemeja jadi berkurang secara otomatis seketika transaksi disimpan; **idempotency key wajib** mencegah pengiriman tercatat dua kali.
+  - **Siklus Status Pengiriman:** `PREPARED` $\rightarrow$ `IN_TRANSIT` $\rightarrow$ `DELIVERED`, atau `RETURNED` bila barang dikembalikan pelanggan.
   - Sistem menyediakan tombol cetak instan **Surat Jalan (PDF)** resmi.
+  - Retur pelanggan dicatat dengan status `RETURNED` dan **menambah kembali stok** melalui baris `DISPATCH_RETURN`; tidak lagi dipaksa lewat Stock Opname.
 
 #### US-INV-05: Penyesuaian Stok Fisik (*Stock Opname*) & Kontrol Persetujuan Direksi
 - **Kriteria Penerimaan:**
-  - Staf Gudang memulai sesi opname fisik: Sistem menyajikan daftar barang, kuantitas stok sistem berjalan, kolom input `Stok Fisik Aktual`, dan pilihan alasan selisih (Kain Susut / Cacat Bahan / Rusak Jahit / Hilang / Koreksi Hitung).
-  - Sistem mengkalkulasi selisih otomatis: $\text{Selisih} = \text{Stok Fisik} - \text{Stok Sistem}$. Dokumen berstatus `WAITING_APPROVAL`.
-  - **Integritas Saldo:** Selama dokumen berstatus `WAITING_APPROVAL`, saldo stok resmi pada sistem **SAMA SEKALI TIDAK BERUBAH**.
-  - Direksi meninjau lembar opname yang memuat kuantitas selisih serta estimasi valuasi kerugian finansial (IDR).
-  - Jika Direksi memilih **Approve**, sistem secara otomatis membentuk baris transaksi penyesuaian (*adjustment transaction*) dan memperbarui saldo stok sistem agar selaras dengan hasil fisik.
+  - Staf Gudang memulai sesi opname fisik. **Blind count aktif secara default:** kolom *Stok Sistem* **tidak ditampilkan** kepada peran Gudang, hanya kolom input `Stok Fisik Aktual` dan pilihan alasan selisih (Kain Susut / Cacat Bahan / Rusak Jahit / Hilang / Koreksi Hitung).
+  - Saat sesi dimulai, sistem mengambil **snapshot** stok sistem per item (`system_stock_qty`, `snapshot_at`).
+  - Sistem mengkalkulasi selisih: $\text{Selisih} = \text{Fisik} - \text{Snapshot Sistem}$. Dokumen berstatus `WAITING_APPROVAL`.
+  - **Integritas Saldo:** selama berstatus `WAITING_APPROVAL`, saldo stok resmi **TIDAK BERUBAH**.
+  - Direksi meninjau lembar opname yang memuat kuantitas selisih serta estimasi valuasi kerugian (IDR).
+  - Jika Direksi memilih **Approve**, sistem **menerapkan delta**, bukan menimpa:
+    $$\text{Stok Baru} = \text{Stok Terkini} + (\text{Fisik} - \text{Snapshot Sistem})$$
+    Alasannya: antara cacah dan persetujuan bisa berlangsung berhari-hari, dan transaksi lain tetap berjalan. Penimpaan absolut (`current_stock = fisik`) akan menghapus mutasi yang sah di periode tersebut.
+  - Baris `OPNAME_ADJUSTMENT` ditulis ke `inventory_ledger`, dan `posted_ledger_id` disimpan pada baris opname agar dapat diaudit.
 
 #### US-INV-06: Pembatalan Transaksi (*Void*) dengan Mekanisme Jurnal Balik
 - **Kriteria Penerimaan:**
-  - Admin memiliki wewenang untuk membatalkan transaksi mutasi inventori (Goods Receipt, Mutasi Keluar Bahan, Pengiriman Barang Jadi) dalam kurun waktu maksimal **24 jam** sejak transaksi pertama kali dibuat.
+  - Admin memiliki wewenang membatalkan transaksi mutasi inventori (Goods Receipt, Mutasi Keluar Bahan, Pengiriman Barang Jadi) dalam kurun waktu maksimal **24 jam** sejak transaksi dibuat.
   - **Mekanisme Jurnal Balik (*Reverse Entry*):**
-    - Sistem **TIDAK PERNAH menghapus** baris data transaksi yang salah dari database.
-    - Sistem membentuk baris mutasi pembalik baru berjenis `VOID_REVERSAL` yang mengembalikan saldo stok ke posisi semula secara matematis.
-    - Transaksi awal ditandai dengan status `VOIDED`, mencatat ID Admin pelaku pembatalan, waktu pembatalan, dan alasan pembatalan wajib.
-  - Transaksi yang telah berusia > 24 jam dikunci dari fitur Void; koreksi kuantitas wajib diselesaikan melalui prosedur Stock Opname resmi (US-INV-05).
-  - Setiap tindakan Void memicu pencatatan audit tingkat tinggi dan memunculkan badge notifikasi pada dasbor Direksi.
+    - Sistem **TIDAK PERNAH menghapus** baris data transaksi yang salah.
+    - Sistem membentuk baris mutasi pembalik baru berjenis `VOID_REVERSAL` yang mengembalikan saldo secara matematis.
+    - Transaksi awal ditandai `VOIDED`, mencatat ID Admin pelaku, waktu, dan alasan wajib.
+    - **Satu transaksi hanya boleh di-void satu kali** (constraint UNIQUE pada `original_ledger_id`).
+  - **Penjagaan saldo negatif:** void **ditolak** bila hasil pembalikan akan membuat `current_stock < 0` — misalnya void penerimaan barang yang kainnya sudah dikeluarkan ke SPK. Untuk kasus ini, koreksi diarahkan ke prosedur Stock Opname.
+  - **Void pengiriman** yang sudah berstatus `IN_TRANSIT`/`DELIVERED` hanya boleh dilakukan Direksi, dan status pengiriman dikembalikan ke `RETURNED`.
+  - Transaksi berusia > 24 jam dikunci dari Void; koreksi wajib melalui Stock Opname (US-INV-05).
+  - Setiap Void memicu audit tingkat tinggi dan notifikasi ke Direksi.
+
+#### US-INV-07: Surat Perintah Kerja (SPK) & Rekonsiliasi Kain *(baru v1.5)*
+- **User Story:** Sebagai Admin, saya ingin menerbitkan SPK yang mengikat kain keluar, hasil jahit, dan sisa kain dalam satu dokumen agar kebocoran material dapat dideteksi per order, bukan baru ketahuan di akhir tahun.
+- **Kriteria Penerimaan:**
+  - Admin menerbitkan SPK berisi: Nomor SPK (otomatis, atomik), Nama Model, Penjahit/Mandor penanggung jawab, Tanggal Terbit, Tenggat, dan **target pcs per ukuran** (`spk_items`).
+  - **Siklus Status:** `DRAFT` $\rightarrow$ `RELEASED` $\rightarrow$ `IN_PROGRESS` $\rightarrow$ `COMPLETED` $\rightarrow$ `CLOSED`; atau `CANCELLED` selama belum ada material keluar.
+  - Mandor/Staf Gudang mencatat **hasil jahit** (`spk_outputs`) per ukuran dengan pemisahan **qty good** dan **qty reject**, serta **retur sisa kain** (`spk_returns`).
+  - **Rekonsiliasi otomatis per SPK:**
+    $$\text{Varians} = \sum\text{Kain Keluar} - \sum\text{Sisa Kembali} - \left[(\text{Good} + \text{Reject}) \times \text{Konsumsi Standar}\right]$$
+    - Varians $\approx 0$ → SPK sehat.
+    - Varians $\neq 0$ → `reconciliation_variance` terisi dan SPK ditandai merah pada dasbor Direksi.
+  - **Penutupan SPK (`CLOSED`) hanya diizinkan** bila seluruh output dan retur telah tercatat; sistem menolak penutupan SPK yang masih memiliki material keluar tanpa hasil.
+  - Hasil SPK (`spk_outputs`) menjadi **dasar perhitungan upah borongan** pegawai (lihat `KF-PAY-09`).
+  - SPK dapat dicetak sebagai PDF resmi (Surat Perintah Kerja).
+  - **Retur sisa kain** menambah stok kembali melalui baris `PRODUCTION_RETURN` pada `inventory_ledger`.
 
 ---
 
@@ -458,6 +537,7 @@ Secara operasional di lapangan, sistem konveksi ini dirancang khusus untuk memec
     - *Untuk Direksi:* Saat draf penggajian bulanan berstatus `SUBMITTED_FOR_APPROVAL`, saat pengajuan Stock Opname baru disubmit, atau saat terjadi transaksi berstatus `VOIDED`.
     - *Untuk Admin:* Saat hasil upload CSV menyisakan PIN presensi yang belum terpetakan, atau saat PO bahan mendekati batas estimasi kedatangan namun belum diterima.
     - *Untuk Staf Gudang:* Saat PO baru berstatus `ORDERED` diterbitkan oleh Admin untuk persiapan alokasi ruang gudang.
+    - *Untuk Mandor:* Saat SPK baru berstatus `RELEASED` untuk divisinya, dan saat SPK mendekati tenggat.
   - Mengklik item notifikasi langsung mengarahkan (*deep linking*) pengguna ke halaman transaksi terkait.
   - Tombol *"Tandai Semua Sudah Dibaca"* untuk membersihkan badge angka.
 
@@ -466,6 +546,9 @@ Secara operasional di lapangan, sistem konveksi ini dirancang khusus untuk memec
 ## 5. Arsitektur Alur Bisnis & Rekayasa Sistem (*System Engineering & Concurrency*)
 
 ### 5.1 Diagram Logika Penggajian End-to-End
+
+> **Perbaikan v1.5:** validasi overlap periode dipindah **sebelum** kalkulasi (sesuai BDD di US-PAY-05),
+> dan alur borongan ditambahkan.
 
 ```mermaid
 flowchart TD
@@ -476,21 +559,23 @@ flowchart TD
     E -->|PIN Dikenal| F[Rekap Kehadiran Harian Pegawai]
     E -->|PIN Tidak Dikenal| G[Log Unmapped PIN + Alert Admin]
     G -.->|Admin Petakan PIN| F
-    F --> H[Evaluasi Keterlambatan via Master Jadwal Kerja]
-    H --> I[Admin Input Koreksi Kehadiran: Izin/Sakit & Lembur]
-    I --> J[Kalkulasi Denda Poin Pelanggaran]
-    J --> K[Tarik Standar Gaji Pokok via Salary History Lookup]
-    K --> L[Kalkulasi Komponen Gaji: Pokok + Tunjangan + Lembur - Denda - Kasbon]
-    L --> M{Evaluasi Take Home Pay}
-    M -->|Gaji Bersih < 0| N[Beri Warning Badge Merah & Plafon Rp 0]
-    M -->|Gaji Bersih >= 0| O[Draf Payroll Siap]
+    F --> H[Evaluasi via Master Jadwal Kerja + Kalender Libur]
+    H --> H2[Status Kehadiran terpisah dari Status Ketepatan Waktu]
+    H2 --> I[Koreksi Kehadiran: Izin/Sakit/Dinas + Lembur Terverifikasi]
+    I --> P{Validasi Periode Anti-Duplikasi - SEBELUM Kalkulasi}
+    P -->|Periode Overlap| Q[Blokir & Tampilkan Error]
+    P -->|Periode Valid| J[Kalkulasi Denda Poin via Tabel Keputusan]
+    J --> K[Tarik Gaji Pokok via Salary History + Tarif Borongan]
+    K --> L[Kalkulasi per Skema Bayar: Bulanan/Harian/Borongan/Campuran]
+    L --> M{Evaluasi Gaji Bersih}
+    M -->|Net < 0| N[Simpan Negatif, Take Home = 0, Carry Forward Debt]
+    M -->|Net >= 0| O[Draf Payroll Siap]
     N --> O
-    O --> P{Validasi Periode Anti-Duplikasi}
-    P -->|Periode Overlap| Q[Blokir Pengajuan & Munculkan Error]
-    P -->|Periode Valid| R[Submit Draf ke Direksi]
-    R --> S{Keputusan Direksi}
-    S -->|Reject + Alasan| T[Kembalikan ke Status DRAFT untuk Revisi]
+    O --> R[Submit Draf ke Direksi + Ringkasan Varians]
+    R --> S{Keputusan Direksi - Konfirmasi Sandi Ulang}
+    S -->|Reject + Alasan| T[Kembalikan ke DRAFT untuk Revisi]
     S -->|Approve| U[Kunci Data Permanen & Slip Gaji PDF Terbit]
+    U --> V[Tandai PAID + Unggah Bukti Transfer]
 ```
 
 ### 5.2 Spesifikasi Penanganan Persaingan Data (*Concurrency & Race Condition Handling*)
@@ -520,11 +605,31 @@ Untuk mencegah anomali data persediaan dan transaksi ganda pada lingkungan multi
     END IF;
     ```
   - Permintaan transaksi kedua akan menunggu (*wait queue*) hingga transaksi pertama selesai di-commit, kemudian mengevaluasi sisa saldo aktual (15 Meter) dan secara konsisten melempar validasi stok tidak mencukupi.
+  - **Urutan penguncian multi-SKU:** bila satu SPK memuat banyak SKU, baris `inventory_items` **selalu dikunci berurutan menaik berdasarkan `id`**, bukan urutan input. Tanpa ini, dua transaksi yang menyentuh SKU sama dengan urutan berbeda dapat saling mengunci (*deadlock*).
+  - **Pagar terakhir di database:** `CONSTRAINT chk_stock_non_negative CHECK (current_stock >= 0.00)` pada `inventory_items`. Penguncian aplikasi mencegah balapan; constraint ini menjamin tidak ada jalur kode yang lolos.
 
-#### 2. Pencegahan Double-Submit pada Tombol Persetujuan (*Idempotency Key on Approvals*)
-- Tombol aksi kritis pada sisi frontend (tombol *"Approve Gaji"*, *"Approve Opname"*, dan *"Simpan Transaksi"*) otomatis dinonaktifkan (*disabled + loading spinner*) seketika setelah klik pertama.
-- Permintaan API ke backend menyertakan *Client-Generated Idempotency Key* (UUID v4) pada header `X-Idempotency-Key`.
-- Backend memvalidasi status dokumen pada database: Jika status telah berubah menjadi `APPROVED`, permintaan duplikat seketika diabaikan tanpa memproses ulang jurnal.
+#### 2. Pencegahan Double-Submit (*Idempotency Key*)
+- Tombol aksi kritis pada frontend (*"Approve Gaji"*, *"Approve Opname"*, *"Simpan Penerimaan"*, *"Simpan Pengiriman"*) dinonaktifkan (*disabled + loading spinner*) seketika setelah klik pertama.
+- Permintaan ke backend menyertakan *Client-Generated Idempotency Key* (UUID v4) pada header `X-Idempotency-Key`.
+- Backend **menyimpan key ke tabel `idempotency_keys`** dengan constraint UNIQUE (`key`, `scope`), dan memeriksanya **sebelum** membuka transaksi database:
+  - Key baru → proses normal, simpan key + referensi hasil.
+  - Key sudah ada + `request_hash` sama → **kembalikan respons lama** tanpa efek samping.
+  - Key sudah ada + `request_hash` berbeda → tolak `409 Conflict`.
+- Kolom `idempotency_key` pada dokumen (`payrolls`, `goods_receipts`, `delivery_orders`, `stock_opnames`) memberi jejak audit tambahan, tetapi **bukan** pengganti validasi tabel.
+- **Catatan penting:** memeriksa status dokumen saja **tidak cukup** untuk transaksi seperti penerimaan barang, karena penerimaan parsial berikutnya tetap legal dan tidak punya status tunggal yang bisa dijadikan patokan. Karena itu tabel `idempotency_keys` wajib.
+
+#### 3. Anti-Overlap Periode Payroll (level database)
+- `payrolls` memiliki kolom turunan `binding_period` (`daterange`) yang hanya terisi untuk status `SUBMITTED_FOR_APPROVAL`, `APPROVED`, dan `PAID`.
+- Constraint `EXCLUDE USING gist (binding_period WITH &&)` menolak dua periode yang tumpang tindih pada status mengikat.
+- Efeknya: dua Admin tidak dapat menghitung periode yang sama secara bersamaan, **tetapi** periode yang di-reject tetap bebas diperbaiki menjadi `DRAFT` lalu dihitung ulang. Ini menyelesaikan konflik spesifikasi antara "draf terkunci saat SUBMITTED" dan "reject kembali ke DRAFT".
+
+#### 4. Penomoran Dokumen Atomik
+- Tabel `document_sequences` menyimpan (`doc_type`, `period_key`) → `last_number`.
+- Pengambilan nomor wajib di dalam transaksi: `SELECT ... FOR UPDATE` pada baris sequence, lalu increment.
+- Mencegah nomor ganda yang menjadi pain point awal (`PO/BULAN/TAHUN/URUT`).
+
+#### 5. Idempotensi Void
+- `void_transactions.original_ledger_id` bersifat UNIQUE — satu transaksi tidak dapat di-void dua kali meski dua Admin menekan bersamaan; yang kedua menerima error constraint.
 
 ### 5.3 Arsitektur & Spesifikasi Tumpukan Teknologi (*Technology Stack Specification*)
 
@@ -613,6 +718,7 @@ Setiap halaman daftar, tabel, atau kartu ringkasan yang belum memuat baris data 
 | Upload File Log Presensi (Drag & Drop / Browse .csv, .xlsx)                  |
 +-------------------------------------------------------------------------------+
 | Pilihan Profil Template: [ Dropdown: Mesin ZKTeco Pabrik V ] [ Simpan Preset ]|
+| Format Tanggal         : [ Dropdown: dd/mm/yyyy  |  mm/dd/yyyy         V ]   |
 +-------------------------------------------------------------------------------+
 | Preview 3 Baris Data Teratas dari File:                                       |
 | [ Baris 1:  101  |  2026-11-01 07:55:12  |  Check-In  |  Terminal 1 ]          |
@@ -622,6 +728,7 @@ Setiap halaman daftar, tabel, atau kartu ringkasan yang belum memuat baris data 
 | 1. PIN / ID Fingerprint : [ Dropdown Kolom: Col 1 (101)                V ]    |
 | 2. Tanggal & Jam        : [ Dropdown Kolom: Col 2 (2026-11-01 07:55:12) V ]   |
 | 3. Status Presensi      : [ Dropdown Kolom: Col 3 (Check-In)           V ]    |
+|    (Kosong = sistem menebak: scan pertama = masuk, terakhir = pulang)         |
 +-------------------------------------------------------------------------------+
 |                                       [ Batal ]  [ Proses & Validasi Data > ] |
 +-------------------------------------------------------------------------------+
@@ -631,31 +738,51 @@ Setiap halaman daftar, tabel, atau kartu ringkasan yang belum memuat baris data 
 | Draf Penggajian Periode: 01 Nov 2026 s/d 30 Nov 2026           Status: REVIEW |
 | Ringkasan: Total Pegawai: 42 Orang | Total Net Payroll: Rp 78.450.000         |
 +-------------------------------------------------------------------------------+
+| RINGKASAN VARIANS vs PERIODE LALU:                                            |
+|  Pegawai baru: 2  |  Pegawai keluar: 1  |  Perubahan gaji: 3  |  Net: +4,2%  |
++-------------------------------------------------------------------------------+
 | Filter Divisi: [ Semua Divisi V ]            Pencarian: [ Cari Nama/NIP... ]  |
-+----+---------------+-----------+------------+----------+----------+-----------+
-|NIP | Nama Pegawai  | Role      | Gaji Pokok | Lembur   | Denda    | Gaji Net  |
-+----+---------------+-----------+------------+----------+----------+-----------+
-|004 | Budi Santoso  | Penjahit  | 1.500.000  | +120.000 | -40.000  | 1.580.000 |
-|012 | Siti Aminah   | Pemotong  | 1.400.000  |        0 | -80.000  | 1.320.000 |
-|!09 | Joko Warsito  | Helper    | 1.000.000  |        0 |-1.100.000| Rp 0 [!]  | <- Highlight Merah
-+----+---------------+-----------+------------+----------+----------+-----------+
-| Tombol Aksi:                [ Tolak Draf & Beri Catatan ]  [ Setujui & Kunci Gaji ] |
++----+--------------+-----------+----------+----------+---------+--------+-------------+
+|NIP | Nama         | Jabatan   | Pokok    | Tunjangan| Lembur  | Denda  | Kasbon| Net |
++----+--------------+-----------+----------+----------+---------+--------+-------------+
+|004 | Budi Santoso | Penjahit  | 1.500.000|  200.000 | 120.000 | -40.000| -0     |1.780.000|
+|012 | Siti Aminah  | Pemotong  | 1.400.000|  180.000 |   0     | -80.000| -200.000|1.300.000|
+|!09 | Joko Warsito | Helper    | 1.000.000|    0     |   0     |-1.100.000| -0    | Rp 0 [!] |
+|    |              |           |          |          |         |        | Hutang bawa: Rp 100.000 |
++----+--------------+-----------+----------+----------+---------+--------+-------------+
+| Tombol Aksi: [ Tolak Draf & Beri Catatan ]   [ Setujui & Kunci Gaji ]         |
+|              (mewajibkan konfirmasi ulang sandi)                              |
 +-------------------------------------------------------------------------------+
 
-[Layout C: Halaman Input Stock Opname Fisik (Tampilan Staf Gudang)]
+[Layout C: Halaman Input Stock Opname Fisik — BLIND COUNT (Tampilan Staf Gudang)]
 +-------------------------------------------------------------------------------+
 | Sesi Opname Fisik Gudang — Tanggal: 30 Nov 2026               Status: DRAFT   |
 +-------------------------------------------------------------------------------+
 | Kategori: [ Bahan Baku Kain V ]                                               |
-+----+-----------------------+-----------+------------+---------+---------------+
-|SKU | Nama Barang / Varian  | Satuan    | Stok Sistem|Fisik Real| Selisih Fisik|
-+----+-----------------------+-----------+------------+---------+---------------+
-|K01 | Katun Toyobo Putih    | Meter     | 450        | [ 430 ] | -20 Meter     |
-|    | Alasan Selisih: [ Pilihan: Potongan Ujung Cacat/Susut V ]                |
-+----+-----------------------+-----------+------------+---------+---------------+
-|K02 | Drill Nagata Biru     | Meter     | 200        | [ 200 ] |   0 Pas       |
-+----+-----------------------+-----------+------------+---------+---------------+
+| CATATAN: Kolom "Stok Sistem" SENGAJA disembunyikan (blind count).            |
+|          Hitung fisik apa adanya, jangan menyesuaikan ke sistem.             |
++----+-----------------------+-----------+---------------+-----------------------+
+|SKU | Nama Barang / Varian  | Satuan    | Fisik Real    | Alasan Selisih        |
++----+-----------------------+-----------+---------------+-----------------------+
+|K01 | Katun Toyobo Putih    | Meter     | [ 430 ]       | [ Susut Ujung      V ]|
+|K02 | Drill Nagata Biru     | Meter     | [ 200 ]       | [ — (tidak berubah) ] |
++----+-----------------------+-----------+---------------+-----------------------+
 |                                     [ Simpan Draf ]  [ Ajukan ke Direksi > ]  |
++-------------------------------------------------------------------------------+
+
+[Layout D: Papan SPK Produksi (Tampilan Mandor — Responsif Ponsel)]
++-------------------------------------------------------------------------------+
+| SPK/202612/0007  |  Kemeja Oxford Slim  |  Penjahit: Budi  |  Tenggat: 12 Des |
+| Status: IN_PROGRESS                                    Varians Rekonsiliasi: 0  |
++-------------------------------------------------------------------------------+
+| Target vs Hasil per Ukuran:                                                   |
+|  Ukuran  | Target | Good | Reject |  Aksi                                     |
+|  S       |   50   |  40  |   2    |  [ + Catat Hasil ]                        |
+|  M       |   80   |  60  |   1    |  [ + Catat Hasil ]                        |
+|  L       |   80   |  55  |   0    |  [ + Catat Hasil ]                        |
++-------------------------------------------------------------------------------+
+| Kain Keluar: 380 m  |  Sisa Kembali: 12 m  |  Kain Terpakai: 360 m            |
+|  [ Catat Retur Sisa Kain ]                    [ Tutup SPK (bila lengkap) ]   |
 +-------------------------------------------------------------------------------+
 ```
 
@@ -673,9 +800,9 @@ Bagian ini menjelaskan **kebutuhan perilaku (*behavioral & performance requireme
 | :--- | :--- | :--- | :--- | :--- |
 | **NFR-PERF-01** | **Performa** | Latensi Pemuatan Halaman (*Page Load*) | Perangkat lunak diharapkan mampu memuat halaman antarmuka tabel master dan daftar transaksi dengan cepat agar alur kerja operasional staf tidak terhambat. | Latensi respons (P95) $\le 1.5$ detik pada pagination 25 baris data. |
 | **NFR-PERF-02** | **Performa** | Kecepatan Parsing Batch CSV Presensi | Perangkat lunak diharapkan mampu memproses pengunggahan dan pemetaan berkas log presensi berukuran besar tanpa menyebabkan antarmuka mengalami *freeze* atau *timeout*. | Parsing 1.000 baris log $\le 3.0$ detik; parsing 10.000 baris log $\le 12.0$ detik. |
-| **NFR-PERF-03** | **Performa** | Kecepatan Kalkulasi Payroll Massal | Perangkat lunak diharapkan mampu mengkalkulasi seluruh komponen gaji dinamis (pokok, lembur, denda poin, kasbon) untuk ratusan pegawai secara serentak dalam hitungan detik. | Kalkulasi draf gaji untuk 200 pegawai aktif selesai dalam waktu $\le 8.0$ detik. |
+| **NFR-PERF-03** | **Performa** | Kecepatan Kalkulasi Payroll Massal | Perangkat lunak diharapkan mampu mengkalkulasi seluruh komponen gaji dinamis (pokok, lembur, denda poin, kasbon, **upah borongan**) untuk ratusan pegawai secara serentak dalam hitungan detik. | Kalkulasi draf gaji untuk 200 pegawai aktif selesai dalam waktu $\le 8.0$ detik. |
 | **NFR-PERF-04** | **Performa** | Kecepatan Rendering Dokumen PDF | Perangkat lunak diharapkan mampu menghasilkan berkas cetak resmi (PO, Surat Jalan, SPK, Slip Gaji) secara instan saat tombol cetak ditekan oleh staf lapangan. | Single PDF generation $\le 2.0$ detik; Bulk 100 slip gaji via queue background $\le 45.0$ detik. |
-| **NFR-PERF-05** | **Performa** | Konkurensi Pengguna Aktif (*Concurrency*) | Perangkat lunak diharapkan mampu melayani akses simultan dari seluruh divisi (Admin, Gudang, Direksi) tanpa penurunan performa sistem yang signifikan. | Mendukung minimal 15 pengguna simultan secara bersamaan tanpa lonjakan latensi. |
+| **NFR-PERF-05** | **Performa** | Konkurensi Pengguna Aktif (*Concurrency*) | Perangkat lunak diharapkan mampu melayani akses simultan dari seluruh divisi (Admin, Gudang, **Mandor**, Direksi) tanpa penurunan performa sistem yang signifikan. | Mendukung minimal 15 pengguna simultan secara bersamaan tanpa lonjakan latensi. |
 | **NFR-RES-01** | **Efektivitas Sumber Daya** | Efisiensi Memori & Beban Server | Tim implementasi diharapkan mengoptimasi alokasi RAM dan penggunaan CPU server, terutama saat menangani proses berat seperti parsing berkas atau ekspor data. | Konsumsi memori server $\le 512$ MB per proses worker; CPU utilization rata-rata $\le 60\%$. |
 | **NFR-RES-02** | **Efektivitas Sumber Daya** | Optimasi Query Database (*Query Efficiency*) | Perangkat lunak diharapkan menerapkan teknik *eager loading*, indeks database pada kolom pencarian/relasi asing, serta menghindari masalah *N+1 query*. | Tidak ada query N+1; eksekusi query transaksi database rata-rata $\le 50$ milidetik. |
 | **NFR-RES-03** | **Efektivitas Sumber Daya** | Efisiensi Penyimpanan Berkas (*Storage*) | Perangkat lunak diharapkan membatasi ukuran berkas upload dan mengompresi PDF arsip agar media penyimpanan server tidak cepat penuh. | Ukuran berkas PDF slip gaji rata-rata $\le 150$ KB; batas upload file log presensi dibatasi maksimal 10 MB. |
@@ -686,18 +813,20 @@ Bagian ini menjelaskan **kebutuhan perilaku (*behavioral & performance requireme
 | **NFR-SEC-01** | **Keamanan** | Proteksi Kredensial & Kriptografi Sandi | Perangkat lunak diharapkan mengamankan kata sandi pengguna menggunakan algoritma *hashing* yang teruji secara industri dan kebal terhadap serangan kamus (*dictionary attack*). | Sandi dienkripsi dengan algoritma Bcrypt (cost factor min 10) atau Argon2id; tidak ada sandi disimpan dalam teks biasa. |
 | **NFR-SEC-02** | **Keamanan** | Pencegahan Serangan Brute-Force & Bot | Perangkat lunak diharapkan mampu mendeteksi dan menangkal upaya pembobolan akun secara paksa pada antarmuka login. | Akun dikunci otomatis 15 menit setelah 5x gagal login berturut-turut; rate limiting 10 request/menit per IP. |
 | **NFR-SEC-03** | **Keamanan** | Integritas Transaksi (*Anti-Race Condition*) | Perangkat lunak diharapkan menjamin keakuratan saldo stok persediaan dan mencegah terjadinya angka stok negatif pada kondisi transaksi keluar bersamaan. | Operasi mutasi stok wajib dibungkus dalam blok ACID Transaction dengan *pessimistic locking* (`SELECT ... FOR UPDATE`). |
-| **NFR-SEC-04** | **Keamanan** | Anti-Manipulasi Data (*Immutability & Audit*) | Perangkat lunak diharapkan menjaga integritas histori transaksi masa lalu dan merekam seluruh rekam jejak aktivitas tanpa celah pengubahan secara sepihak. | Tabel log audit bersifat *append-only* (dilarang ada query UPDATE/DELETE); master data menggunakan mekanisme *Soft Delete*. |
+| **NFR-SEC-04** | **Keamanan** | Anti-Manipulasi Data (*Immutability & Audit*) | Perangkat lunak diharapkan menjaga integritas histori transaksi masa lalu dan merekam seluruh rekam jejak aktivitas tanpa celah pengubahan secara sepihak. | Tabel log audit bersifat *append-only* **ditegakkan trigger PostgreSQL** (deny UPDATE/DELETE) — bukan hanya konvensi aplikasi; master data menggunakan *Soft Delete*. |
 | **NFR-SEC-05** | **Keamanan** | Proteksi Tautan Dokumen Privat (*Document Security*) | Perangkat lunak diharapkan melindungi berkas PDF berisi data sensitif (seperti slip gaji pegawai) agar tidak bisa diakses sembarang orang tanpa login. | Tautan unduh PDF menggunakan *Signed Temporary URL* dengan masa kedaluwarsa maksimal 60 menit. |
+| **NFR-SEC-06** | **Keamanan** | Pemisahan Wewenang Maker-Checker *(baru v1.5)* | Perangkat lunak diharapkan menjamin bahwa penyusun draf gaji tidak dapat mengotorisasi drafnya sendiri melalui jalur mana pun, termasuk pengambilalihan akun. | Admin **ditolak (HTTP 403)** saat mengelola/reset akun Direksi; Approval Direksi mewajibkan konfirmasi ulang sandi; aksi tercatat `APPROVE` di audit trail. |
+| **NFR-SEC-07** | **Keamanan** | Perlindungan Data Pribadi *(baru v1.5)* | Perangkat lunak diharapkan melindungi data upah pegawai sesuai UU PDP dan mencatat setiap akses massal terhadapnya. | Setiap pembacaan massal data gaji dan setiap ekspor dicatat sebagai `VIEW_SALARY` / `EXPORT`; akses dibatasi peran; retensi data upah ditetapkan pada §7.8. |
 | **NFR-ENV-01** | **Dukungan Lingkungan** | Kompatibilitas Runtime & Database | Perangkat lunak diharapkan kompatibel dan dapat dijalankan secara optimal pada lingkungan server yang telah tersedia di infrastruktur lokal. | Beroperasi optimal pada runtime PHP 8.4+ / Node.js 22+, Composer 2.x, dan Database PostgreSQL 16+ (PostgreSQL Client & `pdo_pgsql`). |
 | **NFR-ENV-02** | **Dukungan Lingkungan** | Dukungan Multi-Peramban (*Browser Support*) | Perangkat lunak diharapkan dapat diakses dengan tata letak visual yang presisi di seluruh peramban web modern tanpa memerlukan instalasi plugin tambahan. | Kompatibel penuh dengan Google Chrome 95+, Mozilla Firefox 95+, Microsoft Edge 95+, dan Apple Safari 15+. |
-| **NFR-ENV-03** | **Dukungan Lingkungan** | Ketahanan Jaringan Lemah (*Network Resilience*) | Perangkat lunak diharapkan toleran terhadap fluktuasi koneksi internet lokal di area pabrik/workshop konveksi tanpa merusak konsistensi data. | Dilengkapi mekanisme SOP *offline fallback* formulir fisik; waktu pemulihan koneksi tidak memicu duplikasi data saat sync ulang. |
+| **NFR-ENV-03** | **Dukungan Lingkungan** | Ketahanan Jaringan Lemah (*Network Resilience*) | Perangkat lunak diharapkan toleran terhadap fluktuasi koneksi internet lokal di area pabrik/workshop konveksi tanpa merusak konsistensi data. | Dilengkapi SOP *offline fallback* formulir fisik. **Sistem TIDAK memiliki fitur sync offline** — data diinput ulang manual setelah koneksi pulih. Karena itu setiap transaksi menyimpan **tanggal transaksi aktual** terpisah dari `created_at`, dan batas 24 jam Void dihitung dari tanggal transaksi aktual tersebut, bukan dari waktu input. |
 
 ---
 
 ### 7.2 Keandalan, Ketersediaan & Pemeliharaan (*SLA & Reliability*)
-- **Service Level Agreement (SLA) Ketersediaan:** Menjamin minimal **99.5% uptime** pada jam operasional kerja aktif konveksi (Senin–Sabtu, pukul 07:00–18:00 WIB).
-- **Jadwal Pemeliharaan Terjadwal (Maintenance Window):** Pemeliharaan server dan pembaruan rilis dilakukan eksklusif di luar jam kerja (Hari Minggu, pukul 22:00–02:00 WIB).
-- **Prosedur Cadangan Operasional (*Offline Fallback*):** Jika terjadi pemadaman koneksi internet lokal atau server mengalami downtime tak terduga, Staf Gudang mencatat mutasi fisik pada formulir fisik standar; data tersebut wajib diinput ke sistem maksimal 2 jam setelah konektivitas kembali normal.
+- **Service Level Agreement (SLA) Ketersediaan:** **Target** ketersediaan 99.5% pada jam operasional (Senin–Sabtu, 07:00–18:00 WIB). Karena sistem berjalan pada satu VPS tanpa redundansi, angka ini adalah target operasional, **bukan jaminan kontraktual**.
+- **Jadwal Pemeliharaan Terjadwal (Maintenance Window):** Pemeliharaan dilakukan di luar jam kerja (Hari Minggu, 22:00–02:00 WIB).
+- **Prosedur Cadangan Operasional (*Offline Fallback*):** Jika koneksi internet lokal padam atau server down, Staf Gudang mencatat mutasi pada formulir fisik standar; data wajib diinput maksimal 2 jam setelah konektivitas pulih, dengan **tanggal transaksi aktual** (bukan tanggal input).
 
 ### 7.3 Tolok Ukur Kinerja Sistem (*Performance Latency Benchmarks*)
 
@@ -713,74 +842,128 @@ Bagian ini menjelaskan **kebutuhan perilaku (*behavioral & performance requireme
 
 ### 7.4 Aksesibilitas & Kompatibilitas Peramban (*Accessibility & Browser Matrix*)
 - **Aksesibilitas Visual:** Kontras rasio warna minimal 4.5:1 untuk teks biasa dan 3:1 untuk teks besar/elemen UI grafis mengacu pada standar WCAG 2.1 Level AA. Ukuran font body text minimal 14px dan label formulir minimal 12px.
-- **Responsivitas Perangkat:** Mendukung resolusi layar Tablet Landscape ($1024 \times 768\text{ px}$) untuk operasional meja gudang serta Desktop Monitor Standar ($1280 \times 800\text{ px}$ hingga $1920 \times 1080\text{ px}$).
+- **Responsivitas Perangkat:**
+  - **Ponsel (wajib untuk modul Gudang & Mandor):** $360 \times 640\text{ px}$ ke atas. Persona Pak Joko memakai smartphone Android standar dan Bu Rina (Mandor) bekerja dari ponsel. Modul **penerimaan barang, mutasi keluar, input hasil jahit, retur sisa kain, dan opname** wajib dapat diselesaikan dari ponsel tanpa scroll horizontal.
+  - **Tablet Landscape:** $1024 \times 768\text{ px}$ untuk meja gudang.
+  - **Desktop:** $1280 \times 800\text{ px}$ hingga $1920 \times 1080\text{ px}$ untuk Admin & Direksi.
 - **Matriks Kompatibilitas Browser:**
   - *Didukung Penuh:* Google Chrome versi 95+, Mozilla Firefox versi 95+, Microsoft Edge versi 95+, dan Apple Safari versi 15+.
-  - *Ditolak / Diblokir:* Internet Explorer (seluruh versi); sistem menampilkan halaman blokir ramah pengguna untuk menyarankan pembaruan browser.
+  - *Ditolak / Diblokir:* Internet Explorer (seluruh versi); sistem menampilkan halaman blokir ramah pengguna.
 
 ### 7.5 Strategi Pencadangan & Pemulihan Bencana (*Backup & Disaster Recovery*)
-- **Frekuensi Pencadangan:** Pencadangan snapshot database otomatis dijalankan **setiap hari pada pukul 01:00 WIB**.
-- **Retensi Berkas Cadangan:** Berkas cadangan diarsipkan dengan kebijakan retensi *rolling 30 hari*.
-- **Target RPO (Recovery Point Objective):** Maksimal 24 jam (potensi kehilangan data terburuk terbatas pada transaksi 1 hari terakhir).
-- **Target RTO (Recovery Time Objective):** Maksimal 4 jam pemulihan penuh sistem hingga siap digunakan kembali oleh pengguna.
-- **Penyimpanan Dokumen PDF:** Dokumen PDF disimpan pada direktori terproteksi di local disk / Object Storage; tautan unduh diakses melalui enkripsi *Signed Temporary URL* dengan masa kedaluwarsa 60 menit.
+- **Frekuensi Pencadangan:** Snapshot database otomatis **setiap hari pukul 01:00 WIB**, ditambah **arsip WAL (Write-Ahead Log)** berkelanjutan agar RPO dapat ditekan jauh di bawah 24 jam.
+- **Retensi Berkas Cadangan:** *rolling 30 hari*.
+- **Target RPO (Recovery Point Objective):** **≤ 15 menit** dengan WAL archiving (bukan lagi 24 jam). Tanpa WAL, kehilangan sehari transaksi stok dan persetujuan tidak dapat diterima.
+- **Target RTO (Recovery Time Objective):** Maksimal 4 jam.
+- **Lokasi Cadangan:** **wajib di luar VPS aplikasi** (object storage / server terpisah). Cadangan yang tersimpan di server yang sama tidak melindungi dari kegagalan disk.
+- **Uji Pemulihan:** simulasi restore wajib dilakukan minimal sekali sebelum go-live dan setiap kuartal.
+- **Penyimpanan Dokumen PDF:** direktori terproteksi / Object Storage; tautan unduh via *Signed Temporary URL* 60 menit.
 
 ### 7.6 Matriks Ketergantungan Awal & Prasyarat (*Dependencies & Prerequisites*)
 
 | Komponen Dependensi | Penanggung Jawab (*Owner*) | Target Penyelesaian | Dampak Kritis / Blocker |
 | :--- | :--- | :--- | :--- |
-| Berkas Logo Usaha Hi-Res (PNG/SVG) | Direksi / Owner Konveksi | Sebelum Sprint 3 | Blocker generator kop surat PDF |
-| Sampel Berkas Ekspor CSV Fingerprint | Admin Konveksi | Sebelum Sprint 3 | Blocker parser column mapping |
-| Data Master Awal Pegawai & Role | Bagian HR / Admin | Sebelum Sprint 1 | Blocker data seeding master data |
-| Data Master Awal Bahan Kain & Vendor | Staf Gudang | Sebelum Sprint 2 | Blocker pengujian modul inventori |
+| **Keputusan bisnis §7.8 (poin 1–8)** | Direksi / Owner Konveksi | **Sebelum Sprint 1** untuk poin 1–2; **sebelum Sprint 3** untuk poin 3–8 | **Blocker tertinggi** — tanpa ini kalkulasi payroll & SPK tidak bisa diimplementasikan |
+| Berkas Logo Usaha Hi-Res (PNG/SVG) | Direksi / Owner | Sebelum Sprint 2 (mesin PDF dimajukan) | Blocker generator kop surat PDF |
+| **Sampel Berkas Ekspor CSV Fingerprint (≥ 3 merek berbeda)** | Admin Konveksi | **Sebelum Sprint 1 berakhir** (spike parser) | Blocker parser column mapping; komponen paling berisiko |
+| Data Master Awal Pegawai, Jabatan & **Skema Bayar** | Bagian HR / Admin | Sebelum Sprint 1 | Blocker data seeding master data & uji kalkulasi gaji |
+| Data Master Awal Bahan Kain, **Lot/Celup** & Vendor | Staf Gudang | Sebelum Sprint 2 | Blocker pengujian modul inventori |
+| **Perangkat gudang (tablet/ponsel, WiFi, printer label/barcode)** | Tim IT / Staf Gudang | Sebelum Sprint 2 | Blocker UAT lapangan; NFR-USE-02 tidak bisa diuji tanpa perangkat nyata |
+| **Data 2–3 periode payroll lama (Excel) untuk parallel run** | Admin Konveksi | Sebelum Sprint 3 | Blocker validasi kalkulasi & migrasi saldo |
 | Penyediaan Server VPS & Domain Web | Tim IT / Infrastruktur | **TERSEDIA (Ready di sidewa-vps)** | Server aktif (Ubuntu 24.04, 4 vCPU, 4GB RAM, Docker + Coolify v4 + Traefik Auto-SSL). Rujukan teknis: `docs/DEPLOYMENT_GUIDE.md` |
+| **Keputusan engine PDF: DomPDF vs Chromium/Browsershot** | Tim Engineering | Sebelum Sprint 2 | Chromium menambah ~300 MB RAM; VPS hanya punya 1.3 GiB bebas. **Rekomendasi: DomPDF** |
 
 ### 7.7 Panduan Inisialisasi & Data Seeding Sistem (*Initial Setup Sequence*)
-1. Eksekusi database migration awal otomatis membuat 1 akun bawaan: `Super Admin` (username: `admin_konveksi`, password wajib diganti saat login perdana).
-2. Urutan penginputan data master (*Seed Sequence*) yang disyaratkan agar relasi data konsisten:
-   $$\text{Jadwal Kerja} \rightarrow \text{Role & Gaji} \rightarrow \text{Master Pegawai} \rightarrow \text{Satuan Barang} \rightarrow \text{Master Barang} \rightarrow \text{Vendor \& Pelanggan}$$
-3. Saldo awal persediaan gudang diinput pertama kali menggunakan formulir khusus: *Inisialisasi Saldo Awal Stok* (tanpa memicu approval Direksi, khusus untuk go-live perdana).
+1. Eksekusi migration awal membuat **satu akun Admin pertama** (username: `admin_konveksi`, password sementara wajib diganti saat login perdana).
+   > **Perbaikan v1.5:** akun lama disebut "Super Admin", padahal peran yang ada hanya ADMIN/GUDANG/MANDOR/DIREKSI — seeder akan gagal atau memaksa peran yang tidak ada. Kini akun pertama ber-peran `ADMIN`, dan **akun Direksi harus dibuat terpisah oleh Direksi sendiri** (bukan oleh Admin) agar celah `KF-AUTH-02` tertutup sejak awal.
+2. Urutan penginputan data master (*Seed Sequence*) yang disyaratkan:
+   $$\text{Kalender Kerja} \rightarrow \text{Jadwal Kerja} \rightarrow \text{Jabatan \& Gaji} \rightarrow \text{Master Pegawai} \rightarrow \text{Payroll Config} \rightarrow \text{Tarif Borongan} \rightarrow \text{Satuan Barang} \rightarrow \text{Master Barang} \rightarrow \text{Vendor \& Pelanggan}$$
+3. Seeder wajib mengisi `payroll_configs` (tarif Rp/poin, tunjangan hadir, pengali lembur, plafon potongan) dan `work_calendars` (libur nasional tahun berjalan) — **tidak boleh kosong**.
+4. Saldo awal persediaan diinput melalui formulir khusus *Inisialisasi Saldo Awal Stok*, dengan aturan:
+   - Hanya dapat dijalankan **satu kali** dan **dikunci setelah go-live**.
+   - Wajib diverifikasi melalui **satu sesi Stock Opname yang disetujui Direksi** setelah go-live, untuk membuktikan saldo awal benar.
+   - Menghasilkan baris `INITIAL_BALANCE` pada `inventory_ledger` agar dapat diaudit.
+
+### 7.8 Keputusan Bisnis Terbuka yang Wajib Diputuskan Sebelum Sprint 3 *(baru v1.5)*
+
+> Bagian ini merangkum pertanyaan dari review PM yang **harus dijawab pemilik usaha**. Tanpa jawaban
+> ini, tim engineering akan menebak dan menghasilkan kalkulasi yang salah.
+
+| # | Pertanyaan | Mengapa Memblokir | Target |
+| :---: | :--- | :--- | :--- |
+| 1 | Apakah penjahit/pemotong dibayar **borongan, harian, atau campuran**? Berapa periode gajinya (mingguan/bulanan)? | Menentukan `pay_scheme` default dan apakah periode payroll boleh < 1 bulan | **Sprint 1** |
+| 2 | Apakah ada **penjahit luar (makloon)**? Jika ada, bagaimana pembayarannya? | Menentukan apakah `employees` perlu entitas mitra makloon atau cukup `upplier` terpisah | **Sprint 1** |
+| 3 | **Matriks pelanggaran & bobot poin**: jenis pelanggaran apa saja dan berapa poinnya? | Mengisi `penalty_rules`; tanpa ini denda tidak bisa dihitung | Sprint 3 |
+| 4 | **Pengali lembur** yang berlaku di perusahaan (1,5× / 2× atau lain)? | Mengisi `payroll_configs`; PP 35/2021 perlu dikonfirmasi HR/legal | Sprint 3 |
+| 5 | **Plafon denda dan plafon potongan upah** per periode? | Mengisi `deduction_ceiling_percent`; mencegah gaji minus tak terkendali | Sprint 3 |
+| 6 | **Aturan kasbon**: plafon, maksimal cicilan, siapa yang menyetujui? | Menentukan alur `cash_advances` dan Policy persetujuan | Sprint 3 |
+| 7 | **Ambang nilai PO** yang mewajibkan persetujuan Direksi? | Mengisi `purchase_orders.requires_approval` | Sprint 2 |
+| 8 | **Konsumsi standar kain per pcs kemeja** (per ukuran) untuk rekonsiliasi SPK? | Dasar rumus varians SPK; tanpa ini rekonsiliasi tidak bermakna | Sprint 2 |
+| 9 | Saldo awal tiap SKU, dan siapa yang menyetujui? | Blocker go-live | Sebelum go-live |
+| 10 | Kebijakan **retensi data upah** (UU PDP) dan siapa yang berhak mengaksesnya? | Mengisi NFR-SEC-07 & kebijakan arsip | Sprint 4 |
 
 ---
 
 ## 8. Jadwal Rilis & Pembagian Sprint (*Implementation Roadmap*)
 
+> **Disusun ulang v1.5.** Perubahan utama: (a) **mesin PDF & notifikasi dimajukan** ke Sprint 2 karena
+> dipakai oleh dokumen Sprint 2; (b) **spike parser CSV di Sprint 1** karena itu komponen paling
+> berisiko; (c) **UAT diselipkan di setiap sprint**, bukan hanya di akhir; (d) **parallel run payroll**
+> ditambahkan sebelum go-live.
+
 ```
-[Sprint 1: Fondasi, Autentikasi & Master Data] (Durasi: 3 Minggu | Target: Akhir Minggu ke-3)
-├── Inisialisasi Repositori, Arsitektur Database (ACID, Soft Delete, Indexing)
-├── Modul US-AUTH-01 & US-AUTH-02 (Login, Lockout, Rate Limiting, Manajemen Akun User)
-├── Master Data: Pegawai, Role, Salary History (US-PAY-02), & Jadwal Kerja (US-PAY-01)
-├── Master Data: Barang, Konversi Multi-Satuan (US-INV-01), Vendor, & Pelanggan
-└── Standar UI Komponen: Empty State, Paginasi 25/50/100, & Search Bar Debounce
+[Sprint 0: Sprint Nol — Keputusan & Bukti Teknis] (Durasi: 1 Minggu)
+├── Konfirmasi 8 keputusan bisnis §7.8 (poin 1, 2, 7, 8 wajib sebelum Sprint 1 berakhir)
+├── Spike parser CSV: uji 3 merek mesin fingerprint, ukur 10.000 baris
+├── Keputusan engine PDF: DomPDF vs Browsershot (uji beban di VPS 4GB)
+├── Siapkan akun Coolify + repo GitHub + pipeline Git-Ops
+└── Bukti: dokumen keputusan + laporan spike
 
-[Sprint 2: Pengadaan, Gudang, Pengiriman & Void Engine] (Durasi: 3 Minggu | Target: Akhir Minggu ke-6)
-├── Modul Purchase Order & Penerimaan Barang Parsial / Goods Receipt (US-INV-02)
-├── Mutasi Bahan Keluar (SPK) & Barang Jadi Masuk dengan Pessimistic Locking (US-INV-03)
-├── Modul Pengiriman Barang Jadi ke Pelanggan & Surat Jalan (US-INV-04)
-├── Mesin Jurnal Balik / Pembatalan Transaksi Void ≤ 24 Jam (US-INV-06)
-├── Modul Stock Opname Fisik & Alur Otorisasi Selisih oleh Direksi (US-INV-05)
-└── Implementasi Audit Trail Logger Otomatis untuk Seluruh Mutasi Inventori
+[Sprint 1: Fondasi, Autentikasi, RBAC & Master Data] (Durasi: 3 Minggu)
+├── Inisialisasi Repositori, Arsitektur Database (PostgreSQL 16, trigger, constraint)
+├── **RBAC Spatie**: 4 peran (ADMIN/GUDANG/MANDOR/DIREKSI) + Policy larangan Admin→Direksi
+├── Modul US-AUTH-01 & US-AUTH-02 (Login, Lockout, Rate Limiting, Manajemen Akun)
+├── Master Data: Kalender Kerja, Jadwal Kerja, Jabatan, Pegawai + Skema Bayar (US-PAY-01, 02)
+├── Master Data: Barang, Konversi Multi-Satuan, Lot, Metode Valuasi (US-INV-01), Vendor, Pelanggan
+├── Standar UI: Empty State, Paginasi 25/50/100, Search Debounce, **layout responsif dasar**
+└── **UAT-1**: login & master data oleh Admin + Gudang
 
-[Sprint 3: Presensi, Penggajian Dinamis & Generator Persuratan] (Durasi: 4 Minggu | Target: Akhir Minggu ke-10)
-├── Ingestion Log CSV Presensi, Column Mapping fleksibel & Template Profil Mesin (US-PAY-03)
-├── Antarmuka Koreksi Status Kehadiran (Alpa/Izin/Sakit) & Input Lembur Manual (US-PAY-04)
-├── Mesin Kalkulator Gaji Dinamis, Aturan Denda Poin & Validasi Periode Anti-Duplikasi (US-PAY-05)
-├── Penanganan Khusus Gaji Nol/Negatif & Idempotency Key pada Approval Direksi (US-PAY-06)
-├── Mesin PDF Generator Berstandar Cetak: PO Vendor, Surat Jalan, SPK, & Slip Gaji
-└── Notifikasi Operasional In-App (US-NOTIF-01) & Audit Trail Viewer (US-AUDIT-01)
+[Sprint 2: Pengadaan, SPK, Gudang, Pengiriman & Mesin Dokumen] (Durasi: 4 Minggu)
+├── Purchase Order + **ambang persetujuan** + Penerimaan Barang Parsial (US-INV-02)
+├── **Entitas SPK penuh**: penerbitan, hasil jahit good/reject, retur sisa kain, rekonsiliasi (US-INV-07)
+├── Mutasi Keluar Bahan terikat SPK + Pessimistic Locking + jalur darurat (US-INV-03)
+├── Pengiriman Barang Jadi, Surat Jalan (FK Pelanggan), retur pelanggan (US-INV-04)
+├── Mesin Jurnal Balik / Void ≤ 24 Jam + penjagaan saldo negatif (US-INV-06)
+├── Stock Opname **delta + blind count** + otorisasi Direksi (US-INV-05)
+├── **Mesin PDF & Notifikasi In-App** (dimajukan dari Sprint 3)
+├── Idempotency key untuk seluruh mutasi
+└── **UAT-2**: alur PO → GR → SPK → hasil jahit → Surat Jalan oleh Gudang & Mandor
 
-[Sprint 4: Dasbor Eksekutif, Pengujian Menyeluruh & Go-Live] (Durasi: 3 Minggu | Target: Akhir Minggu ke-13)
-├── Dashboard Valuasi Aset Gudang, Analitik Payroll, & Low-Stock Alert untuk Direksi
-├── Fitur Ekspor Seluruh Laporan Operasional ke Format Excel (.xlsx)
-├── Konfigurasi Skrip Pencadangan Database Harian (RPO 24 Jam, RTO 4 Jam)
-├── Pengujian Konkurensi Mutasi Stok Simultan & Beban Latensi P95
-├── Pelaksanaan User Acceptance Testing (UAT) bersama Admin, Staf Gudang, dan Direksi
-└── Deployment ke Server Production & Go-Live Resmi Sistem
+[Sprint 3: Presensi, Penggajian Dinamis & Persuratan Gaji] (Durasi: 4 Minggu)
+├── Ingestion Log CSV Presensi, Column Mapping, format tanggal, dedup (US-PAY-03)
+├── Koreksi Kehadiran (status kehadiran ≠ ketepatan waktu) & Lembur berjenjang (US-PAY-04)
+├── **Upah Borongan** dari hasil SPK + Modul Kasbon (KF-PAY-09)
+├── Kalkulator Gaji per Skema Bayar, Aturan Denda, Anti-Duplikasi Periode (US-PAY-05)
+├── Approval Direksi + ringkasan varians + konfirmasi sandi + gaji negatif/carry-forward (US-PAY-06)
+├── Slip Gaji PDF, Audit Trail Viewer, Notifikasi lengkap (US-PAY-08, US-AUDIT-01, US-NOTIF-01)
+└── **UAT-3 + Parallel run payroll 1 periode** melawan Excel lama (selisih harus dijelaskan)
+
+[Sprint 4: Dasbor, Pengujian Menyeluruh & Go-Live] (Durasi: 3 Minggu)
+├── Dashboard Valuasi (avg_cost + WIP) & Low-Stock Alert (KF-DASH-01)
+├── Analitik Payroll, daftar SPK dengan varians ≠ 0 (KF-DASH-02)
+├── Ekspor Excel seluruh laporan + pencatatan audit `EXPORT` (KF-DASH-03)
+├── Konfigurasi Backup harian + WAL archiving + uji restore (RPO ≤ 15 menit, RTO 4 jam)
+├── Uji konkurensi mutasi stok simultan + uji beban P95
+├── **UAT-4 & parallel run payroll periode ke-2** (syarat go-live)
+├── Pelatihan pengguna (Admin, Gudang, Mandor, Direksi) + buku panduan singkat
+└── Deployment production & Go-Live
 
 [Fase 2: Peta Jalan Masa Depan / Future Enhancements]
-├── Integrasi Otomatisasi Perangkat Mesin Fingerprint (ADMS Push API / Local Bridge Daemon)
-├── Perhitungan Lembur Semi-Otomatis dari Analisis Selisih Waktu Log Fingerprint
-├── Modul Bill of Materials (BOM) Produksi dengan Kalkulasi Otomatis Susut Kain
-├── Integrasi WhatsApp Business API untuk Distribusi Otomatis Slip Gaji ke Smartphone Pegawai
+├── Integrasi Otomatisasi Mesin Fingerprint (ADMS Push API / Local Bridge Daemon)
+├── Perhitungan Lembur Semi-Otomatis dari Selisih Waktu Log Fingerprint
+├── Modul Bill of Materials (BOM) dengan Kalkulasi Otomatis Susut Kain
+├── Sales Order, Invoice, dan Manajemen Piutang Pelanggan
+├── Modul Retur ke Vendor & Karantina Barang Cacat
+├── Integrasi WhatsApp Business API untuk Distribusi Slip Gaji
 └── Modul Akuntansi Lanjutan (Buku Kas & Pelaporan Pajak PPh 21 Otomatis)
 ```

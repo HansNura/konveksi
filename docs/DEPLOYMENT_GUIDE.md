@@ -347,10 +347,14 @@ docker exec -it <nama-kontainer-app> sh
 # 2. Generate Application Encryption Key (jika belum ada)
 php artisan key:generate --force
 
-# 3. Jalankan Database Migrations (Membuat 16 Tabel Lengkap)
+# 3. Jalankan Database Migrations (Membuat 40 Tabel Proyek + 5 Tabel RBAC Spatie = 45 Tabel)
 php artisan migrate --force
 
-# 4. Jalankan Seeder Awal (Membuat Akun Super Admin & Master Role Default)
+# 3b. Terapkan constraint & trigger integritas (audit immutable, anti-overlap payroll)
+#     Lihat DATABASE_DESIGN_ERD.md §5
+php artisan db:seed --class=IntegrityConstraintsSeeder --force
+
+# 4. Jalankan Seeder Awal (Akun Admin Pertama, 4 Peran Spatie, Payroll Config, Kalender Kerja)
 php artisan db:seed --class=InitialSetupSeeder --force
 
 # 5. Buat Symlink Storage Publik
@@ -363,20 +367,40 @@ php artisan view:cache
 php artisan event:cache
 ```
 
+> ⚠️ **Perbaikan v1.5 (penting):**
+> 1. Jumlah tabel bukan **16** melainkan **45** (40 tabel proyek + 5 tabel RBAC Spatie), sesuai
+>    `DATABASE_DESIGN_ERD.md` v1.1. Angka 16 berasal dari dokumen v1.0 yang hanya menghitung 16 tabel
+>    domain inti dan mengabaikan tabel Spatie, lot, kasbon, kalender, SPK, dan idempotency.
+> 2. Seeder **tidak lagi membuat "Super Admin"** — peran `SUPER_ADMIN` tidak ada di enum/daftar peran.
+>    Seeder membuat akun ber-peran `ADMIN` (`admin_konveksi`).
+> 3. **Akun Direksi harus dibuat terpisah oleh Direksi sendiri**, tidak melalui Admin. Ini menutup celah
+>    kontrol di mana Admin dapat mereset sandi Direksi lalu menyetujui gajinya sendiri.
+> 4. Seeder wajib mengisi `payroll_configs` dan `work_calendars` — aplikasi menolak kalkulasi payroll
+>    bila parameter ini kosong.
+
 ---
 
 ## 7. Strategi Pencadangan Database & Rencana Pemulihan (*Disaster Recovery*)
 
-Untuk memenuhi klausul PRD **RPO 24 Jam** dan **RTO 4 Jam**:
+Untuk memenuhi klausul PRD **RPO ≤ 15 menit** dan **RTO 4 Jam**:
 
 1. **Jadwal Pencadangan Otomatis:**
-   - Coolify menyediakan fitur *Database Backup* terjadwal otomatis (setiap pukul 01:00 WIB).
-   - Dump file `.sql.gz` disimpan pada direktori `/data/coolify/backups/` dengan retensi 30 hari.
-2. **Prosedur Pemulihan Cepat (*Quick Restore*):**
+   - Dump logis harian via *Database Backup* Coolify (setiap pukul 01:00 WIB), file `.sql.gz` retensi 30 hari.
+   - **WAJIB ditambah WAL archiving berkelanjutan** (PostgreSQL `archive_mode = on`, `archive_command` ke
+     object storage) agar RPO turun dari 24 jam menjadi ≤ 15 menit. Tanpa WAL, seluruh transaksi stok dan
+     persetujuan gaji selama satu hari dapat hilang.
+2. **Lokasi Cadangan di Luar VPS:**
+   - Salinan cadangan **wajib disimpan di luar server aplikasi** (object storage S3-compatible, atau server
+     lain). Cadangan yang hanya ada di `/data/coolify/backups/` pada VPS yang sama tidak melindungi dari
+     kegagalan disk atau kehilangan server.
+3. **Prosedur Pemulihan Cepat (*Quick Restore*):**
    - Jika terjadi kendala kritis pada data, admin cukup menjalankan:
      ```bash
      zcat backup-konveksi-latest.sql.gz | docker exec -i <nama-kontainer-db> psql -U konveksi_user -d konveksi_db
      ```
+4. **Uji Pemulihan (*Restore Drill*):**
+   - Simulasi restore penuh wajib dilakukan **minimal sekali sebelum go-live** dan **setiap kuartal**.
+   - Cadangan yang belum pernah diuji restore tidak boleh dianggap sebagai cadangan yang sah.
    - Dan pencadangan manual dapat dijalankan sewaktu-waktu via:
      ```bash
      docker exec -t <nama-kontainer-db> pg_dump -U konveksi_user konveksi_db | gzip > backup-konveksi-$(date +%Y%m%d).sql.gz

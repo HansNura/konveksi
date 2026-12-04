@@ -35,3 +35,6 @@ Thumbs.db
 .cache/
 tmp/
 temp/
+
+# Tooling / Local Agent Config
+.commandcode/
