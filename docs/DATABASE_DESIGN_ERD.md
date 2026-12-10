@@ -3,12 +3,13 @@
 
 | Metadata | Keterangan |
 | :--- | :--- |
-| **Versi Dokumen** | **1.1** — Revisi Pasca-Review PM (Inventory & Penggajian) |
-| **Versi Sebelumnya** | 1.0 (dokumen awal, terbit bersama PRD v1.4) |
+| **Versi Dokumen** | **1.2** — Penyesuaian PM: Jenjang/Grade, Tunjangan, Kasbon & Tiga Gudang |
+| **Versi Sebelumnya** | 1.1 (revisi pasca-review PM) |
 | **Status** | Ready for Migration Authoring |
 | **Basis Data** | PostgreSQL 16+ |
 | **Tanggal Efektif** | 4 Desember 2026 |
 | **Changelog v1.1** | (1) **Satu sumber kebenaran**: kamus data §3 dan DDL §4 kini identik — tidak ada lagi nama kolom ganda. (2) Seluruh tipe data dikonversi dari dialek MySQL ke PostgreSQL asli. (3) **RBAC pindah ke `spatie/laravel-permission`**; tabel `roles` lama menjadi `job_roles`. (4) **Upah borongan masuk MVP**: tipe pegawai, tarif per operasi, dan rekonsiliasi SPK. (5) **Entitas SPK didefinisikan penuh** (`spk_productions`, `spk_items`, `spk_materials`, `spk_returns`, `spk_outputs`). (6) Status kehadiran **dipisah** menjadi kehadiran dan ketepatan waktu. (7) **Opname berbasis delta** dengan blind count. (8) **Idempotency key** benar-benar ada di DDL. (9) `delivery_orders` memakai **FK ke `customers`**. (10) Constraint `net_salary >= 0` dihapus, diganti modul kasbon. (11) Tambah `payroll_configs`, `item_vendor_histories`, `item_lots`, `work_calendars`, `cash_advances`, `document_sequences`. |
+| **Changelog v1.2** | Penyesuaian PM (Des 2026). **(1) Gaji dari jenjang/grade dinamis**: `salary_levels`, `salary_level_histories`, `employee_salary_histories`; `job_role_salary_histories` dihapus. **(2) Divisi & tunjangan jabatan**: `divisions`, `division_allowance_rates`. **(3) Tiga gudang + saldo per gudang**: `warehouses`, `inventory_stocks`, `warehouse_transfers`, `warehouse_transfer_items`; `current_stock` dihapus dari `inventory_items`. **(4) Kasbon dua metode** (`CICIL`/`LUNAS`). **(5) Kehadiran**: `absence_weight`, custom point override. **(6) Payroll**: snapshot jenjang/grade, tunjangan jabatan, potongan absen. **(7) Satuan Pack** dan kolom `warehouse_id` pada mutasi/GR/SPK/pengiriman/opname. |
 
 > **Catatan bagi pembaca:** §3 (kamus data) adalah **referensi lengkap** setiap kolom. §2 (ERD Mermaid)
 > hanya menampilkan kolom kunci dan kolom bisnis utama agar diagram terbaca; ketiadaan sebuah kolom di
@@ -56,33 +57,39 @@
 └── NOTIFICATIONS          (Notifikasi lencana in-app)
 
 [Domain 2: Kepegawaian, Presensi & Penggajian Dinamis]
-├── JOB_ROLES                    (Master jabatan: Penjahit, Pemotong, Finisher)
-├── JOB_ROLE_SALARY_HISTORIES    (Riwayat gaji pokok per tanggal efektif)
+├── DIVISIONS                    (Master divisi: Lane, Cutting, Persiapan, Maklun, Finishing)
+├── JOB_ROLES                    (Master jabatan: Penjahit, Pemotong, Finisher; level PJ/SPV/Staf)
+├── SALARY_LEVELS                (Master jenjang & grade: Training, Ujicoba, Grade A–D)
+├── SALARY_LEVEL_HISTORIES       (Riwayat nominal jenjang/grade per tanggal efektif)
+├── EMPLOYEE_SALARY_HISTORIES    (Riwayat jenjang/grade & status kepegawaian per pegawai)
+├── DIVISION_ALLOWANCE_RATES     (Tarif tunjangan jabatan per divisi × level)
 ├── WORK_SCHEDULES               (Jam kerja, toleransi, hari aktif)
 ├── WORK_CALENDARS               (Kalender libur nasional & cuti bersama)
-├── EMPLOYEES                    (Profil pegawai: NIP, PIN, tipe kerja, gaji individual)
+├── EMPLOYEES                    (Profil pegawai: NIP, PIN, skema bayar, jenjang/grade)
 ├── PENALTY_RULES                (Tabel keputusan jenis pelanggaran → bobot poin)
-├── PAYROLL_CONFIGS              (Parameter tarif: Rp/poin, tunjangan, pengali lembur)
+├── PAYROLL_CONFIGS              (Parameter tarif: Rp/poin, tunjangan harian, lembur flat, pembagi absen)
 ├── PIECE_RATE_RATES             (Tarif borongan per operasi × model × ukuran)
-├── ATTENDANCE_LOGS              (Rekap kehadiran harian: scan, status, poin, lembur)
+├── ATTENDANCE_LOGS              (Rekap kehadiran harian: scan, status, poin, lembur, absen)
 ├── UNMAPPED_ATTENDANCE_LOGS     (Scan dari PIN yang belum terpetakan)
-├── CASH_ADVANCES                (Ledger kasbon: plafon, cicilan, saldo berjalan)
+├── CASH_ADVANCES                (Ledger kasbon: plafon, metode cicil/lunas, saldo)
 ├── PAYROLLS                     (Header draf gaji + status otorisasi Direksi)
-└── PAYROLL_ITEMS                (Rincian upah, denda, kasbon, piece-rate per pegawai)
+└── PAYROLL_ITEMS                (Rincian upah, tunjangan, denda, kasbon, piece-rate)
 
 [Domain 3: Inventori, Multi-Satuan & Pengadaan Bahan]
 ├── ITEM_CATEGORIES        (Bahan Baku Kain, Aksesoris, Barang Jadi)
-├── INVENTORY_ITEMS        (Katalog SKU, varian warna/ukuran, HPP, stok dasar)
-├── ITEM_UNITS             (Konversi multi-satuan: Roll, Lusin → Satuan Dasar)
-├── ITEM_LOTS              (Lot/celup + panjang roll aktual, ID gulungan)
+├── WAREHOUSES             (Gudang Kain, Aksesoris, Barang Jadi)
+├── INVENTORY_ITEMS        (Katalog SKU, varian warna/ukuran, harga dasar)
+├── INVENTORY_STOCKS       (Saldo & avg_cost per barang × gudang)
+├── ITEM_UNITS             (Konversi multi-satuan: Roll, Pack, Lusin → Satuan Dasar)
+├── ITEM_LOTS              (Lot/celup + panjang roll aktual per gudang)
 ├── ITEM_VENDOR_HISTORIES  (Riwayat harga beli terakhir per vendor)
 ├── VENDORS                (Master pemasok bahan baku)
 ├── CUSTOMERS              (Master pelanggan pemesan kemeja)
 ├── PURCHASE_ORDERS        (Header PO + status persetujuan Direksi)
 ├── PURCHASE_ORDER_ITEMS   (Rincian kuantitas & harga pesanan)
-├── GOODS_RECEIPTS         (Header penerimaan fisik, mendukung partial receipt)
+├── GOODS_RECEIPTS         (Header penerimaan fisik per gudang)
 ├── GOODS_RECEIPT_ITEMS    (Rincian kuantitas diterima + harga aktual)
-└── INVENTORY_LEDGER       (Buku besar mutasi: masuk, keluar, saldo berjalan)
+└── INVENTORY_LEDGER       (Buku besar mutasi per gudang: masuk, keluar, saldo)
 
 [Domain 4: Produksi (SPK), Logistik & Penyesuaian Stok]
 ├── SPK_PRODUCTIONS        (Surat Perintah Kerja: model, target, penjahit, tenggat)
@@ -90,9 +97,11 @@
 ├── SPK_MATERIALS          (Kain yang dialokasikan/dikeluarkan untuk SPK)
 ├── SPK_RETURNS            (Sisa kain yang dikembalikan ke gudang)
 ├── SPK_OUTPUTS            (Hasil jahit masuk gudang: good + reject per ukuran)
+├── WAREHOUSE_TRANSFERS    (Header transfer stok antar gudang)
+├── WAREHOUSE_TRANSFER_ITEMS (Rincian item transfer)
 ├── DELIVERY_ORDERS        (Header Surat Jalan, FK ke customers)
 ├── DELIVERY_ORDER_ITEMS   (Rincian kemeja terkirim per SKU × ukuran)
-├── STOCK_OPNAMES          (Header sesi opname + otorisasi Direksi)
+├── STOCK_OPNAMES          (Header sesi opname per gudang + otorisasi Direksi)
 ├── STOCK_OPNAME_ITEMS     (Snapshot sistem vs fisik, selisih, valuasi)
 └── VOID_TRANSACTIONS      (Pembatalan transaksi ≤ 24 jam dengan jurnal balik)
 
@@ -104,23 +113,37 @@
 
 **A. Keamanan & RBAC (Spatie)**
 1. 1 `USERS` memiliki banyak peran via `MODEL_HAS_ROLES` ($N : M$).
-2. Peran sistem yang di-seed: `ADMIN`, `GUDANG`, `DIREKSI`, `MANDOR`.
+2. Peran sistem yang di-seed: `ADMIN`, `ADMIN_GUDANG`, `ADMIN_ABSENSI`, `GUDANG`, `MANDOR`, `DIREKSI`.
 3. **Aturan penegakan:** akun ber-peran `DIREKSI` **tidak boleh** dibuat, dinonaktifkan, atau
    direset sandinya oleh pengguna ber-peran `ADMIN`. Penegakan lewat `Policy`, bukan tabel.
 4. `JOB_ROLES` (jabatan kerja) **terpisah total** dari `ROLES` (peran sistem Spatie).
 
 **B. Kepegawaian & Penggajian**
-5. 1 `JOB_ROLES` memiliki banyak `EMPLOYEES` ($1 : N$) dan banyak `JOB_ROLE_SALARY_HISTORIES` ($1 : N$).
+5. 1 `DIVISIONS` memiliki banyak `JOB_ROLES` ($1 : N$); 1 `JOB_ROLES` memiliki banyak `EMPLOYEES` ($1 : N$).
+   `JOB_ROLES.position_level` = `PJ_SPV` atau `STAFF`.
+5a. **Jenjang & grade** adalah master data dinamis: `SALARY_LEVELS` (`level_type` = `STAGE`/`GRADE`)
+   dengan nominal di `SALARY_LEVEL_HISTORIES` bertanggal efektif. Nominal dapat diedit/ditambah tanpa ubah kode.
+5b. 1 `EMPLOYEES` memiliki banyak `EMPLOYEE_SALARY_HISTORIES`; status kepegawaian
+   (`TRAINING`/`UJICOBA`/`LANJUTAN`) hanya label, nominal tetap dari salary level.
+5c. 1 `DIVISIONS` × `position_level` memiliki banyak `DIVISION_ALLOWANCE_RATES`
+   (PJ/SPV Rp100.000; Staf Rp50.000 per bulan, pro-rata hari kerja).
 6. 1 `WORK_SCHEDULES` ditautkan ke banyak `EMPLOYEES` ($1 : N$).
 7. 1 `EMPLOYEES` memiliki banyak `ATTENDANCE_LOGS`, `PAYROLL_ITEMS`, dan `CASH_ADVANCES` ($1 : N$).
 8. 1 `PAYROLLS` memiliki banyak `PAYROLL_ITEMS` ($1 : N$); kombinasi (`payroll_id`, `employee_id`) unik.
-9. Standar gaji pokok yang dipakai kalkulasi = baris `JOB_ROLE_SALARY_HISTORIES` dengan
-   `effective_date` **terbesar** yang $\le$ `period_end`.
+9. Tarif gaji yang dipakai kalkulasi = baris `SALARY_LEVEL_HISTORIES` dengan
+   `effective_date` **terbesar** yang $\le$ `period_end` untuk `salary_level_id` pegawai pada periode itu.
 10. `EMPLOYEES.pay_scheme` menentukan komponen mana yang dihitung: `BULANAN` (pokok + tunjangan +
     lembur), `HARIAN` (hari × tarif harian), `BORONGAN` (Σ pcs × tarif operasi), `CAMPURAN` (pokok
-    minimum + borongan).
-11. **Aturan hari hadir:** tunjangan hadir dihitung dari `presence_status = 'HADIR'`.
-    `punctuality_status` **tidak** memengaruhi kehadiran — pegawai terlambat tetap berhak tunjangan hadir.
+    grade + borongan).
+11. **Aturan hari hadir:** tunjangan hadir = `HADIR × Rp10.000`. `punctuality_status` **tidak**
+    memengaruhi kehadiran — pegawai terlambat tetap berhak tunjangan hadir.
+11a. **Potongan absen** = `hari_absen_efektif × ((gaji_pokok / 26) + Rp10.000)`.
+    `hari_absen_efektif` = ALPA + IZIN + Σ `ceil(sakit_berturut / 3)`; Alpa & Izin penuh, Sakit 3 hari
+    berturut dihitung 1 hari.
+11b. `ATTENDANCE_LOGS.absence_weight` menyimpan hasil hari efektif; `custom_point_override`
+    menggantikan formula untuk baris tersebut dan wajib `custom_point_note`.
+11c. Lembur = `jam_terverifikasi × Rp10.000` (flat); pengali 1,5×/2× tidak dipakai lagi.
+11d. Tunjangan jabatan = `rate divisi/level × (hari kerja aktif / hari kerja periode)`.
 12. Tanggal pada `WORK_CALENDARS` berstatus `LIBUR` **tidak** dievaluasi sebagai `ALPA`.
 
 **C. Produksi (SPK) & Rekonsiliasi Kain**
@@ -132,24 +155,26 @@
 16. Upah borongan per pegawai = $\sum (\text{SPK\_OUTPUTS.good} \times \text{PIECE\_RATE\_RATES.rate})$
     dikurangi potongan reject.
 
-**D. Multi-Satuan & Ledger**
-17. Saldo stok selalu dalam Satuan Dasar (`base_unit`). `ITEM_UNITS.conversion_ratio` adalah pengali ke dasar.
-18. 1 `INVENTORY_ITEMS` memiliki banyak `ITEM_UNITS` dan banyak `ITEM_LOTS` ($1 : N$).
-19. Setiap mutasi **wajib** menghasilkan 1 baris `INVENTORY_LEDGER` berisi `balance_after`.
+**D. Multi-Satuan, Gudang & Ledger**
+17. Saldo stok selalu dalam Satuan Dasar (`base_unit`) dan disimpan **per gudang** di
+    `INVENTORY_STOCKS`; `ITEM_UNITS.conversion_ratio` adalah pengali ke dasar.
+18. 1 `INVENTORY_ITEMS` memiliki banyak `ITEM_UNITS`, `ITEM_LOTS`, dan `INVENTORY_STOCKS` ($1 : N$).
+19. Setiap mutasi **wajib** menghasilkan 1 baris `INVENTORY_LEDGER` berisi `warehouse_id` dan `balance_after` gudang.
 20. `INVENTORY_LEDGER` tidak memakai FK ke tabel transaksi; relasi memakai
     `reference_type` + `reference_id` agar dapat menampung semua jenis dokumen.
 21. Void **tidak menghapus** baris: dibuat baris `VOID_REVERSAL` baru, baris asal ditandai.
+21a. Transfer antar gudang menulis pasangan `TRANSFER_OUT` dan `TRANSFER_IN`; saldo asal tidak boleh negatif.
 
 **E. Pengadaan & Logistik**
 22. 1 `VENDORS` → banyak `PURCHASE_ORDERS`; 1 `PURCHASE_ORDERS` → banyak `governs` `PURCHASE_ORDER_ITEMS`.
-23. 1 `PURCHASE_ORDERS` dapat memiliki banyak `GOODS_RECEIPTS` (partial receipt).
+23. 1 `PURCHASE_ORDERS` dapat memiliki banyak `GOODS_RECEIPTS` (partial receipt); setiap GR menunjuk `warehouse_id`.
 24. 1 `CUSTOMERS` → banyak `DELIVERY_ORDERS` ($1 : N$). **Surat Jalan wajib merujuk Master Pelanggan.**
-25. 1 `DELIVERY_ORDERS` → banyak `DELIVERY_ORDER_ITEMS`.
+25. 1 `DELIVERY_ORDERS` → banyak `DELIVERY_ORDER_ITEMS`; pengiriman mengambil saldo gudang barang jadi.
 
 **F. Stock Opname**
-26. 1 `STOCK_OPNAMES` → banyak `STOCK_OPNAME_ITEMS`.
-27. Approval opname menerapkan **delta**, bukan penimpaan:
-    `current_stock = current_stock + (physical_stock_qty − system_stock_qty)`.
+26. 1 `STOCK_OPNAMES` → banyak `STOCK_OPNAME_ITEMS`; 1 sesi opname terikat satu `warehouse_id`.
+27. Approval opname menerapkan **delta** pada gudang sesi, bukan penimpaan:
+    `inventory_stocks.qty = qty + (physical_stock_qty − system_stock_qty)`.
 28. `system_stock_qty` adalah **snapshot** saat cacah dimulai (`snapshot_at`), bukan stok saat approval.
 29. Penghitung lapangan memakai **blind count**: `system_stock_qty` tidak ditampilkan di UI Gudang.
 
@@ -169,8 +194,12 @@ erDiagram
     USERS ||--o{ NOTIFICATIONS : "menerima"
 
     %% ===== DOMAIN 2: PAYROLL =====
+    DIVISIONS ||--o{ JOB_ROLES : "mengelompokkan"
     JOB_ROLES ||--o{ EMPLOYEES : "diisi"
-    JOB_ROLES ||--o{ JOB_ROLE_SALARY_HISTORIES : "riwayat gaji"
+    SALARY_LEVELS ||--o{ SALARY_LEVEL_HISTORIES : "riwayat nominal"
+    SALARY_LEVELS ||--o{ EMPLOYEES : "gaji berlaku"
+    EMPLOYEES ||--o{ EMPLOYEE_SALARY_HISTORIES : "riwayat jenjang"
+    DIVISIONS ||--o{ DIVISION_ALLOWANCE_RATES : "tarif tunjangan"
     WORK_SCHEDULES ||--o{ EMPLOYEES : "dijadwalkan"
     EMPLOYEES ||--o{ ATTENDANCE_LOGS : "rekap harian"
     EMPLOYEES ||--o{ PAYROLL_ITEMS : "menerima upah"
@@ -180,27 +209,39 @@ erDiagram
 
     %% ===== DOMAIN 3: INVENTORY & PURCHASING =====
     ITEM_CATEGORIES ||--o{ INVENTORY_ITEMS : "mengelompokkan"
+    WAREHOUSES ||--o{ INVENTORY_STOCKS : "menyimpan saldo"
+    INVENTORY_ITEMS ||--o{ INVENTORY_STOCKS : "saldo per gudang"
     INVENTORY_ITEMS ||--o{ ITEM_UNITS : "konversi satuan"
     INVENTORY_ITEMS ||--o{ ITEM_LOTS : "memiliki lot"
+    WAREHOUSES ||--o{ ITEM_LOTS : "menyimpan lot"
     INVENTORY_ITEMS ||--o{ ITEM_VENDOR_HISTORIES : "histori harga"
     VENDORS ||--o{ ITEM_VENDOR_HISTORIES : "memasok"
     VENDORS ||--o{ PURCHASE_ORDERS : "menerima PO"
     PURCHASE_ORDERS ||--o{ PURCHASE_ORDER_ITEMS : "berisi"
     INVENTORY_ITEMS ||--o{ PURCHASE_ORDER_ITEMS : "dipesan"
     PURCHASE_ORDERS ||--o{ GOODS_RECEIPTS : "diterima via"
+    WAREHOUSES ||--o{ GOODS_RECEIPTS : "tujuan terima"
     GOODS_RECEIPTS ||--o{ GOODS_RECEIPT_ITEMS : "berisi"
     GOODS_RECEIPT_ITEMS ||--o{ ITEM_LOTS : "membentuk lot"
     INVENTORY_ITEMS ||--o{ INVENTORY_LEDGER : "mutasi stok"
+    WAREHOUSES ||--o{ INVENTORY_LEDGER : "mutasi gudang"
 
     %% ===== DOMAIN 4: PRODUKSI & LOGISTIK =====
     CUSTOMERS ||--o{ DELIVERY_ORDERS : "menerima kiriman"
+    WAREHOUSES ||--o{ DELIVERY_ORDERS : "gudang kirim"
     DELIVERY_ORDERS ||--o{ DELIVERY_ORDER_ITEMS : "berisi"
     SPK_PRODUCTIONS ||--o{ SPK_ITEMS : "menargetkan"
     SPK_PRODUCTIONS ||--o{ SPK_MATERIALS : "mengeluarkan kain"
     SPK_PRODUCTIONS ||--o{ SPK_RETURNS : "menerima sisa"
     SPK_PRODUCTIONS ||--o{ SPK_OUTPUTS : "menghasilkan"
+    WAREHOUSES ||--o{ SPK_MATERIALS : "asal kain"
+    WAREHOUSES ||--o{ SPK_RETURNS : "terima sisa"
+    WAREHOUSES ||--o{ SPK_OUTPUTS : "terima hasil"
     EMPLOYEES ||--o{ SPK_PRODUCTIONS : "mengerjakan"
     INVENTORY_ITEMS ||--o{ SPK_MATERIALS : "bahan dipakai"
+    WAREHOUSES ||--o{ WAREHOUSE_TRANSFERS : "asal tujuan"
+    WAREHOUSE_TRANSFERS ||--o{ WAREHOUSE_TRANSFER_ITEMS : "berisi"
+    WAREHOUSES ||--o{ STOCK_OPNAMES : "opname gudang"
     STOCK_OPNAMES ||--o{ STOCK_OPNAME_ITEMS : "memuat baris"
     INVENTORY_ITEMS ||--o{ STOCK_OPNAME_ITEMS : "diperiksa"
     INVENTORY_LEDGER ||--o| VOID_TRANSACTIONS : "dibatalkan"
@@ -218,7 +259,7 @@ erDiagram
 
     ROLES {
         bigint id PK
-        varchar name UK "ADMIN GUDANG DIREKSI MANDOR"
+        varchar name UK "ADMIN ADMIN_GUDANG ADMIN_ABSENSI GUDANG MANDOR DIREKSI"
         varchar guard_name
     }
 
@@ -249,17 +290,52 @@ erDiagram
         boolean is_read
     }
 
-    JOB_ROLES {
+    DIVISIONS {
         bigint id PK
-        varchar name UK "Penjahit Pemotong Finisher"
-        varchar department
+        varchar code UK "LANE CUTTING PERSIAPAN MAKLUN FINISHING"
+        varchar name
         boolean is_active
     }
 
-    JOB_ROLE_SALARY_HISTORIES {
+    JOB_ROLES {
         bigint id PK
-        bigint job_role_id FK
-        numeric base_salary "NUMERIC(15,2)"
+        varchar name UK "Penjahit Pemotong Finisher"
+        bigint division_id FK
+        varchar position_level "PJ_SPV STAFF"
+        boolean is_active
+    }
+
+    SALARY_LEVELS {
+        bigint id PK
+        varchar code UK "TRAINING UJICOBA GRADE_D GRADE_C GRADE_B GRADE_A"
+        varchar name
+        varchar level_type "STAGE GRADE"
+        int sort_order
+        boolean is_active
+    }
+
+    SALARY_LEVEL_HISTORIES {
+        bigint id PK
+        bigint salary_level_id FK
+        numeric monthly_amount "NUMERIC(15,2)"
+        date effective_date
+        bigint created_by FK
+    }
+
+    EMPLOYEE_SALARY_HISTORIES {
+        bigint id PK
+        bigint employee_id FK
+        bigint salary_level_id FK
+        varchar employment_status "TRAINING UJICOBA LANJUTAN"
+        date effective_date
+        bigint created_by FK
+    }
+
+    DIVISION_ALLOWANCE_RATES {
+        bigint id PK
+        bigint division_id FK
+        varchar position_level "PJ_SPV STAFF"
+        numeric monthly_amount "NUMERIC(15,2)"
         date effective_date
         bigint created_by FK
     }
@@ -286,6 +362,8 @@ erDiagram
         varchar full_name
         bigint job_role_id FK
         bigint work_schedule_id FK
+        bigint salary_level_id FK
+        varchar employment_status "TRAINING UJICOBA LANJUTAN"
         varchar fingerprint_pin UK
         varchar pay_scheme "BULANAN HARIAN BORONGAN CAMPURAN"
         numeric individual_base_salary
@@ -332,6 +410,8 @@ erDiagram
         int late_minutes
         numeric penalty_points
         numeric overtime_hours
+        numeric absence_weight
+        numeric custom_point_override
         boolean is_inferred
         boolean is_locked
     }
@@ -342,8 +422,10 @@ erDiagram
         numeric principal_amount
         numeric installment_amount
         numeric outstanding_balance
+        varchar payment_method "CICIL LUNAS"
         varchar status "ACTIVE PAID WRITTEN_OFF"
         date started_at
+        date settled_at
     }
 
     PAYROLLS {
@@ -365,12 +447,18 @@ erDiagram
         bigint id PK
         bigint payroll_id FK
         bigint employee_id FK
+        varchar salary_level_code_snapshot
+        varchar employment_status_snapshot
         int attendance_days
         numeric base_salary
         numeric daily_allowance_amount
         numeric overtime_amount
+        numeric position_allowance_amount
         numeric piece_rate_pcs
         numeric piece_rate_amount
+        numeric absence_days_effective
+        numeric absence_deduction_amount
+        numeric sick_days_raw
         numeric penalty_deduction_amount
         numeric cash_advance_deduction
         numeric net_salary
@@ -394,11 +482,27 @@ erDiagram
         numeric last_purchase_price
         numeric avg_cost
         numeric sale_price
-        varchar base_unit "METER PCS BUAH KG"
+        varchar base_unit "METER PCS BUAH KG PACK"
         numeric reorder_point
-        numeric current_stock
         varchar valuation_method "MOVING_AVERAGE FIFO"
         boolean is_active
+    }
+
+    WAREHOUSES {
+        bigint id PK
+        varchar code UK "KAIN AKSESORIS BARANG_JADI"
+        varchar name
+        varchar warehouse_type "KAIN AKSESORIS BARANG_JADI"
+        boolean is_active
+    }
+
+    INVENTORY_STOCKS {
+        bigint id PK
+        bigint warehouse_id FK
+        bigint item_id FK
+        numeric qty
+        numeric avg_cost
+        numeric reorder_point
     }
 
     ITEM_UNITS {
@@ -412,6 +516,7 @@ erDiagram
     ITEM_LOTS {
         bigint id PK
         bigint item_id FK
+        bigint warehouse_id FK
         bigint goods_receipt_item_id FK
         varchar lot_number
         varchar color_lot
@@ -472,6 +577,7 @@ erDiagram
         bigint id PK
         varchar gr_number UK
         bigint purchase_order_id FK
+        bigint warehouse_id FK
         date receipt_date
         bigint received_by FK
         varchar idempotency_key UK
@@ -491,6 +597,7 @@ erDiagram
     INVENTORY_LEDGER {
         bigint id PK
         bigint item_id FK
+        bigint warehouse_id FK
         varchar transaction_type
         varchar reference_type
         bigint reference_id
@@ -528,6 +635,7 @@ erDiagram
         bigint id PK
         bigint spk_production_id FK
         bigint item_id FK
+        bigint warehouse_id FK
         numeric qty_issued_base
         timestamptz issued_at
         bigint issued_by FK
@@ -537,6 +645,7 @@ erDiagram
         bigint id PK
         bigint spk_production_id FK
         bigint item_id FK
+        bigint warehouse_id FK
         numeric qty_returned_base
         varchar condition "BAIK CACAT"
         timestamptz returned_at
@@ -548,6 +657,7 @@ erDiagram
         bigint spk_production_id FK
         bigint spk_item_id FK
         bigint item_id FK
+        bigint warehouse_id FK
         varchar size
         int qty_good
         int qty_reject
@@ -559,11 +669,31 @@ erDiagram
         bigint id PK
         varchar do_number UK
         bigint customer_id FK
+        bigint warehouse_id FK
         date delivery_date
         varchar expedition_name
         varchar vehicle_plate_number
         varchar status "PREPARED IN_TRANSIT DELIVERED RETURNED"
         varchar idempotency_key UK
+    }
+
+    WAREHOUSE_TRANSFERS {
+        bigint id PK
+        varchar transfer_number UK
+        bigint from_warehouse_id FK
+        bigint to_warehouse_id FK
+        date transfer_date
+        varchar status "COMPLETED CANCELLED"
+        varchar idempotency_key UK
+        bigint created_by FK
+    }
+
+    WAREHOUSE_TRANSFER_ITEMS {
+        bigint id PK
+        bigint warehouse_transfer_id FK
+        bigint item_id FK
+        bigint lot_id FK
+        numeric qty
     }
 
     DELIVERY_ORDER_ITEMS {
@@ -577,6 +707,7 @@ erDiagram
     STOCK_OPNAMES {
         bigint id PK
         varchar opname_number UK
+        bigint warehouse_id FK
         date opname_date
         varchar status "DRAFT WAITING_APPROVAL APPROVED REJECTED"
         numeric total_discrepancy_valuation
@@ -627,7 +758,7 @@ skema resmi `spatie/laravel-permission` v6. Proyek **tidak** menulis ulang tabel
 `php artisan vendor:publish --provider="Spatie\Permission\PermissionServiceProvider"` lalu `migrate`.
 
 - **`roles`**: `id`, `name` (UK per `guard_name`), `guard_name`, `created_at`, `updated_at`.
-  Seeded: `ADMIN`, `GUDANG`, `DIREKSI`, `MANDOR`.
+  Seeded: `ADMIN`, `ADMIN_GUDANG`, `ADMIN_ABSENSI`, `GUDANG`, `MANDOR`, `DIREKSI`.
 - **`permissions`**: `id`, `name` (UK per `guard_name`), `guard_name`, timestamps.
 - **`model_has_roles`**: `role_id`, `model_type`, `model_id` — PK gabungan ketiganya.
 - **`model_has_permissions`**: `permission_id`, `model_type`, `model_id` — PK gabungan ketiganya.
@@ -743,27 +874,35 @@ yang sama. Mencegah pain point "nomor surat ganda" pada PRD §1.1.
 | :--- | :--- | :---: | :--- |
 | `id` | BIGSERIAL | NO | Primary Key |
 | `name` | VARCHAR(100) | NO | **UK**, nama jabatan (Penjahit, Pemotong, Finisher) |
-| `department` | VARCHAR(50) | NO | Produksi / Gudang / HR / Umum |
+| `division_id` | BIGINT | NO | FK `divisions(id)` ON DELETE RESTRICT |
+| `position_level` | VARCHAR(10) | NO | `PJ_SPV` atau `STAFF` |
 | `description` | TEXT | YES | Uraian tugas |
 | `is_active` | BOOLEAN | NO | Default `TRUE` |
 | `created_at` / `updated_at` | TIMESTAMPTZ | NO | Audit |
 
-> **Rename v1.0 → v1.1:** `roles` → `job_roles`. Alasan: bentrok nama dengan tabel Spatie.
+**Indexes:** `idx_job_roles_division` (`division_id`), `idx_job_roles_level` (`position_level`).
 
-#### 7. Tabel `job_role_salary_histories`
+> **Rename v1.0 → v1.1:** `roles` → `job_roles`. **v1.2:** kolom `department` diganti `division_id` + `position_level`.
+
+#### 7. Tabel `salary_levels`
+
+Master jenjang & grade gaji. Nominal tidak disimpan di sini, melainkan di `salary_level_histories`
+agar dapat diubah/ditambah dengan riwayat.
 
 | Kolom | Tipe | Null | Keterangan |
 | :--- | :--- | :---: | :--- |
 | `id` | BIGSERIAL | NO | Primary Key |
-| `job_role_id` | BIGINT | NO | FK `job_roles(id)` ON DELETE CASCADE |
-| `base_salary` | NUMERIC(15,2) | NO | Gaji pokok standar jabatan (IDR) |
-| `effective_date` | DATE | NO | Tanggal mulai berlaku |
-| `notes` | VARCHAR(255) | YES | Alasan perubahan |
-| `created_by` | BIGINT | NO | FK `users(id)` ON DELETE RESTRICT |
-| `created_at` | TIMESTAMPTZ | NO | Waktu dicatat |
+| `code` | VARCHAR(30) | NO | **UK**, mis. `TRAINING`, `UJICOBA`, `GRADE_D`…`GRADE_A` |
+| `name` | VARCHAR(100) | NO | Nama tampilan |
+| `level_type` | VARCHAR(10) | NO | `STAGE` (Training/Ujicoba) atau `GRADE` (D/C/B/A) |
+| `sort_order` | INT | NO | Urutan tampilan |
+| `is_active` | BOOLEAN | NO | Default `TRUE` |
+| `created_at` / `updated_at` | TIMESTAMPTZ | NO | Audit |
 
-**Indexes:** `idx_role_salary_date` (`job_role_id`, `effective_date` DESC);
-`uk_role_salary_effective` (`job_role_id`, `effective_date` UNIQUE).
+**Indexes:** `uk_salary_level_code` (UNIQUE), `idx_salary_level_type` (`level_type`, `sort_order`).
+
+> **Baru v1.2** — menggantikan `job_role_salary_histories`. Nominal jenjang/grade berada di
+> `salary_level_histories`; status pegawai hanya label.
 
 #### 8. Tabel `work_schedules`
 
@@ -807,8 +946,10 @@ yang sama. Mencegah pain point "nomor surat ganda" pada PRD §1.1.
 | `phone` | VARCHAR(20) | YES | Kontak |
 | `job_role_id` | BIGINT | NO | FK `job_roles(id)` ON DELETE RESTRICT |
 | `work_schedule_id` | BIGINT | NO | FK `work_schedules(id)` ON DELETE RESTRICT |
+| `salary_level_id` | BIGINT | NO | FK `salary_levels(id)` ON DELETE RESTRICT |
+| `employment_status` | VARCHAR(15) | NO | `TRAINING`, `UJICOBA`, `LANJUTAN` (label) |
 | `pay_scheme` | VARCHAR(20) | NO | `BULANAN`, `HARIAN`, `BORONGAN`, `CAMPURAN` |
-| `individual_base_salary` | NUMERIC(15,2) | YES | Override gaji pokok; `NULL` = pakai `job_roles` |
+| `individual_base_salary` | NUMERIC(15,2) | YES | Override opsional; `NULL` = pakai `salary_level` |
 | `daily_rate` | NUMERIC(15,2) | YES | Tarif harian untuk `HARIAN` |
 | `hire_date` | DATE | NO | Tanggal mulai kerja |
 | `termination_date` | DATE | YES | Tanggal keluar; dasar pro-rata |
@@ -819,10 +960,10 @@ yang sama. Mencegah pain point "nomor surat ganda" pada PRD §1.1.
 | `deleted_at` | TIMESTAMPTZ | YES | Soft delete |
 
 **Indexes:** `uk_emp_nip` (UNIQUE), `uk_emp_pin` (UNIQUE), `idx_emp_role`, `idx_emp_schedule`,
-`idx_emp_active_scheme` (`is_active`, `pay_scheme`).
+`idx_emp_salary_level`, `idx_emp_active_scheme` (`is_active`, `pay_scheme`).
 
 > **Baru di v1.1:** `pay_scheme`, `individual_base_salary`, `daily_rate`, `termination_date`,
-> `bank_name`, `bank_account_number`.
+> `bank_name`, `bank_account_number`. **v1.2:** `salary_level_id` + `employment_status`.
 
 #### 11. Tabel `penalty_rules`
 
@@ -860,9 +1001,9 @@ yang sama. Mencegah pain point "nomor surat ganda" pada PRD §1.1.
 **Indexes:** `uk_config_key_effective` (`config_key`, `effective_date` UNIQUE).
 
 **Kunci wajib yang harus di-seed:**
-`penalty_rupiah_per_point`, `daily_attendance_allowance`, `overtime_rate_per_hour`,
-`overtime_multiplier_first_hour` (1.5), `overtime_multiplier_next_hour` (2.0),
-`deduction_ceiling_percent` (plafon potongan, mis. 50), `rounding_step` (mis. 100).
+`penalty_rupiah_per_point`, `attendance_allowance_daily` (10000), `overtime_rate_per_hour` (10000),
+`absence_divisor_days` (26), `sick_days_per_penalty` (3), `deduction_ceiling_percent` (plafon potongan),
+`rounding_step` (mis. 100). Pengali `overtime_multiplier_*` **tidak dipakai lagi**.
 
 #### 13. Tabel `piece_rate_rates`
 
@@ -898,6 +1039,9 @@ yang sama. Mencegah pain point "nomor surat ganda" pada PRD §1.1.
 | `late_minutes` | INT | NO | Default `0` |
 | `penalty_points` | NUMERIC(4,2) | NO | Default `0`; akumulasi poin hari itu |
 | `overtime_hours` | NUMERIC(4,2) | NO | Default `0`; disetujui mandor |
+| `absence_weight` | NUMERIC(4,2) | NO | Default `0`; hari absen efektif (Sakit 3→1) |
+| `custom_point_override` | NUMERIC(4,2) | YES | Override manual hari efektif/potongan |
+| `custom_point_note` | TEXT | YES | Wajib bila override diisi |
 | `is_inferred` | BOOLEAN | NO | `TRUE` bila sesi ditebak dari scan tunggal |
 | `correction_reason` | TEXT | YES | Wajib bila status dikoreksi manual |
 | `corrected_by` | BIGINT | YES | FK `users(id)` |
@@ -912,7 +1056,7 @@ yang sama. Mencegah pain point "nomor surat ganda" pada PRD §1.1.
 > `HADIR`, sehingga query `WHERE status = 'HADIR'` mengecualikan pegawai telat dan tunjangan hadir
 > mereka hilang. Kini dipisah: `presence_status` menentukan hak hadir, `punctuality_status`
 > menentukan poin denda. Nama tabel juga diseragamkan: `daily_attendances` (v1.0 kamus) ≡
-> `attendance_logs` (v1.0 DDL) → **`attendance_logs`**.
+> `attendance_logs` (v1.0 DDL) → **`attendance_logs`**. **v1.2:** `absence_weight` + custom point.
 
 #### 15. Tabel `unmapped_attendance_logs`
 
@@ -939,9 +1083,10 @@ yang sama. Mencegah pain point "nomor surat ganda" pada PRD §1.1.
 | `principal_amount` | NUMERIC(15,2) | NO | Pokok pinjaman |
 | `installment_amount` | NUMERIC(15,2) | NO | Cicilan per periode payroll |
 | `outstanding_balance` | NUMERIC(15,2) | NO | Sisa saldo berjalan |
+| `payment_method` | VARCHAR(10) | NO | `CICIL` atau `LUNAS` |
 | `status` | VARCHAR(20) | NO | `ACTIVE`, `PAID`, `WRITTEN_OFF` |
 | `started_at` | DATE | NO | Tanggal mulai cicilan |
-| `closed_at` | DATE | YES | Tanggal lunas |
+| `settled_at` | DATE | YES | Tanggal lunas |
 | `note` | TEXT | YES | Alasan pinjaman |
 | `approved_by` | BIGINT | YES | FK `users(id)` |
 | `created_at` / `updated_at` | TIMESTAMPTZ | NO | Audit |
@@ -993,15 +1138,21 @@ yang sama. Mencegah pain point "nomor surat ganda" pada PRD §1.1.
 | `id` | BIGSERIAL | NO | Primary Key |
 | `payroll_id` | BIGINT | NO | FK `payrolls(id)` ON DELETE CASCADE |
 | `employee_id` | BIGINT | NO | FK `employees(id)` ON DELETE RESTRICT |
+| `salary_level_code_snapshot` | VARCHAR(30) | NO | Kode jenjang/grade saat periode dihitung |
+| `employment_status_snapshot` | VARCHAR(15) | NO | Status kepegawaian saat periode dihitung |
 | `pay_scheme_snapshot` | VARCHAR(20) | NO | Skema kerja saat periode dihitung |
 | `attendance_days` | INT | NO | Default `0`; hari `HADIR` |
-| `base_salary` | NUMERIC(15,2) | NO | Gaji pokok berlaku periode ini |
-| `daily_allowance_amount` | NUMERIC(15,2) | NO | Tunjangan hadir (hari × tarif) |
+| `base_salary` | NUMERIC(15,2) | NO | Gaji pokok dari salary level |
+| `daily_allowance_amount` | NUMERIC(15,2) | NO | Tunjangan hadir (`hari × Rp10.000`) |
 | `overtime_hours` | NUMERIC(4,2) | NO | Total jam lembur disetujui |
-| `overtime_amount` | NUMERIC(15,2) | NO | Upah lembur dengan pengali bertingkat |
+| `overtime_amount` | NUMERIC(15,2) | NO | Upah lembur (`jam × Rp10.000`, flat) |
+| `position_allowance_amount` | NUMERIC(15,2) | NO | Tunjangan jabatan pro-rata |
 | `piece_rate_pcs` | INT | NO | Default `0`; total pcs borongan |
 | `piece_rate_amount` | NUMERIC(15,2) | NO | Upah borongan |
-| `total_penalty_points` | NUMERIC(4,2) | NO | Akumulasi poin |
+| `absence_days_effective` | NUMERIC(4,2) | NO | Hari absen efektif (Sakit 3→1) |
+| `absence_deduction_amount` | NUMERIC(15,2) | NO | `hari × ((gaji/26) + Rp10.000)` |
+| `sick_days_raw` | NUMERIC(4,2) | NO | Jumlah hari sakit mentah |
+| `total_penalty_points` | NUMERIC(4,2) | NO | Akumulasi poin telat |
 | `penalty_deduction_amount` | NUMERIC(15,2) | NO | Potongan denda |
 | `cash_advance_deduction` | NUMERIC(15,2) | NO | Cicilan kasbon ditarik periode ini |
 | `net_salary` | NUMERIC(15,2) | NO | **Boleh negatif** |
@@ -1016,7 +1167,8 @@ yang sama. Mencegah pain point "nomor surat ganda" pada PRD §1.1.
 
 > **Perubahan kunci v1.1:** constraint `chk_net_salary_non_negative` **dihapus**. PRD US-PAY-05
 > mewajibkan gaji minus tetap tersimpan dengan penanda merah, jadi constraint itu mustahil
-> dijalankan. Ganti dengan `take_home_pay` + `carry_forward_debt`.
+> dijalankan. Ganti dengan `take_home_pay` + `carry_forward_debt`. **v1.2:** snapshot jenjang/grade,
+> tunjangan jabatan, potongan absen, dan lembur flat.
 
 ---
 
@@ -1046,20 +1198,18 @@ yang sama. Mencegah pain point "nomor surat ganda" pada PRD §1.1.
 | `last_purchase_price` | NUMERIC(15,2) | NO | Harga beli terakhir per Satuan Dasar |
 | `avg_cost` | NUMERIC(15,2) | NO | Biaya rata-rata bergerak |
 | `sale_price` | NUMERIC(15,2) | YES | Harga jual |
-| `base_unit` | VARCHAR(15) | NO | `METER`, `PCS`, `BUAH`, `KG` |
+| `base_unit` | VARCHAR(15) | NO | `METER`, `PCS`, `BUAH`, `KG`, `PACK` |
 | `valuation_method` | VARCHAR(20) | NO | `MOVING_AVERAGE` (default), `FIFO` |
 | `reorder_point` | NUMERIC(12,2) | NO | Default `0.00` |
-| `current_stock` | NUMERIC(12,2) | NO | Default `0.00`; **≥ 0** |
 | `is_active` | BOOLEAN | NO | Default `TRUE` |
 | `created_at` / `updated_at` | TIMESTAMPTZ | NO | Audit |
 | `deleted_at` | TIMESTAMPTZ | YES | Soft delete |
 
-**Indexes:** `uk_items_sku` (UNIQUE), `idx_items_category`, `idx_items_parent`,
-`idx_items_reorder_alert` (`current_stock`, `reorder_point`).
-**Constraint:** `chk_stock_non_negative CHECK (current_stock >= 0.00)`.
+**Indexes:** `uk_items_sku` (UNIQUE), `idx_items_category`, `idx_items_parent`.
 
 > **Baru di v1.1:** `parent_item_id` (struktur induk-varian, review PM B8), `avg_cost` +
 > `valuation_method` (review PM B3), `last_purchase_price` menggantikan `hpp_price` yang ambigu.
+> **v1.2:** `current_stock` **dihapus**; saldo & `CHECK qty >= 0` pindah ke `inventory_stocks`.
 
 #### 21. Tabel `item_units`
 
@@ -1067,7 +1217,7 @@ yang sama. Mencegah pain point "nomor surat ganda" pada PRD §1.1.
 | :--- | :--- | :---: | :--- |
 | `id` | BIGSERIAL | NO | Primary Key |
 | `item_id` | BIGINT | NO | FK `inventory_items(id)` ON DELETE CASCADE |
-| `unit_name` | VARCHAR(30) | NO | `ROLL`, `LUSIN`, `YARD`, `GROSS` |
+| `unit_name` | VARCHAR(30) | NO | `ROLL`, `PACK`, `LUSIN`, `YARD`, `GROSS` |
 | `conversion_ratio` | NUMERIC(12,4) | NO | Default `1.0000`; pengali ke Satuan Dasar |
 | `unit_length_variance` | NUMERIC(12,4) | YES | Simpangan panjang wajar (mis. ±2 m/roll) |
 | `is_purchase_unit` | BOOLEAN | NO | Default `TRUE` |
@@ -1081,6 +1231,7 @@ yang sama. Mencegah pain point "nomor surat ganda" pada PRD §1.1.
 | :--- | :--- | :---: | :--- |
 | `id` | BIGSERIAL | NO | Primary Key |
 | `item_id` | BIGINT | NO | FK `inventory_items(id)` ON DELETE RESTRICT |
+| `warehouse_id` | BIGINT | NO | FK `warehouses(id)` ON DELETE RESTRICT |
 | `goods_receipt_item_id` | BIGINT | YES | FK `goods_receipt_items(id)` |
 | `lot_number` | VARCHAR(50) | YES | Nomor lot pabrik |
 | `color_lot` | VARCHAR(50) | YES | Kode celup; warna beda lot bisa berbeda |
@@ -1090,7 +1241,7 @@ yang sama. Mencegah pain point "nomor surat ganda" pada PRD §1.1.
 | `received_at` | TIMESTAMPTZ | NO | Waktu lot masuk |
 | `created_at` | TIMESTAMPTZ | NO | Audit |
 
-**Indexes:** `idx_lot_item` (`item_id`, `remaining_qty`), `idx_lot_serial` (`roll_serial`).
+**Indexes:** `idx_lot_item` (`item_id`, `warehouse_id`, `remaining_qty`), `idx_lot_serial` (`roll_serial`).
 
 > **Baru di v1.1** — menutup review PM B4 (panjang roll bervariasi, pelacakan lot/celup).
 
@@ -1192,6 +1343,7 @@ untuk kebijakan toleransi lebih/kurang kirim.
 | `id` | BIGSERIAL | NO | Primary Key |
 | `gr_number` | VARCHAR(50) | NO | **UK**, `GR/YYYYMM/URUT` |
 | `purchase_order_id` | BIGINT | NO | FK `purchase_orders(id)` ON DELETE RESTRICT |
+| `warehouse_id` | BIGINT | NO | FK `warehouses(id)` ON DELETE RESTRICT |
 | `receipt_date` | DATE | NO | Tanggal fisik diterima |
 | `delivery_note_ref` | VARCHAR(100) | YES | Nomor surat jalan vendor |
 | `received_by` | BIGINT | NO | FK `users(id)` |
@@ -1228,8 +1380,9 @@ untuk kebijakan toleransi lebih/kurang kirim.
 | :--- | :--- | :---: | :--- |
 | `id` | BIGSERIAL | NO | Primary Key |
 | `item_id` | BIGINT | NO | FK `inventory_items(id)` ON DELETE RESTRICT |
+| `warehouse_id` | BIGINT | NO | FK `warehouses(id)` ON DELETE RESTRICT |
 | `lot_id` | BIGINT | YES | FK `item_lots(id)` bila mutasi terikat lot |
-| `transaction_type` | VARCHAR(30) | NO | `GOODS_RECEIPT`, `PRODUCTION_OUT`, `PRODUCTION_IN`, `PRODUCTION_RETURN`, `DISPATCH_OUT`, `DISPATCH_RETURN`, `OPNAME_ADJUSTMENT`, `VOID_REVERSAL`, `INITIAL_BALANCE` |
+| `transaction_type` | VARCHAR(30) | NO | `GOODS_RECEIPT`, `PRODUCTION_OUT`, `PRODUCTION_IN`, `PRODUCTION_RETURN`, `DISPATCH_OUT`, `DISPATCH_RETURN`, `OPNAME_ADJUSTMENT`, `VOID_REVERSAL`, `INITIAL_BALANCE`, `TRANSFER_OUT`, `TRANSFER_IN` |
 | `reference_type` | VARCHAR(50) | NO | Nama entitas sumber (mis. `spk_materials`) |
 | `reference_id` | BIGINT | NO | ID baris entitas sumber |
 | `reference_number` | VARCHAR(50) | NO | Nomor dokumen manusiawi |
@@ -1297,6 +1450,7 @@ untuk kebijakan toleransi lebih/kurang kirim.
 | `id` | BIGSERIAL | NO | Primary Key |
 | `spk_production_id` | BIGINT | NO | FK `spk_productions(id)` ON DELETE CASCADE |
 | `item_id` | BIGINT | NO | FK `inventory_items(id)` kain |
+| `warehouse_id` | BIGINT | NO | FK `warehouses(id)` gudang asal |
 | `lot_id` | BIGINT | YES | FK `item_lots(id)` |
 | `qty_issued_base` | NUMERIC(12,2) | NO | Kain keluar dalam Satuan Dasar |
 | `issued_at` | TIMESTAMPTZ | NO | Waktu keluar |
@@ -1312,6 +1466,7 @@ untuk kebijakan toleransi lebih/kurang kirim.
 | `id` | BIGSERIAL | NO | Primary Key |
 | `spk_production_id` | BIGINT | NO | FK `spk_productions(id)` ON DELETE CASCADE |
 | `item_id` | BIGINT | NO | FK `inventory_items(id)` |
+| `warehouse_id` | BIGINT | NO | FK `warehouses(id)` gudang tujuan retur |
 | `qty_returned_base` | NUMERIC(12,2) | NO | Sisa kain kembali |
 | `condition` | VARCHAR(20) | NO | `BAIK`, `CACAT` |
 | `returned_at` | TIMESTAMPTZ | NO | Waktu kembali |
@@ -1328,6 +1483,7 @@ untuk kebijakan toleransi lebih/kurang kirim.
 | `spk_production_id` | BIGINT | NO | FK `spk_productions(id)` ON DELETE CASCADE |
 | `spk_item_id` | BIGINT | NO | FK `spk_items(id)` |
 | `item_id` | BIGINT | NO | FK `inventory_items(id)` |
+| `warehouse_id` | BIGINT | NO | FK `warehouses(id)` gudang barang jadi |
 | `size` | VARCHAR(10) | NO | Ukuran hasil |
 | `qty_good` | INT | NO | Default `0`; lolos QC |
 | `qty_reject` | INT | NO | Default `0`; reject/grade B |
@@ -1347,6 +1503,7 @@ untuk kebijakan toleransi lebih/kurang kirim.
 | `id` | BIGSERIAL | NO | Primary Key |
 | `do_number` | VARCHAR(50) | NO | **UK**, `SJ/YYYYMM/URUT` |
 | `customer_id` | BIGINT | NO | **FK `customers(id)`** ON DELETE RESTRICT |
+| `warehouse_id` | BIGINT | NO | FK `warehouses(id)` gudang barang jadi |
 | `delivery_date` | DATE | NO | Tanggal kirim |
 | `destination_address` | TEXT | NO | Alamat tujuan (bisa beda dari master) |
 | `expedition_name` | VARCHAR(100) | YES | Ekspedisi/armada sendiri |
@@ -1385,6 +1542,7 @@ untuk kebijakan toleransi lebih/kurang kirim.
 | :--- | :--- | :---: | :--- |
 | `id` | BIGSERIAL | NO | Primary Key |
 | `opname_number` | VARCHAR(50) | NO | **UK**, `OPN/YYYYMM/URUT` |
+| `warehouse_id` | BIGINT | NO | FK `warehouses(id)` ON DELETE RESTRICT |
 | `opname_date` | DATE | NO | Tanggal pelaksanaan |
 | `status` | VARCHAR(30) | NO | `DRAFT`, `WAITING_APPROVAL`, `APPROVED`, `REJECTED` |
 | `is_blind_count` | BOOLEAN | NO | Default `TRUE`; stok sistem disembunyikan dari UI Gudang |
@@ -1420,8 +1578,8 @@ untuk kebijakan toleransi lebih/kurang kirim.
 
 **Constraint:** `chk_discrepancy_math CHECK (discrepancy_qty = physical_stock_qty - system_stock_qty)`.
 
-> **Perubahan kunci v1.1:** approval menerapkan **delta** terhadap stok terkini, bukan
-> `current_stock = physical`. Rumus: `current_stock + (physical − system_snapshot)`.
+> **Perubahan kunci v1.1/v1.2:** approval menerapkan **delta** terhadap stok gudang terkini, bukan
+> `qty = physical`. Rumus: `inventory_stocks.qty + (physical − system_snapshot)`.
 
 #### 40. Tabel `void_transactions`
 
@@ -1439,6 +1597,123 @@ untuk kebijakan toleransi lebih/kurang kirim.
 
 **Constraint:** `uk_void_original UNIQUE (original_ledger_id)` — satu transaksi hanya boleh
 di-void sekali.
+
+---
+
+### 3.5 Tabel Tambahan Penyesuaian PM (v1.2)
+
+#### 41. Tabel `salary_level_histories`
+
+| Kolom | Tipe | Null | Keterangan |
+| :--- | :--- | :---: | :--- |
+| `id` | BIGSERIAL | NO | Primary Key |
+| `salary_level_id` | BIGINT | NO | FK `salary_levels(id)` ON DELETE CASCADE |
+| `monthly_amount` | NUMERIC(15,2) | NO | Nominal bulanan (Training 450rb, Ujicoba 750rb, Grade D–A) |
+| `effective_date` | DATE | NO | Tanggal mulai berlaku |
+| `notes` | VARCHAR(255) | YES | Alasan perubahan |
+| `created_by` | BIGINT | NO | FK `users(id)` ON DELETE RESTRICT |
+| `created_at` | TIMESTAMPTZ | NO | Audit |
+
+**Indexes:** `uk_salary_amount_effective` (`salary_level_id`, `effective_date` UNIQUE),
+`idx_salary_amount_date` (`salary_level_id`, `effective_date` DESC).
+
+#### 42. Tabel `employee_salary_histories`
+
+| Kolom | Tipe | Null | Keterangan |
+| :--- | :--- | :---: | :--- |
+| `id` | BIGSERIAL | NO | Primary Key |
+| `employee_id` | BIGINT | NO | FK `employees(id)` ON DELETE CASCADE |
+| `salary_level_id` | BIGINT | NO | FK `salary_levels(id)` ON DELETE RESTRICT |
+| `employment_status` | VARCHAR(15) | NO | `TRAINING`, `UJICOBA`, `LANJUTAN` |
+| `effective_date` | DATE | NO | Tanggal mulai berlaku |
+| `notes` | VARCHAR(255) | YES | Alasan perubahan |
+| `created_by` | BIGINT | NO | FK `users(id)` ON DELETE RESTRICT |
+| `created_at` | TIMESTAMPTZ | NO | Audit |
+
+**Indexes:** `idx_emp_salary_hist` (`employee_id`, `effective_date` DESC).
+
+#### 43. Tabel `divisions`
+
+| Kolom | Tipe | Null | Keterangan |
+| :--- | :--- | :---: | :--- |
+| `id` | BIGSERIAL | NO | Primary Key |
+| `code` | VARCHAR(20) | NO | **UK**, `LANE`, `CUTTING`, `PERSIAPAN`, `MAKLUN`, `FINISHING` |
+| `name` | VARCHAR(100) | NO | Nama divisi |
+| `is_active` | BOOLEAN | NO | Default `TRUE` |
+| `created_at` / `updated_at` | TIMESTAMPTZ | NO | Audit |
+
+#### 44. Tabel `division_allowance_rates`
+
+| Kolom | Tipe | Null | Keterangan |
+| :--- | :--- | :---: | :--- |
+| `id` | BIGSERIAL | NO | Primary Key |
+| `division_id` | BIGINT | NO | FK `divisions(id)` ON DELETE CASCADE |
+| `position_level` | VARCHAR(10) | NO | `PJ_SPV` (100rb) atau `STAFF` (50rb) |
+| `monthly_amount` | NUMERIC(15,2) | NO | Nominal tunjangan per bulan |
+| `effective_date` | DATE | NO | Tanggal mulai berlaku |
+| `created_by` | BIGINT | NO | FK `users(id)` ON DELETE RESTRICT |
+| `created_at` | TIMESTAMPTZ | NO | Audit |
+
+**Constraint:** `uk_div_allowance UNIQUE (division_id, position_level, effective_date)`.
+
+#### 45. Tabel `warehouses`
+
+| Kolom | Tipe | Null | Keterangan |
+| :--- | :--- | :---: | :--- |
+| `id` | BIGSERIAL | NO | Primary Key |
+| `code` | VARCHAR(20) | NO | **UK**, `KAIN`, `AKSESORIS`, `BARANG_JADI` |
+| `name` | VARCHAR(100) | NO | Nama gudang |
+| `warehouse_type` | VARCHAR(20) | NO | `KAIN`, `AKSESORIS`, `BARANG_JADI` |
+| `is_active` | BOOLEAN | NO | Default `TRUE` |
+| `created_at` / `updated_at` | TIMESTAMPTZ | NO | Audit |
+
+#### 46. Tabel `inventory_stocks`
+
+Saldo **per barang × gudang**; sumber kebenaran kuantitas menggantikan `inventory_items.current_stock`.
+
+| Kolom | Tipe | Null | Keterangan |
+| :--- | :--- | :---: | :--- |
+| `id` | BIGSERIAL | NO | Primary Key |
+| `warehouse_id` | BIGINT | NO | FK `warehouses(id)` ON DELETE RESTRICT |
+| `item_id` | BIGINT | NO | FK `inventory_items(id)` ON DELETE RESTRICT |
+| `qty` | NUMERIC(12,2) | NO | Default `0.00`; **≥ 0** |
+| `avg_cost` | NUMERIC(15,2) | NO | Biaya rata-rata per gudang |
+| `reorder_point` | NUMERIC(12,2) | YES | Override opsional; `NULL` = pakai item |
+| `updated_at` | TIMESTAMPTZ | NO | Audit |
+
+**Indexes:** `uk_stock_wh_item` UNIQUE (`warehouse_id`, `item_id`),
+`idx_stock_reorder` (`qty`, `reorder_point`).
+**Constraint:** `chk_stock_non_negative CHECK (qty >= 0)`.
+
+#### 47. Tabel `warehouse_transfers`
+
+| Kolom | Tipe | Null | Keterangan |
+| :--- | :--- | :---: | :--- |
+| `id` | BIGSERIAL | NO | Primary Key |
+| `transfer_number` | VARCHAR(50) | NO | **UK**, `TRF/YYYYMM/URUT` |
+| `from_warehouse_id` | BIGINT | NO | FK `warehouses(id)` ON DELETE RESTRICT |
+| `to_warehouse_id` | BIGINT | NO | FK `warehouses(id)` ON DELETE RESTRICT |
+| `transfer_date` | DATE | NO | Tanggal transfer |
+| `status` | VARCHAR(20) | NO | `COMPLETED`, `CANCELLED` |
+| `notes` | TEXT | YES | Catatan |
+| `idempotency_key` | VARCHAR(64) | YES | **UK** |
+| `created_by` | BIGINT | NO | FK `users(id)` ON DELETE RESTRICT |
+| `created_at` / `updated_at` | TIMESTAMPTZ | NO | Audit |
+
+**Constraint:** `chk_transfer_diff_warehouse CHECK (from_warehouse_id <> to_warehouse_id)`.
+
+#### 48. Tabel `warehouse_transfer_items`
+
+| Kolom | Tipe | Null | Keterangan |
+| :--- | :--- | :---: | :--- |
+| `id` | BIGSERIAL | NO | Primary Key |
+| `warehouse_transfer_id` | BIGINT | NO | FK `warehouse_transfers(id)` ON DELETE CASCADE |
+| `item_id` | BIGINT | NO | FK `inventory_items(id)` ON DELETE RESTRICT |
+| `lot_id` | BIGINT | YES | FK `item_lots(id)` |
+| `qty` | NUMERIC(12,2) | NO | Kuantitas dalam Satuan Dasar |
+| `created_at` | TIMESTAMPTZ | NO | Audit |
+
+**Constraint:** `chk_transfer_qty_positive CHECK (qty > 0)`.
 
 ---
 
@@ -1472,6 +1747,11 @@ CREATE TYPE punctuality_status AS ENUM ('TEPAT_WAKTU','TERLAMBAT_1','TERLAMBAT_2
 CREATE TYPE pay_scheme         AS ENUM ('BULANAN','HARIAN','BORONGAN','CAMPURAN');
 CREATE TYPE spk_status         AS ENUM ('DRAFT','RELEASED','IN_PROGRESS','COMPLETED','CLOSED','CANCELLED');
 CREATE TYPE calendar_day_type  AS ENUM ('LIBUR','CUTI_BERSAMA','KERJA');
+CREATE TYPE employment_status  AS ENUM ('TRAINING','UJICOBA','LANJUTAN');
+CREATE TYPE position_level     AS ENUM ('PJ_SPV','STAFF');
+CREATE TYPE warehouse_type     AS ENUM ('KAIN','AKSESORIS','BARANG_JADI');
+CREATE TYPE cash_advance_method AS ENUM ('CICIL','LUNAS');
+CREATE TYPE transfer_status    AS ENUM ('COMPLETED','CANCELLED');
 
 -- ============================================================================
 -- 1. AUTENTIKASI, RBAC, IDEMPOTENSI & AUDIT
@@ -1597,6 +1877,16 @@ CREATE TABLE item_categories (
     updated_at  TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE warehouses (
+    id             BIGSERIAL PRIMARY KEY,
+    code           VARCHAR(20)   NOT NULL UNIQUE,
+    name           VARCHAR(100)  NOT NULL,
+    warehouse_type warehouse_type NOT NULL,
+    is_active      BOOLEAN       NOT NULL DEFAULT TRUE,
+    created_at     TIMESTAMPTZ   NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at     TIMESTAMPTZ   NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
 CREATE TABLE inventory_items (
     id                  BIGSERIAL PRIMARY KEY,
     sku                 VARCHAR(50)  NOT NULL UNIQUE,
@@ -1611,16 +1901,26 @@ CREATE TABLE inventory_items (
     base_unit           VARCHAR(15)  NOT NULL DEFAULT 'METER',
     valuation_method    VARCHAR(20)  NOT NULL DEFAULT 'MOVING_AVERAGE',
     reorder_point       NUMERIC(12,2) NOT NULL DEFAULT 0.00,
-    current_stock       NUMERIC(12,2) NOT NULL DEFAULT 0.00,
     is_active           BOOLEAN      NOT NULL DEFAULT TRUE,
     created_at          TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at          TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    deleted_at          TIMESTAMPTZ  NULL,
-    CONSTRAINT chk_stock_non_negative CHECK (current_stock >= 0.00)
+    deleted_at          TIMESTAMPTZ  NULL
 );
 CREATE INDEX idx_items_category      ON inventory_items(category_id);
 CREATE INDEX idx_items_parent        ON inventory_items(parent_item_id);
-CREATE INDEX idx_items_reorder_alert ON inventory_items(current_stock, reorder_point);
+
+CREATE TABLE inventory_stocks (
+    id            BIGSERIAL PRIMARY KEY,
+    warehouse_id  BIGINT        NOT NULL REFERENCES warehouses(id) ON DELETE RESTRICT,
+    item_id       BIGINT        NOT NULL REFERENCES inventory_items(id) ON DELETE RESTRICT,
+    qty           NUMERIC(12,2) NOT NULL DEFAULT 0.00,
+    avg_cost      NUMERIC(15,2) NOT NULL DEFAULT 0.00,
+    reorder_point NUMERIC(12,2) NULL,
+    updated_at    TIMESTAMPTZ   NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_stock_wh_item UNIQUE (warehouse_id, item_id),
+    CONSTRAINT chk_stock_non_negative CHECK (qty >= 0.00)
+);
+CREATE INDEX idx_stock_reorder ON inventory_stocks(qty, reorder_point);
 
 CREATE TABLE item_units (
     id                   BIGSERIAL PRIMARY KEY,
@@ -1702,6 +2002,7 @@ CREATE TABLE goods_receipts (
     id                 BIGSERIAL PRIMARY KEY,
     gr_number          VARCHAR(50) NOT NULL UNIQUE,
     purchase_order_id  BIGINT      NOT NULL REFERENCES purchase_orders(id) ON DELETE RESTRICT,
+    warehouse_id       BIGINT      NOT NULL REFERENCES warehouses(id) ON DELETE RESTRICT,
     receipt_date       DATE        NOT NULL,
     delivery_note_ref  VARCHAR(100) NULL,
     received_by        BIGINT      NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
@@ -1711,6 +2012,7 @@ CREATE TABLE goods_receipts (
     created_at         TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX idx_gr_po ON goods_receipts(purchase_order_id);
+CREATE INDEX idx_gr_warehouse ON goods_receipts(warehouse_id);
 
 CREATE TABLE goods_receipt_items (
     id                BIGSERIAL PRIMARY KEY,
@@ -1730,6 +2032,7 @@ CREATE TABLE goods_receipt_items (
 CREATE TABLE item_lots (
     id                    BIGSERIAL PRIMARY KEY,
     item_id               BIGINT        NOT NULL REFERENCES inventory_items(id) ON DELETE RESTRICT,
+    warehouse_id          BIGINT        NOT NULL REFERENCES warehouses(id) ON DELETE RESTRICT,
     goods_receipt_item_id BIGINT        NULL REFERENCES goods_receipt_items(id) ON DELETE SET NULL,
     lot_number            VARCHAR(50)   NULL,
     color_lot             VARCHAR(50)   NULL,
@@ -1740,7 +2043,7 @@ CREATE TABLE item_lots (
     created_at            TIMESTAMPTZ   NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT chk_lot_remaining CHECK (remaining_qty >= 0)
 );
-CREATE INDEX idx_lot_item   ON item_lots(item_id, remaining_qty);
+CREATE INDEX idx_lot_item   ON item_lots(item_id, warehouse_id, remaining_qty);
 CREATE INDEX idx_lot_serial ON item_lots(roll_serial);
 
 CREATE TABLE item_vendor_histories (
@@ -1757,6 +2060,7 @@ CREATE INDEX idx_item_vendor_price ON item_vendor_histories(item_id, vendor_id, 
 CREATE TABLE inventory_ledger (
     id               BIGSERIAL PRIMARY KEY,
     item_id          BIGINT        NOT NULL REFERENCES inventory_items(id) ON DELETE RESTRICT,
+    warehouse_id     BIGINT        NOT NULL REFERENCES warehouses(id) ON DELETE RESTRICT,
     lot_id           BIGINT        NULL REFERENCES item_lots(id) ON DELETE SET NULL,
     transaction_type VARCHAR(30)   NOT NULL,
     reference_type   VARCHAR(50)   NOT NULL,
@@ -1772,35 +2076,73 @@ CREATE TABLE inventory_ledger (
     created_at       TIMESTAMPTZ   NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT chk_ledger_qty CHECK (qty_in >= 0 AND qty_out >= 0)
 );
-CREATE INDEX idx_ledger_item_time ON inventory_ledger(item_id, created_at DESC);
+CREATE INDEX idx_ledger_item_time ON inventory_ledger(item_id, warehouse_id, created_at DESC);
+CREATE INDEX idx_ledger_warehouse ON inventory_ledger(warehouse_id, created_at DESC);
 CREATE INDEX idx_ledger_reference ON inventory_ledger(reference_type, reference_id);
 CREATE INDEX idx_ledger_type      ON inventory_ledger(transaction_type);
 
 -- ============================================================================
 -- 3. KEPEGAWAIAN, PRESENSI & PENGGAJIAN
 -- ============================================================================
-CREATE TABLE job_roles (
-    id          BIGSERIAL PRIMARY KEY,
-    name        VARCHAR(100) NOT NULL UNIQUE,
-    department  VARCHAR(50)  NOT NULL,
-    description TEXT         NULL,
-    is_active   BOOLEAN      NOT NULL DEFAULT TRUE,
-    created_at  TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at  TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP
+CREATE TABLE divisions (
+    id         BIGSERIAL PRIMARY KEY,
+    code       VARCHAR(20)  NOT NULL UNIQUE,
+    name       VARCHAR(100) NOT NULL,
+    is_active  BOOLEAN      NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
-CREATE TABLE job_role_salary_histories (
+CREATE TABLE job_roles (
     id             BIGSERIAL PRIMARY KEY,
-    job_role_id    BIGINT        NOT NULL REFERENCES job_roles(id) ON DELETE CASCADE,
-    base_salary    NUMERIC(15,2) NOT NULL,
+    name           VARCHAR(100)  NOT NULL UNIQUE,
+    division_id    BIGINT        NOT NULL REFERENCES divisions(id) ON DELETE RESTRICT,
+    position_level position_level NOT NULL DEFAULT 'STAFF',
+    description    TEXT          NULL,
+    is_active      BOOLEAN       NOT NULL DEFAULT TRUE,
+    created_at     TIMESTAMPTZ   NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at     TIMESTAMPTZ   NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX idx_job_roles_division ON job_roles(division_id);
+CREATE INDEX idx_job_roles_level    ON job_roles(position_level);
+
+CREATE TABLE salary_levels (
+    id         BIGSERIAL PRIMARY KEY,
+    code       VARCHAR(30)  NOT NULL UNIQUE,
+    name       VARCHAR(100) NOT NULL,
+    level_type VARCHAR(10)  NOT NULL,
+    sort_order INT          NOT NULL DEFAULT 0,
+    is_active  BOOLEAN      NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT chk_level_type CHECK (level_type IN ('STAGE','GRADE'))
+);
+CREATE INDEX idx_salary_level_type ON salary_levels(level_type, sort_order);
+
+CREATE TABLE salary_level_histories (
+    id              BIGSERIAL PRIMARY KEY,
+    salary_level_id BIGINT        NOT NULL REFERENCES salary_levels(id) ON DELETE CASCADE,
+    monthly_amount  NUMERIC(15,2) NOT NULL,
+    effective_date  DATE          NOT NULL,
+    notes           VARCHAR(255)  NULL,
+    created_by      BIGINT        NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    created_at      TIMESTAMPTZ   NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_salary_amount_effective UNIQUE (salary_level_id, effective_date),
+    CONSTRAINT chk_salary_amount_non_negative CHECK (monthly_amount >= 0)
+);
+CREATE INDEX idx_salary_amount_date ON salary_level_histories(salary_level_id, effective_date DESC);
+
+CREATE TABLE division_allowance_rates (
+    id             BIGSERIAL PRIMARY KEY,
+    division_id    BIGINT        NOT NULL REFERENCES divisions(id) ON DELETE CASCADE,
+    position_level position_level NOT NULL,
+    monthly_amount NUMERIC(15,2) NOT NULL,
     effective_date DATE          NOT NULL,
-    notes          VARCHAR(255)  NULL,
     created_by     BIGINT        NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
     created_at     TIMESTAMPTZ   NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT uk_role_salary_effective UNIQUE (job_role_id, effective_date),
-    CONSTRAINT chk_salary_non_negative  CHECK (base_salary >= 0)
+    CONSTRAINT uk_div_allowance UNIQUE (division_id, position_level, effective_date),
+    CONSTRAINT chk_allowance_non_negative CHECK (monthly_amount >= 0)
 );
-CREATE INDEX idx_role_salary_date ON job_role_salary_histories(job_role_id, effective_date DESC);
 
 CREATE TABLE work_schedules (
     id                   BIGSERIAL PRIMARY KEY,
@@ -1834,6 +2176,8 @@ CREATE TABLE employees (
     phone                  VARCHAR(20)   NULL,
     job_role_id            BIGINT        NOT NULL REFERENCES job_roles(id) ON DELETE RESTRICT,
     work_schedule_id       BIGINT        NOT NULL REFERENCES work_schedules(id) ON DELETE RESTRICT,
+    salary_level_id        BIGINT        NOT NULL REFERENCES salary_levels(id) ON DELETE RESTRICT,
+    employment_status      employment_status NOT NULL DEFAULT 'TRAINING',
     pay_scheme             pay_scheme    NOT NULL DEFAULT 'BULANAN',
     individual_base_salary NUMERIC(15,2) NULL,
     daily_rate             NUMERIC(15,2) NULL,
@@ -1849,7 +2193,20 @@ CREATE TABLE employees (
 );
 CREATE INDEX idx_emp_role           ON employees(job_role_id);
 CREATE INDEX idx_emp_schedule       ON employees(work_schedule_id);
+CREATE INDEX idx_emp_salary_level   ON employees(salary_level_id);
 CREATE INDEX idx_emp_active_scheme  ON employees(is_active, pay_scheme);
+
+CREATE TABLE employee_salary_histories (
+    id                BIGSERIAL PRIMARY KEY,
+    employee_id       BIGINT        NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+    salary_level_id   BIGINT        NOT NULL REFERENCES salary_levels(id) ON DELETE RESTRICT,
+    employment_status employment_status NOT NULL,
+    effective_date    DATE          NOT NULL,
+    notes             VARCHAR(255)  NULL,
+    created_by        BIGINT        NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    created_at        TIMESTAMPTZ   NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX idx_emp_salary_hist ON employee_salary_histories(employee_id, effective_date DESC);
 
 CREATE TABLE penalty_rules (
     id                            BIGSERIAL PRIMARY KEY,
@@ -1906,6 +2263,9 @@ CREATE TABLE attendance_logs (
     late_minutes       INT                NOT NULL DEFAULT 0,
     penalty_points     NUMERIC(4,2)       NOT NULL DEFAULT 0.00,
     overtime_hours     NUMERIC(4,2)       NOT NULL DEFAULT 0.00,
+    absence_weight     NUMERIC(4,2)       NOT NULL DEFAULT 0.00,
+    custom_point_override NUMERIC(4,2)    NULL,
+    custom_point_note  TEXT               NULL,
     is_inferred        BOOLEAN            NOT NULL DEFAULT FALSE,
     correction_reason  TEXT               NULL,
     corrected_by       BIGINT             NULL REFERENCES users(id) ON DELETE SET NULL,
@@ -1939,9 +2299,10 @@ CREATE TABLE cash_advances (
     principal_amount    NUMERIC(15,2) NOT NULL,
     installment_amount  NUMERIC(15,2) NOT NULL,
     outstanding_balance NUMERIC(15,2) NOT NULL,
+    payment_method      cash_advance_method NOT NULL DEFAULT 'CICIL',
     status              VARCHAR(20)   NOT NULL DEFAULT 'ACTIVE',
     started_at          DATE          NOT NULL,
-    closed_at           DATE          NULL,
+    settled_at          DATE          NULL,
     note                TEXT          NULL,
     approved_by         BIGINT        NULL REFERENCES users(id) ON DELETE SET NULL,
     created_at          TIMESTAMPTZ   NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -1993,14 +2354,20 @@ CREATE TABLE payroll_items (
     id                       BIGSERIAL PRIMARY KEY,
     payroll_id               BIGINT        NOT NULL REFERENCES payrolls(id) ON DELETE CASCADE,
     employee_id              BIGINT        NOT NULL REFERENCES employees(id) ON DELETE RESTRICT,
+    salary_level_code_snapshot VARCHAR(30) NOT NULL,
+    employment_status_snapshot employment_status NOT NULL,
     pay_scheme_snapshot      pay_scheme    NOT NULL DEFAULT 'BULANAN',
     attendance_days          INT           NOT NULL DEFAULT 0,
     base_salary              NUMERIC(15,2) NOT NULL DEFAULT 0.00,
     daily_allowance_amount   NUMERIC(15,2) NOT NULL DEFAULT 0.00,
     overtime_hours           NUMERIC(4,2)  NOT NULL DEFAULT 0.00,
     overtime_amount          NUMERIC(15,2) NOT NULL DEFAULT 0.00,
+    position_allowance_amount NUMERIC(15,2) NOT NULL DEFAULT 0.00,
     piece_rate_pcs           INT           NOT NULL DEFAULT 0,
     piece_rate_amount        NUMERIC(15,2) NOT NULL DEFAULT 0.00,
+    absence_days_effective   NUMERIC(4,2)  NOT NULL DEFAULT 0.00,
+    absence_deduction_amount NUMERIC(15,2) NOT NULL DEFAULT 0.00,
+    sick_days_raw            NUMERIC(4,2)  NOT NULL DEFAULT 0.00,
     total_penalty_points     NUMERIC(4,2)  NOT NULL DEFAULT 0.00,
     penalty_deduction_amount NUMERIC(15,2) NOT NULL DEFAULT 0.00,
     cash_advance_deduction   NUMERIC(15,2) NOT NULL DEFAULT 0.00,
@@ -2058,6 +2425,7 @@ CREATE TABLE spk_materials (
     id                BIGSERIAL PRIMARY KEY,
     spk_production_id BIGINT        NOT NULL REFERENCES spk_productions(id) ON DELETE CASCADE,
     item_id           BIGINT        NOT NULL REFERENCES inventory_items(id) ON DELETE RESTRICT,
+    warehouse_id      BIGINT        NOT NULL REFERENCES warehouses(id) ON DELETE RESTRICT,
     lot_id            BIGINT        NULL REFERENCES item_lots(id) ON DELETE SET NULL,
     qty_issued_base   NUMERIC(12,2) NOT NULL,
     issued_at         TIMESTAMPTZ   NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -2071,6 +2439,7 @@ CREATE TABLE spk_returns (
     id                BIGSERIAL PRIMARY KEY,
     spk_production_id BIGINT        NOT NULL REFERENCES spk_productions(id) ON DELETE CASCADE,
     item_id           BIGINT        NOT NULL REFERENCES inventory_items(id) ON DELETE RESTRICT,
+    warehouse_id      BIGINT        NOT NULL REFERENCES warehouses(id) ON DELETE RESTRICT,
     qty_returned_base NUMERIC(12,2) NOT NULL,
     condition         VARCHAR(20)   NOT NULL DEFAULT 'BAIK',
     returned_at       TIMESTAMPTZ   NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -2085,6 +2454,7 @@ CREATE TABLE spk_outputs (
     spk_production_id BIGINT      NOT NULL REFERENCES spk_productions(id) ON DELETE CASCADE,
     spk_item_id       BIGINT      NOT NULL REFERENCES spk_items(id) ON DELETE CASCADE,
     item_id           BIGINT      NOT NULL REFERENCES inventory_items(id) ON DELETE RESTRICT,
+    warehouse_id      BIGINT      NOT NULL REFERENCES warehouses(id) ON DELETE RESTRICT,
     size              VARCHAR(10) NOT NULL,
     qty_good          INT         NOT NULL DEFAULT 0,
     qty_reject        INT         NOT NULL DEFAULT 0,
@@ -2099,6 +2469,7 @@ CREATE TABLE delivery_orders (
     id                    BIGSERIAL PRIMARY KEY,
     do_number             VARCHAR(50)  NOT NULL UNIQUE,
     customer_id           BIGINT       NOT NULL REFERENCES customers(id) ON DELETE RESTRICT,
+    warehouse_id          BIGINT       NOT NULL REFERENCES warehouses(id) ON DELETE RESTRICT,
     delivery_date         DATE         NOT NULL,
     destination_address   TEXT         NOT NULL,
     expedition_name       VARCHAR(100) NULL,
@@ -2112,6 +2483,7 @@ CREATE TABLE delivery_orders (
     updated_at            TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX idx_do_customer_status ON delivery_orders(customer_id, status);
+CREATE INDEX idx_do_warehouse ON delivery_orders(warehouse_id);
 
 CREATE TABLE delivery_order_items (
     id                BIGSERIAL PRIMARY KEY,
@@ -2124,9 +2496,35 @@ CREATE TABLE delivery_order_items (
     CONSTRAINT chk_shipped_positive CHECK (shipped_qty > 0)
 );
 
+CREATE TABLE warehouse_transfers (
+    id                BIGSERIAL PRIMARY KEY,
+    transfer_number   VARCHAR(50)   NOT NULL UNIQUE,
+    from_warehouse_id BIGINT        NOT NULL REFERENCES warehouses(id) ON DELETE RESTRICT,
+    to_warehouse_id   BIGINT        NOT NULL REFERENCES warehouses(id) ON DELETE RESTRICT,
+    transfer_date     DATE          NOT NULL,
+    status            transfer_status NOT NULL DEFAULT 'COMPLETED',
+    notes             TEXT          NULL,
+    idempotency_key   VARCHAR(64)   NULL UNIQUE,
+    created_by        BIGINT        NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    created_at        TIMESTAMPTZ   NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at        TIMESTAMPTZ   NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT chk_transfer_diff_warehouse CHECK (from_warehouse_id <> to_warehouse_id)
+);
+
+CREATE TABLE warehouse_transfer_items (
+    id                    BIGSERIAL PRIMARY KEY,
+    warehouse_transfer_id BIGINT        NOT NULL REFERENCES warehouse_transfers(id) ON DELETE CASCADE,
+    item_id               BIGINT        NOT NULL REFERENCES inventory_items(id) ON DELETE RESTRICT,
+    lot_id                BIGINT        NULL REFERENCES item_lots(id) ON DELETE SET NULL,
+    qty                   NUMERIC(12,2) NOT NULL,
+    created_at            TIMESTAMPTZ   NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT chk_transfer_qty_positive CHECK (qty > 0)
+);
+
 CREATE TABLE stock_opnames (
     id                          BIGSERIAL PRIMARY KEY,
     opname_number               VARCHAR(50)   NOT NULL UNIQUE,
+    warehouse_id                BIGINT        NOT NULL REFERENCES warehouses(id) ON DELETE RESTRICT,
     opname_date                 DATE          NOT NULL,
     status                      opname_status NOT NULL DEFAULT 'DRAFT',
     is_blind_count              BOOLEAN       NOT NULL DEFAULT TRUE,
@@ -2140,6 +2538,7 @@ CREATE TABLE stock_opnames (
     updated_at                  TIMESTAMPTZ   NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX idx_opname_status ON stock_opnames(status);
+CREATE INDEX idx_opname_warehouse ON stock_opnames(warehouse_id);
 
 CREATE TABLE stock_opname_items (
     id                     BIGSERIAL PRIMARY KEY,
@@ -2185,7 +2584,8 @@ BEGIN
     'purchase_orders','item_lots','job_roles','work_schedules','employees',
     'penalty_rules','payroll_configs','piece_rate_rates','attendance_logs',
     'cash_advances','payrolls','spk_productions','delivery_orders','stock_opnames',
-    'document_sequences','notifications'
+    'document_sequences','notifications','divisions','salary_levels','warehouses',
+    'inventory_stocks','warehouse_transfers'
   ] LOOP
     EXECUTE format(
       'CREATE TRIGGER trg_%s_updated_at BEFORE UPDATE ON %I
@@ -2227,9 +2627,10 @@ Ambang 5% disimpan di `payroll_configs`? **Tidak** — ditempatkan sebagai konst
 
 ### 5.5 Urutan penguncian untuk mencegah deadlock
 
-Untuk transaksi yang menyentuh banyak SKU dalam satu SPK: kunci baris `inventory_items`
-**selalu diurutkan menaik berdasarkan `id`**, bukan berdasarkan urutan input. Semua mutasi stok
-wajib berada dalam `DB::transaction()` dengan `lockForUpdate()`.
+Untuk transaksi yang menyentuh banyak SKU dalam satu SPK: kunci baris `inventory_stocks`
+**selalu diurutkan menaik berdasarkan `item_id`** (dan `warehouse_id`), bukan berdasarkan urutan input.
+Transfer antar gudang mengunci dua baris gudang berurutan menaik berdasarkan `warehouse_id`.
+Semua mutasi stok wajib berada dalam `DB::transaction()` dengan `lockForUpdate()`.
 
 ### 5.6 Penomoran dokumen atomik
 
@@ -2271,3 +2672,24 @@ Format nomor: `{TYPE}/{YYYYMM}/{URUT:4}`. Ini menyelesaikan pain point "nomor ga
 | 21 | `document_sequences` | Baru | Nomor dokumen ganda |
 | 22 | Constraint & trigger (§5) | Baru | Integritas di level database |
 | 23 | Semua tabel master + `deleted_at` | Konsistensi | NFR-SEC-04 |
+
+---
+
+## 7. Ringkasan Perubahan v1.1 → v1.2 (Penyesuaian PM)
+
+| # | Perubahan | Jenis | Alasan |
+| :---: | :--- | :--- | :--- |
+| 1 | `salary_levels`, `salary_level_histories`, `employee_salary_histories` | Baru | Gaji dari jenjang/grade dinamis, nominal dapat diedit/ditambah |
+| 2 | `job_role_salary_histories` dihapus | Dihapus | Gaji tidak lagi per jabatan |
+| 3 | `divisions`, `division_allowance_rates` | Baru | Tunjangan jabatan PJ/SPV vs staf per divisi, pro-rata |
+| 4 | `employees.salary_level_id`, `employment_status` | Baru | Status hanya label; nominal dari master |
+| 5 | `warehouses`, `inventory_stocks` | Baru | Tiga gudang; saldo per gudang |
+| 6 | `inventory_items.current_stock` dihapus | Dihapus | Saldo pindah ke `inventory_stocks` |
+| 7 | `warehouse_transfers`, `warehouse_transfer_items` | Baru | Transfer stok antar gudang |
+| 8 | `warehouse_id` pada ledger, lot, GR, SPK material, delivery, opname | Baru | Semua mutasi terikat gudang |
+| 9 | `cash_advances.payment_method`, `settled_at` | Baru | Kasbon `CICIL`/`LUNAS` |
+| 10 | `attendance_logs.absence_weight`, custom point | Baru | Potongan absen & override |
+| 11 | `payroll_items` snapshot jenjang/grade, tunjangan jabatan, potongan absen | Baru | Formula payroll v1.6 |
+| 12 | `payroll_configs` kunci baru (hadir 10rb, lembur 10rb, pembagi 26, sakit 3) | Perbaikan | Pengali lembur lama tidak dipakai |
+| 13 | Satuan `PACK` + `warehouse_type` | Baru | Pack/Rol/Pcs, Meter tetap dasar kain |
+| 14 | Trigger `updated_at` untuk tabel baru | Perbaikan | Konsistensi audit |

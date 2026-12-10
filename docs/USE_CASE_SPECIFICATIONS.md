@@ -1,7 +1,7 @@
 # Dokumen Spesifikasi Use Case (Use Case Specifications)
 ## Sistem Manajemen Operasional Terintegrasi Konveksi & Garmen
 
-Dokumen ini memuat uraian deskriptif terstruktur dari setiap use case pada sistem operasional konveksi mengacu pada **PRD v1.5** dan **Use Case Diagram**. Dokumen ini dirancang sebagai acuan formal dalam penyusunan Activity Diagram, Sequence Diagram, dan skenario pengujian (Test Cases).
+Dokumen ini memuat uraian deskriptif terstruktur dari setiap use case pada sistem operasional konveksi mengacu pada **PRD v1.6** dan **Use Case Diagram**. Dokumen ini dirancang sebagai acuan formal dalam penyusunan Activity Diagram, Sequence Diagram, dan skenario pengujian (Test Cases).
 
 ---
 
@@ -21,6 +21,7 @@ Dokumen ini memuat uraian deskriptif terstruktur dari setiap use case pada siste
    - [UC-PAY-07: Otorisasi / Approval Gaji Bulanan oleh Direksi](#uc-pay-07-otorisasi--approval-gaji-bulanan-oleh-direksi)
    - [UC-PAY-08: Cetak & Download Slip Gaji Karyawan (PDF)](#uc-pay-08-cetak--download-slip-gaji-karyawan-pdf)
    - [UC-PAY-09: Kelola Upah Borongan (Piece-Rate) & Modul Kasbon](#uc-pay-09-kelola-upah-borongan-piece-rate--modul-kasbon)
+   - [UC-PAY-10: Kelola Jenjang, Grade & Tunjangan Jabatan](#uc-pay-10-kelola-jenjang-grade--tunjangan-jabatan)
 3. [Modul 3: Manajemen Inventori & Pengadaan Gudang](#3-modul-manajemen-inventori--pengadaan-gudang)
    - [UC-INV-01: Kelola Master Barang & Konversi Multi-Satuan](#uc-inv-01-kelola-master-barang--konversi-multi-satuan)
    - [UC-INV-02: Kelola Master Vendor & Pelanggan](#uc-inv-02-kelola-master-vendor--pelanggan)
@@ -33,6 +34,7 @@ Dokumen ini memuat uraian deskriptif terstruktur dari setiap use case pada siste
    - [UC-INV-09: Otorisasi / Approval Stock Opname oleh Direksi](#uc-inv-09-otorisasi--approval-stock-opname-oleh-direksi)
    - [UC-INV-10: Pembatalan Transaksi (Void <= 24 Jam dengan Jurnal Balik)](#uc-inv-10-pembatalan-transaksi-void--24-jam-dengan-jurnal-balik)
    - [UC-INV-11: Kelola SPK Produksi & Rekonsiliasi Kain](#uc-inv-11-kelola-spk-produksi--rekonsiliasi-kain)
+   - [UC-INV-12: Transfer Stok Antar Gudang](#uc-inv-12-transfer-stok-antar-gudang)
 4. [Modul 4: Dashboard & Pelaporan Eksekutif](#4-modul-dashboard--pelaporan-eksekutif)
    - [UC-DASH-01: Pantau Dasbor Valuasi Stok & Low-Stock Alert](#uc-dash-01-pantau-dasbor-valuasi-stok--low-stock-alert)
    - [UC-DASH-02: Pantau Dasbor Analitik Payroll & Keuangan](#uc-dash-02-pantau-dasbor-analitik-payroll--keuangan)
@@ -47,11 +49,11 @@ Dokumen ini memuat uraian deskriptif terstruktur dari setiap use case pada siste
 | Item Spesifikasi | Uraian Deskripsi |
 | :--- | :--- |
 | **Nama Use Case** | Login & Kelola Sesi |
-| **Deskripsi** | Pengguna memasukkan kredensial (username dan password) untuk mendapatkan token autentikasi dan hak akses ke antarmuka aplikasi sesuai peran yang dimiliki (Admin, Staf Gudang, Mandor, Direksi). |
-| **Aktor yang Terlibat** | Admin, Staf Gudang, Mandor, Direksi |
+| **Deskripsi** | Pengguna memasukkan kredensial (username dan password) untuk mendapatkan token autentikasi dan hak akses ke antarmuka aplikasi sesuai peran yang dimiliki (Admin, Admin Gudang, Admin Absensi, Staf Gudang, Mandor, Direksi). |
+| **Aktor yang Terlibat** | Admin, Admin Gudang, Admin Absensi, Staf Gudang, Mandor, Direksi |
 | **Pre-condition** | Pengguna telah memiliki akun aktif di sistem dan berada pada halaman login (`/login`). |
 | **Post-condition** | Pengguna berhasil masuk ke antarmuka dashboard sesuai hak akses dan sesi login aktif tercatat di sistem. |
-| **Basic Path (Alur Utama)**| 1. Pengguna membuka halaman login aplikasi.<br>2. Sistem menyajikan formulir input username dan password.<br>3. Pengguna memasukkan username dan password yang valid, lalu menekan tombol "Login".<br>4. Sistem memverifikasi kredensial terhadap database (hash Bcrypt).<br>5. Sistem mencatat log event `auth_login_success`.<br>6. Sistem membuat sesi terenkripsi (HttpOnly cookie) dengan durasi sesuai peran (8 jam Gudang/Mandor, 2 jam Admin/Direksi).<br>7. Sistem mengarahkan pengguna ke halaman dashboard utama sesuai perannya. |
+| **Basic Path (Alur Utama)**| 1. Pengguna membuka halaman login aplikasi.<br>2. Sistem menyajikan formulir input username dan password.<br>3. Pengguna memasukkan username dan password yang valid, lalu menekan tombol "Login".<br>4. Sistem memverifikasi kredensial terhadap database (hash Bcrypt).<br>5. Sistem mencatat log event `auth_login_success`.<br>6. Sistem membuat sesi terenkripsi (HttpOnly cookie) dengan durasi sesuai peran (8 jam Gudang/Mandor, 2 jam Admin/Admin Gudang/Admin Absensi/Direksi).<br>7. Sistem mengarahkan pengguna ke halaman dashboard utama sesuai perannya. |
 | **Alternative Path (Alur Alternatif & Pengecualian)** | **4a. Kredensial Salah:**<br>&nbsp;&nbsp;a1. Sistem menampilkan pesan error: *"Username atau password salah."*<br>&nbsp;&nbsp;a2. Sistem mencatat log event `auth_login_failed`.<br>&nbsp;&nbsp;a3. Pengguna diminta menginput ulang.<br>**4b. Akun Terkunci (Brute-Force Lockout):**<br>&nbsp;&nbsp;b1. Jika terjadi 5 kali kegagalan berturut-turut pada username yang sama, sistem mengunci akun selama 15 menit.<br>&nbsp;&nbsp;b2. Sistem menampilkan pesan error: *"Akun Anda dikunci sementara selama 15 menit karena 5 kali percobaan gagal."*<br>**4c. Akun Dinonaktifkan:**<br>&nbsp;&nbsp;c1. Sistem mendeteksi `is_active = false`.<br>&nbsp;&nbsp;c2. Sistem menampilkan pesan error: *"Akun Anda telah dinonaktifkan. Silakan hubungi Administrator."* |
 
 ---
@@ -65,7 +67,7 @@ Dokumen ini memuat uraian deskriptif terstruktur dari setiap use case pada siste
 | **Aktor yang Terlibat** | Admin |
 | **Pre-condition** | Admin telah terautentikasi dan memiliki hak akses manajemen akun. |
 | **Post-condition** | Akun pengguna baru tersimpan di database, atau status/sandi pengguna berhasil diperbarui, dan aktivitas tercatat di Audit Trail. |
-| **Basic Path (Alur Utama)**| 1. Admin membuka menu "Manajemen Akun".<br>2. Sistem menampilkan daftar akun pengguna terdaftar beserta peran dan status aktif.<br>3. Admin memilih aksi: "Tambah Pengguna Baru".<br>4. Admin mengisi form: Nama Lengkap, Username, Role (Admin/Gudang/Mandor), dan Sandi Awal.<br>5. Admin menekan tombol "Simpan".<br>6. Sistem memvalidasi keunikan username dan kekuatan sandi (min 8 karakter kombinasi huruf besar, kecil, angka).<br>7. Sistem menyimpan akun baru ke database dan mencatat transaksi ke tabel `audit_trail_logs`.<br>8. Sistem menampilkan notifikasi sukses. |
+| **Basic Path (Alur Utama)**| 1. Admin membuka menu "Manajemen Akun".<br>2. Sistem menampilkan daftar akun pengguna terdaftar beserta peran dan status aktif.<br>3. Admin memilih aksi: "Tambah Pengguna Baru".<br>4. Admin mengisi form: Nama Lengkap, Username, Role (Admin/Admin Gudang/Admin Absensi/Gudang/Mandor), dan Sandi Awal.<br>5. Admin menekan tombol "Simpan".<br>6. Sistem memvalidasi keunikan username dan kekuatan sandi (min 8 karakter kombinasi huruf besar, kecil, angka).<br>7. Sistem menyimpan akun baru ke database dan mencatat transaksi ke tabel `audit_trail_logs`.<br>8. Sistem menampilkan notifikasi sukses. |
 | **Alternative Path (Alur Alternatif & Pengecualian)** | **3a. Target Akun Ber-peran Direksi:**<br>&nbsp;&nbsp;a1. Sistem menolak aksi dengan HTTP 403 Forbidden (Policy `manageUser`).<br>&nbsp;&nbsp;a2. Akun Direksi hanya dibuat sendiri oleh Direksi; Admin tidak boleh membuat, menonaktifkan, atau mereset sandinya.<br>**4a. Reset Password Pengguna Lain:**<br>&nbsp;&nbsp;a1. Admin memilih akun pada tabel dan menekan tombol "Reset Password".<br>&nbsp;&nbsp;a2. Sistem meminta konfirmasi dan mengizinkan input sandi sementara baru.<br>&nbsp;&nbsp;a3. Sistem menandai akun dengan flag `must_change_password = true` agar pengguna mengganti sandi saat login berikutnya.<br>**6a. Username Sudah Digunakan:**<br>&nbsp;&nbsp;a1. Sistem menampilkan error: *"Username [nama] sudah terdaftar. Gunakan username lain."*<br>&nbsp;&nbsp;a2. Admin merevisi username.<br>**6b. Sandi Tidak Memenuhi Syarat Kompleksitas:**<br>&nbsp;&nbsp;b1. Sistem menampilkan error: *"Sandi minimal 8 karakter dengan kombinasi huruf besar, kecil, dan angka."* |
 
 ---
@@ -91,12 +93,12 @@ Dokumen ini memuat uraian deskriptif terstruktur dari setiap use case pada siste
 | Item Spesifikasi | Uraian Deskripsi |
 | :--- | :--- |
 | **Nama Use Case** | Kelola Master Pegawai & Role Jabatan |
-| **Deskripsi** | Admin mendaftarkan data profil pegawai, menautkan PIN mesin fingerprint ke NIP pegawai, menetapkan role jabatan, serta memelihara riwayat standar gaji pokok (*salary history*). |
+| **Deskripsi** | Admin mendaftarkan profil pegawai, menautkan PIN fingerprint, menetapkan divisi/jabatan, **jenjang/grade gaji**, dan status kepegawaian dengan riwayat efektif. |
 | **Aktor yang Terlibat** | Admin |
 | **Pre-condition** | Admin login ke sistem. |
-| **Post-condition** | Data pegawai tersimpan/terbarukan dengan relasi ke 1 role aktif dan 1 PIN fingerprint unik. |
-| **Basic Path (Alur Utama)**| 1. Admin mengakses menu "Data Pegawai".<br>2. Sistem menyajikan tabel pegawai aktif.<br>3. Admin menekan tombol "Tambah Pegawai".<br>4. Admin mengisi form: NIP, Nama Lengkap, No. Telepon, Tanggal Masuk, Pilihan Role Jabatan, Profil Jadwal Kerja, dan **PIN Mesin Fingerprint**.<br>5. Admin menekan tombol "Simpan".<br>6. Sistem memvalidasi keunikan NIP dan PIN Fingerprint.<br>7. Sistem menyimpan record pegawai baru dan mencatat riwayat ke audit trail.<br>8. Sistem menampilkan pesan sukses. |
-| **Alternative Path (Alur Alternatif & Pengecualian)** | **4a. Pembaruan Standar Gaji Role:**<br>&nbsp;&nbsp;a1. Admin membuka menu "Master Role Jabatan".<br>&nbsp;&nbsp;a2. Admin mengedit nominal gaji pokok pada suatu role.<br>&nbsp;&nbsp;a3. Sistem menyimpan baris baru pada tabel `role_salary_histories` dengan kolom `effective_date = hari ini` (data historis tidak tertimpa).<br>**6a. PIN Fingerprint Duplikat:**<br>&nbsp;&nbsp;a1. Sistem menampilkan error: *"PIN Fingerprint [nomor] sudah terdaftar atas nama pegawai [Nama Lain]."*<br>&nbsp;&nbsp;a2. Admin mengoreksi nomor PIN.<br>**6b. Penghapusan Pegawai:**<br>&nbsp;&nbsp;b1. Admin memilih aksi "Hapus" pada data pegawai.<br>&nbsp;&nbsp;b2. Sistem mengeksekusi Soft Delete (`is_active = false`), data historis penggajian masa lalu tetap utuh. |
+| **Post-condition** | Data pegawai tersimpan dengan relasi ke divisi/jabatan, jenjang/grade, jadwal, dan PIN fingerprint unik. |
+| **Basic Path (Alur Utama)**| 1. Admin mengakses menu "Data Pegawai".<br>2. Sistem menyajikan tabel pegawai aktif.<br>3. Admin menekan tombol "Tambah Pegawai".<br>4. Admin mengisi form: NIP, Nama Lengkap, No. Telepon, Tanggal Masuk, Divisi/Jabatan, **Jenjang/Grade**, **Status Kepegawaian**, Profil Jadwal Kerja, dan **PIN Mesin Fingerprint**.<br>5. Admin menekan tombol "Simpan".<br>6. Sistem memvalidasi keunikan NIP dan PIN Fingerprint serta keberadaan jenjang/grade.<br>7. Sistem menyimpan record pegawai + `employee_salary_histories` dan mencatat audit trail.<br>8. Sistem menampilkan pesan sukses. |
+| **Alternative Path (Alur Alternatif & Pengecualian)** | **4a. Pembaruan Jenjang/Grade:**<br>&nbsp;&nbsp;a1. Admin membuka menu "Master Jenjang/Grade".<br>&nbsp;&nbsp;a2. Admin mengedit nominal atau menambah level baru.<br>&nbsp;&nbsp;a3. Sistem menyimpan baris baru pada `salary_level_histories` dengan `effective_date` (data historis tidak tertimpa).<br>**6a. PIN Fingerprint Duplikat:**<br>&nbsp;&nbsp;a1. Sistem menampilkan error: *"PIN Fingerprint [nomor] sudah terdaftar atas nama pegawai [Nama Lain]."*<br>&nbsp;&nbsp;a2. Admin mengoreksi nomor PIN.<br>**6b. Penghapusan Pegawai:**<br>&nbsp;&nbsp;b1. Admin memilih aksi "Hapus" pada data pegawai.<br>&nbsp;&nbsp;b2. Sistem mengeksekusi Soft Delete (`is_active = false`), data historis penggajian masa lalu tetap utuh. |
 
 ---
 
@@ -147,11 +149,11 @@ Dokumen ini memuat uraian deskriptif terstruktur dari setiap use case pada siste
 | Item Spesifikasi | Uraian Deskripsi |
 | :--- | :--- |
 | **Nama Use Case** | Koreksi Status Kehadiran & Input Jam Lembur Manual |
-| **Deskripsi** | Admin mengubah klasifikasi ketidakhadiran pegawai (dari default Alpa menjadi Izin/Sakit/Dinas Luar) dan memasukkan durasi jam lembur berdasarkan instruksi kerja mandor. |
-| **Aktor yang Terlibat** | Admin (verifikasi), Mandor (usulan tim sendiri) |
+| **Deskripsi** | Admin Absensi mengubah klasifikasi ketidakhadiran pegawai (dari default Alpa menjadi Izin/Sakit/Dinas Luar), mengisi override custom point, dan memasukkan durasi jam lembur berdasarkan usulan mandor. |
+| **Aktor yang Terlibat** | Admin Absensi (verifikasi), Mandor (usulan tim sendiri) |
 | **Pre-condition** | Data presensi periode terkait telah diunggah dan draf gaji belum disetujui Direksi. |
-| **Post-condition** | Status presensi terkoreksi, jam lembur tercatat, dan bobot denda poin disesuaikan. |
-| **Basic Path (Alur Utama)**| 1. Admin membuka menu "Rekapitulasi Presensi".<br>2. Admin memfilter periode bulan dan departemen.<br>3. Admin memilih baris pegawai yang berstatus "Alpa" yang memiliki surat izin/keterangan dokter.<br>4. Admin mengubah status menjadi "Izin" atau "Sakit" dan menginput nomor/keterangan surat.<br>5. Pada kolom lembur, Admin menginput durasi jam lembur (misal: 2.5 jam) disertai catatan nomor order SPK.<br>6. Admin menekan tombol "Simpan Perubahan".<br>7. Sistem menghitung ulang akumulasi poin denda pegawai tersebut.<br>8. Seluruh riwayat pengubahan dicatat ke Audit Trail. |
+| **Post-condition** | Status presensi terkoreksi, jam lembur tercatat, dan hari absen efektif/custom point disesuaikan. |
+| **Basic Path (Alur Utama)**| 1. Admin Absensi membuka menu "Rekapitulasi Presensi".<br>2. Admin Absensi memfilter periode dan divisi.<br>3. Admin Absensi memilih baris pegawai yang berstatus "Alpa" dan memiliki surat izin/keterangan dokter.<br>4. Admin Absensi mengubah status menjadi "Izin" atau "Sakit" dan menginput nomor/keterangan surat; dapat mengisi **custom point** dengan catatan.<br>5. Pada kolom lembur, Admin Absensi menginput durasi jam lembur (misal: 2.5 jam) disertai catatan nomor order SPK.<br>6. Admin Absensi menekan tombol "Simpan Perubahan".<br>7. Sistem menghitung ulang hari absen efektif (Sakit 3→1) dan poin denda pegawai.<br>8. Seluruh riwayat pengubahan dicatat ke Audit Trail. |
 | **Alternative Path (Alur Alternatif & Pengecualian)** | **6a. Draf Gaji Periode Tersebut Sudah Berstatus APPROVED:**<br>&nbsp;&nbsp;a1. Sistem mengunci formulir (*read-only*).<br>&nbsp;&nbsp;a2. Sistem menampilkan error: *"Data kehadiran terkunci karena penggajian periode ini sudah disetujui Direksi."* |
 
 ---
@@ -166,7 +168,7 @@ Dokumen ini memuat uraian deskriptif terstruktur dari setiap use case pada siste
 | **Include** | `UC_VAL_PERIODE` (Validasi Periode Anti-Duplikasi) |
 | **Pre-condition** | Presensi telah direkap dan data koreksi/lembur telah lengkap. |
 | **Post-condition** | Draf penggajian tersimpan dengan status `DRAFT` atau `SUBMITTED_FOR_APPROVAL`. |
-| **Basic Path (Alur Utama)**| 1. Admin membuka menu "Penggajian" $\rightarrow$ "Buat Draf Payroll".<br>2. Admin memilih rentang tanggal periode penggajian (misal: 01 Nov 2026 s/d 30 Nov 2026).<br>3. **[Include: UC_VAL_PERIODE]** Sistem memvalidasi rentang tanggal tidak tumpang tindih (*overlap*) dengan periode berstatus `SUBMITTED_FOR_APPROVAL`, `APPROVED`, atau `PAID` (exclusion constraint pada `binding_period`).<br>4. Admin menekan tombol "Kalkulasi Otomatis".<br>5. Sistem mengambil data standar gaji pokok dari tabel riwayat gaji (`role_salary_histories`) yang berlaku pada tanggal akhir periode.<br>6. Sistem mengkalkulasi tunjangan kehadiran, upah lembur, potongan denda poin, dan potongan kasbon.<br>7. Sistem menampilkan ringkasan draf gaji dalam tabel verifikasi.<br>8. Admin meninjau data dan menekan tombol "Kirim ke Direksi untuk Approval".<br>9. Status draf berubah menjadi `SUBMITTED_FOR_APPROVAL` dan notifikasi in-app terkirim ke Direksi. |
+| **Basic Path (Alur Utama)**| 1. Admin membuka menu "Penggajian" $\rightarrow$ "Buat Draf Payroll".<br>2. Admin memilih rentang tanggal periode penggajian (misal: 01 Nov 2026 s/d 30 Nov 2026).<br>3. **[Include: UC_VAL_PERIODE]** Sistem memvalidasi rentang tanggal tidak tumpang tindih (*overlap*) dengan periode berstatus `SUBMITTED_FOR_APPROVAL`, `APPROVED`, atau `PAID` (exclusion constraint pada `binding_period`).<br>4. Admin menekan tombol "Kalkulasi Otomatis".<br>5. Sistem mengambil tarif jenjang/grade dari `salary_level_histories`, tarif tunjangan dari `division_allowance_rates`, dan tarif borongan bila skema `CAMPURAN`.<br>6. Sistem mengkalkulasi tunjangan hadir (Rp10.000/hari), lembur (Rp10.000/jam), tunjangan jabatan pro-rata, potongan absen `(gaji/26)+Rp10.000` (Sakit 3→1), denda poin telat, dan kasbon (`CICIL`/`LUNAS`).<br>7. Sistem menampilkan ringkasan draf gaji dalam tabel verifikasi.<br>8. Admin meninjau data dan menekan tombol "Kirim ke Direksi untuk Approval".<br>9. Status draf berubah menjadi `SUBMITTED_FOR_APPROVAL` dan notifikasi in-app terkirim ke Direksi. |
 | **Alternative Path (Alur Alternatif & Pengecualian)** | **3a. Rentang Periode Tumpang Tindih:**<br>&nbsp;&nbsp;a1. Sistem memblokir proses.<br>&nbsp;&nbsp;a2. Sistem menampilkan pesan error: *"Periode [Tgl Mulai] s/d [Tgl Selesai] tumpang tindih dengan periode yang telah disetujui sebelumnya."*<br>**7a. Nilai Gaji Bersih Pegawai Bernilai $\le 0$:**<br>&nbsp;&nbsp;a1. Sistem memberi highlight baris merah dan badge peringatan pada pegawai terkait.<br>&nbsp;&nbsp;a2. Sistem membatasi nilai Take Home Pay minimal Rp 0.<br>&nbsp;&nbsp;a3. Admin mengevaluasi pemotongan kasbon sebelum mengirim draf ke Direksi. |
 
 ---
@@ -180,7 +182,7 @@ Dokumen ini memuat uraian deskriptif terstruktur dari setiap use case pada siste
 | **Aktor yang Terlibat** | Direksi |
 | **Pre-condition** | Draf penggajian telah diajukan oleh Admin dengan status `SUBMITTED_FOR_APPROVAL`. |
 | **Post-condition** | Status draf berubah menjadi `APPROVED` (terkunci permanen) atau kembali menjadi `DRAFT` (jika ditolak). |
-| **Basic Path (Alur Utama)**| 1. Direksi membuka menu "Persetujuan Gaji".<br>2. Sistem menyajikan draf gaji yang berstatus `SUBMITTED_FOR_APPROVAL` memuat total anggaran, jumlah pegawai, dan rincian per divisi.<br>3. Direksi memeriksa rincian pegawai, jam lembur, dan denda poin.<br>4. Direksi menekan tombol "Setujui & Kunci Gaji".<br>5. Sistem menyertakan *Idempotency Key* untuk mencegah klik ganda.<br>6. Sistem memperbarui status draf menjadi `APPROVED`.<br>7. Sistem mengunci seluruh data terkait presensi dan komponen gaji periode tersebut (*immutable*).<br>8. Sistem mengaktifkan tombol cetak slip gaji dan mencatat event `payroll_reviewed` ke audit trail. |
+| **Basic Path (Alur Utama)**| 1. Direksi membuka menu "Persetujuan Gaji".<br>2. Sistem menyajikan draf gaji yang berstatus `SUBMITTED_FOR_APPROVAL` memuat total anggaran, jumlah pegawai, dan rincian per divisi.<br>3. Direksi memeriksa rincian pegawai, jam lembur, tunjangan jabatan, potongan absen, dan denda poin.<br>4. Direksi menekan tombol "Setujui & Kunci Gaji".<br>5. Sistem menyertakan *Idempotency Key* untuk mencegah klik ganda.<br>6. Sistem memperbarui status draf menjadi `APPROVED`.<br>7. Sistem mengunci seluruh data terkait presensi dan komponen gaji periode tersebut (*immutable*).<br>8. Sistem mengaktifkan tombol cetak slip gaji dan mencatat event `payroll_reviewed` ke audit trail. |
 | **Alternative Path (Alur Alternatif & Pengecualian)** | **4a. Direksi Menolak Draf (Reject):**<br>&nbsp;&nbsp;a1. Direksi menekan tombol "Tolak Draf".<br>&nbsp;&nbsp;a2. Sistem memunculkan jendela dialog yang mewajibkan input alasan penolakan.<br>&nbsp;&nbsp;a3. Direksi mengisi catatan revisi (misal: "Periksa kembali lembur divisi pemotong") dan menekan "Kirim Penolakan".<br>&nbsp;&nbsp;a4. Status draf berubah kembali menjadi `DRAFT`.<br>&nbsp;&nbsp;a5. Notifikasi in-app terkirim ke Admin untuk segera dikoreksi. |
 
 ---
@@ -194,7 +196,7 @@ Dokumen ini memuat uraian deskriptif terstruktur dari setiap use case pada siste
 | **Aktor yang Terlibat** | Admin, Direksi |
 | **Pre-condition** | Periode penggajian terkait telah berstatus `APPROVED`. |
 | **Post-condition** | Berkas dokumen PDF slip gaji berhasil di-generate dan terunduh ke perangkat pengguna. |
-| **Basic Path (Alur Utama)**| 1. Pengguna membuka menu "Laporan Penggajian" pada periode yang sudah `APPROVED`.<br>2. Pengguna memilih opsi: "Cetak Slip Gaji Pegawai" (individual) atau "Cetak Semua Slip Gaji" (bulk).<br>3. Sistem memanggil PDF Rendering Engine.<br>4. Sistem menyusun dokumen PDF berstandar kop surat konveksi memuat: Nama, NIP, Role, Periode, Rincian Pendapatan (Pokok, Tunjangan, Lembur), Rincian Potongan (Denda Keterlambatan, Alpa, Kasbon), dan Take Home Pay.<br>5. Dokumen PDF terunduh otomatis ke browser pengguna.<br>6. Sistem mencatat event `pdf_document_exported`. |
+| **Basic Path (Alur Utama)**| 1. Pengguna membuka menu "Laporan Penggajian" pada periode yang sudah `APPROVED`.<br>2. Pengguna memilih opsi: "Cetak Slip Gaji Pegawai" (individual) atau "Cetak Semua Slip Gaji" (bulk).<br>3. Sistem memanggil PDF Rendering Engine.<br>4. Sistem menyusun dokumen PDF berstandar kop surat konveksi memuat: Nama, NIP, Role, Periode, Rincian Pendapatan (Pokok, Tunjangan Hadir, Tunjangan Jabatan, Lembur), Rincian Potongan (Denda Keterlambatan, Potongan Absen, Kasbon), dan Take Home Pay.<br>5. Dokumen PDF terunduh otomatis ke browser pengguna.<br>6. Sistem mencatat event `pdf_document_exported`. |
 | **Alternative Path (Alur Alternatif & Pengecualian)** | **2a. Periode Belum Disetujui (Status DRAFT / SUBMITTED):**<br>&nbsp;&nbsp;a1. Tombol cetak berstatus *disabled*.<br>&nbsp;&nbsp;a2. Sistem menampilkan tooltip: *"Slip gaji hanya dapat dicetak setelah draf disetujui Direksi."* |
 
 ---
@@ -204,12 +206,26 @@ Dokumen ini memuat uraian deskriptif terstruktur dari setiap use case pada siste
 | Item Spesifikasi | Uraian Deskripsi |
 | :--- | :--- |
 | **Nama Use Case** | Kelola Upah Borongan (Piece-Rate) & Modul Kasbon |
-| **Deskripsi** | Admin mengelola master tarif borongan per operasi × model × ukuran dan menetapkan skema bayar pegawai, serta mengelola kasbon berplafon dengan cicilan dan saldo berjalan. |
+| **Deskripsi** | Admin mengelola master tarif borongan per operasi × model × ukuran, skema bayar pegawai, serta kasbon berplafon dengan metode **cicil** atau **lunas**. |
 | **Aktor yang Terlibat** | Admin (CRUD), Mandor (Read tarif tim), Direksi (Read) |
 | **Pre-condition** | Master barang (SKU/model) dan master pegawai tersedia. |
 | **Post-condition** | Upah borongan pada `payroll_items` terhitung dari `spk_outputs`; saldo kasbon mutakhir. |
-| **Basic Path (Alur Utama)**| 1. Admin membuka menu "Tarif Borongan" dan menambah tarif: operasi (`POTONG`/`JAHIT`/`FINISHING`/`QC`), SKU/model, ukuran, `rate_per_pcs`, dan potongan reject.<br>2. Admin menyimpan dengan `effective_date` (riwayat tarif tidak ditimpa).<br>3. Saat kalkulasi payroll, sistem mengambil tarif dengan `effective_date` terbaru $\le$ akhir periode.<br>4. Sistem menghitung $\text{Upah} = \sum(\text{qty\_good} \times \text{tarif}) - \sum(\text{qty\_reject} \times \text{tarif\_reject})$ dari `spk_outputs`.<br>5. Admin mengelola kasbon: plafon, pokok pinjaman, cicilan, dan `outstanding_balance`.<br>6. Potongan cicilan dibatasi `deduction_ceiling_percent`; sisa hutang dibawa ke periode berikutnya sebagai `carry_forward_debt`. |
+| **Basic Path (Alur Utama)**| 1. Admin membuka menu "Tarif Borongan" dan menambah tarif: operasi (`POTONG`/`JAHIT`/`FINISHING`/`QC`), SKU/model, ukuran, `rate_per_pcs`, dan potongan reject.<br>2. Admin menyimpan dengan `effective_date` (riwayat tarif tidak ditimpa).<br>3. Saat kalkulasi payroll, sistem mengambil tarif dengan `effective_date` terbaru $\le$ akhir periode.<br>4. Sistem menghitung $\text{Upah} = \sum(\text{qty\_good} \times \text{tarif}) - \sum(\text{qty\_reject} \times \text{tarif\_reject})$ dari `spk_outputs`.<br>5. Admin mengelola kasbon: plafon, pokok pinjaman, **metode `CICIL`/`LUNAS`**, cicilan, dan `outstanding_balance`.<br>6. `CICIL` memotong cicilan; `LUNAS` memotong seluruh saldo pada payroll berikutnya. Potongan dibatasi `deduction_ceiling_percent`; sisa menjadi `carry_forward_debt`. |
 | **Alternative Path (Alur Alternatif & Pengecualian)** | **4a. Tarif Tidak Ditemukan:**<br>&nbsp;&nbsp;a1. Sistem menolak kalkulasi baris pegawai tersebut.<br>&nbsp;&nbsp;a2. Pesan: *"Tarif borongan untuk [operasi/model/ukuran] pada periode ini belum ditetapkan."*<br>**5a. Plafon Kasbon Terlampaui:**<br>&nbsp;&nbsp;a1. Pengajuan kasbon ditolak; wajib persetujuan Direksi. |
+
+---
+
+### UC-PAY-10: Kelola Jenjang, Grade & Tunjangan Jabatan
+
+| Item Spesifikasi | Uraian Deskripsi |
+| :--- | :--- |
+| **Nama Use Case** | Kelola Jenjang, Grade & Tunjangan Jabatan |
+| **Deskripsi** | Admin mengelola master jenjang (Training/Ujicoba), grade (D–A), nominal bertanggal efektif, serta tarif tunjangan jabatan per divisi × level. |
+| **Aktor yang Terlibat** | Admin (CRUD), Mandor/Direksi (Read) |
+| **Pre-condition** | Admin login dan master divisi tersedia. |
+| **Post-condition** | Master jenjang/grade & tunjangan tersimpan dengan riwayat; kalkulasi payroll berikutnya memakai tarif terbaru. |
+| **Basic Path (Alur Utama)**| 1. Admin membuka menu "Jenjang & Grade".<br>2. Admin menambah/mengubah level: `TRAINING` Rp450.000, `UJICOBA` Rp750.000, `GRADE_D` Rp1.250.000, `GRADE_C` Rp1.350.000, `GRADE_B` Rp1.450.000, `GRADE_A` Rp1.550.000.<br>3. Admin mengisi `effective_date`; sistem menyimpan baris baru di `salary_level_histories` (riwayat lama utuh).<br>4. Admin mengatur tunjangan divisi × level: `PJ_SPV` Rp100.000, `STAFF` Rp50.000.<br>5. Sistem menyimpan ke `division_allowance_rates` dengan tanggal efektif.<br>6. Sistem mencatat audit trail dan menampilkan daftar tarif aktif. |
+| **Alternative Path (Alur Alternatif & Pengecualian)** | **3a. Tanggal Efektif Duplikat:**<br>&nbsp;&nbsp;a1. Sistem menolak penyimpanan karena UNIQUE(`salary_level_id`,`effective_date`).<br>&nbsp;&nbsp;a2. Admin memilih tanggal lain atau mengedit baris yang ada.<br>**4a. Nominal Negatif:**<br>&nbsp;&nbsp;a1. Sistem menolak dan menampilkan *"Nominal tidak boleh negatif."* |
 
 ---
 
@@ -220,11 +236,11 @@ Dokumen ini memuat uraian deskriptif terstruktur dari setiap use case pada siste
 | Item Spesifikasi | Uraian Deskripsi |
 | :--- | :--- |
 | **Nama Use Case** | Kelola Master Barang & Konversi Multi-Satuan |
-| **Deskripsi** | Admin mendaftarkan katalog bahan baku dan barang jadi, menetapkan SKU unik, variasi warna/ukuran, batas minimum stok (*reorder point*), serta aturan konversi multi-satuan (Roll/Meter, Lusin/Pcs). |
-| **Aktor yang Terlibat** | Admin (Staf Gudang hanya memiliki akses Read) |
-| **Pre-condition** | Admin login ke sistem. |
-| **Post-condition** | Master barang tersimpan dengan kuantitas dasar selalu terkunci pada Satuan Dasar. |
-| **Basic Path (Alur Utama)**| 1. Admin membuka menu "Master Barang".<br>2. Admin menekan tombol "Tambah Barang Baru".<br>3. Admin mengisi: SKU, Nama Barang, Kategori (Bahan Baku / Aksesoris / Pakaian Jadi), Warna, Ukuran (jika pakaian jadi), dan Harga Pokok Beli (HPP).<br>4. Admin mengatur satuan: Satuan Dasar (misal: Meter) dan Satuan Pembelian (misal: Roll).<br>5. Admin menginput Rasio Konversi: $1\text{ Roll} = 100\text{ Meter}$.<br>6. Admin menetapkan ambang batas minimum stok (*reorder point*, misal: 50 Meter).<br>7. Admin menekan tombol "Simpan".<br>8. Sistem memvalidasi keunikan SKU dan menyimpan data. |
+| **Deskripsi** | Admin/Admin Gudang mendaftarkan katalog bahan baku dan barang jadi, menetapkan SKU unik, variasi warna/ukuran, gudang default, batas minimum stok per gudang, serta konversi satuan (Roll/Pack/Pcs; Meter tetap dasar kain). |
+| **Aktor yang Terlibat** | Admin, Admin Gudang (Staf Gudang/Mandor hanya Read) |
+| **Pre-condition** | Admin/Admin Gudang login ke sistem. |
+| **Post-condition** | Master barang tersimpan; saldo per gudang dibuat di `inventory_stocks` dengan kuantitas dasar. |
+| **Basic Path (Alur Utama)**| 1. Admin membuka menu "Master Barang".<br>2. Admin menekan tombol "Tambah Barang Baru".<br>3. Admin mengisi: SKU, Nama Barang, Kategori, Warna, Ukuran, **Gudang Default**, Harga Satuan, dan Data Supplier.<br>4. Admin mengatur satuan: Satuan Dasar (Meter untuk kain, Pcs untuk barang jadi/aksesoris) dan Satuan Pembelian (Roll/Pack/Lusin).<br>5. Admin menginput rasio konversi per item: `1 Roll = 100 Meter`, `1 Pack = 12 Pcs`.<br>6. Admin menetapkan ambang batas minimum stok (*reorder point*).<br>7. Admin menekan tombol "Simpan".<br>8. Sistem memvalidasi keunikan SKU dan membuat baris `inventory_stocks` awal per gudang. |
 | **Alternative Path (Alur Alternatif & Pengecualian)** | **7a. SKU Sudah Terdaftar:**<br>&nbsp;&nbsp;a1. Sistem menampilkan error: *"Kode SKU [kode] sudah digunakan oleh item lain."*<br>&nbsp;&nbsp;a2. Admin memperbarui kode SKU.<br>**7b. Penghapusan Barang:**<br>&nbsp;&nbsp;b1. Admin memilih aksi hapus.<br>&nbsp;&nbsp;b2. Sistem menerapkan Soft Delete (`is_active = false`), riwayat mutasi stok lama tetap terjaga. |
 
 ---
@@ -262,11 +278,11 @@ Dokumen ini memuat uraian deskriptif terstruktur dari setiap use case pada siste
 | Item Spesifikasi | Uraian Deskripsi |
 | :--- | :--- |
 | **Nama Use Case** | Penerimaan Barang Fisik dari Vendor (Goods Receipt) |
-| **Deskripsi** | Staf Gudang mencocokkan kiriman bahan fisik dari vendor dengan nomor PO di sistem, menginput kuantitas riil yang tiba, dan sistem otomatis menambah saldo stok bahan baku. |
-| **Aktor yang Terlibat** | Staf Gudang |
+| **Deskripsi** | Staf Gudang/Admin Gudang mencocokkan kiriman fisik vendor dengan PO, **memilih gudang tujuan**, menginput kuantitas riil, dan sistem menambah saldo gudang tersebut. |
+| **Aktor yang Terlibat** | Staf Gudang, Admin Gudang |
 | **Pre-condition** | Dokumen PO terkait berstatus `ORDERED` atau `PARTIALLY_RECEIVED`. |
 | **Post-condition** | Kuantitas stok bahan baku bertambah pada database dalam satuan dasar (Meter), dan status PO diperbarui. |
-| **Basic Path (Alur Utama)**| 1. Staf Gudang membuka menu "Penerimaan Barang".<br>2. Staf Gudang mencari dokumen berdasarkan Nomor PO.<br>3. Sistem menampilkan rincian barang yang dipesan pada PO tersebut beserta sisa kuantitas yang belum diterima.<br>4. Staf Gudang menghitung fisik barang dan menginput kuantitas riil yang diterima (*Received Qty*) dalam satuan Roll atau Meter.<br>5. Staf Gudang menekan tombol "Simpan Penerimaan".<br>6. Sistem mengonversi kuantitas ke Satuan Dasar (misal: $5\text{ Roll} \times 100 = 500\text{ Meter}$).<br>7. Sistem menambah saldo stok item terkait pada tabel database.<br>8. Jika seluruh kuantitas PO telah terpenuhi, status PO berubah menjadi `COMPLETED`.<br>9. Sistem mencatat riwayat transaksi ke ledger inventori dan audit trail. |
+| **Basic Path (Alur Utama)**| 1. Staf Gudang membuka menu "Penerimaan Barang".<br>2. Staf Gudang mencari dokumen berdasarkan Nomor PO.<br>3. Sistem menampilkan rincian barang yang dipesan pada PO tersebut beserta sisa kuantitas yang belum diterima.<br>4. Staf Gudang **memilih gudang tujuan**, menghitung fisik barang, dan menginput kuantitas riil yang diterima (*Received Qty*) dalam satuan Roll/Pack/Meter.<br>5. Staf Gudang menekan tombol "Simpan Penerimaan".<br>6. Sistem mengonversi kuantitas ke Satuan Dasar (misal: $5\text{ Roll} \times 100 = 500\text{ Meter}$).<br>7. Sistem menambah saldo `inventory_stocks` gudang tujuan pada tabel database.<br>8. Jika seluruh kuantitas PO telah terpenuhi, status PO berubah menjadi `COMPLETED`.<br>9. Sistem mencatat riwayat transaksi ke ledger inventori dan audit trail. |
 | **Alternative Path (Alur Alternatif & Pengecualian)** | **8a. Penerimaan Parsial (Sebagian):**<br>&nbsp;&nbsp;a1. Kuantitas fisik yang diterima lebih sedikit dari sisa pesanan PO.<br>&nbsp;&nbsp;a2. Sistem mencatat penerimaan parsial dan mengubah status PO menjadi `PARTIALLY_RECEIVED`.<br>&nbsp;&nbsp;a3. PO tetap terbuka untuk penerimaan susulan berikutnya.<br>**4a. Kuantitas Fisik Melebihi PO:**<br>&nbsp;&nbsp;a1. Sistem menampilkan peringatan: *"Kuantitas melebihi pesanan PO. Hubungi Admin untuk revisi PO atau input sesuai PO."* |
 
 ---
@@ -281,7 +297,7 @@ Dokumen ini memuat uraian deskriptif terstruktur dari setiap use case pada siste
 | **Include** | `UC_VAL_STOK` (Validasi Stok Negatif) |
 | **Pre-condition** | Bahan baku kain tersedia di gudang. |
 | **Post-condition** | Saldo stok kain berkurang dan Bukti Pengeluaran Bahan (SPK) siap dicetak. |
-| **Basic Path (Alur Utama)**| 1. Staf Gudang membuka menu "Mutasi Keluar Bahan".<br>2. Staf Gudang menginput nomor referensi SPK Jahit (misal: `SPK/XI/2026/088`).<br>3. Staf Gudang memilih nama kain, kuantitas meter yang dikeluarkan, dan nama penjahit penerima.<br>4. Staf Gudang menekan tombol "Simpan Mutasi Keluar".<br>5. **[Include: UC_VAL_STOK]** Sistem mengeksekusi *pessimistic locking* (`SELECT ... FOR UPDATE`) dan memastikan stok kain $\ge$ kuantitas permintaan.<br>6. Sistem memotong saldo stok kain pada database seketika.<br>7. Sistem mencatat baris mutasi keluar ke tabel ledger inventori.<br>8. Tombol "Cetak SPK Pengeluaran Bahan (PDF)" aktif. |
+| **Basic Path (Alur Utama)**| 1. Staf Gudang membuka menu "Mutasi Keluar Bahan".<br>2. Staf Gudang menginput nomor referensi SPK Jahit (misal: `SPK/XI/2026/088`).<br>3. Staf Gudang memilih **gudang asal**, nama kain, kuantitas meter yang dikeluarkan, dan nama penjahit penerima.<br>4. Staf Gudang menekan tombol "Simpan Mutasi Keluar".<br>5. **[Include: UC_VAL_STOK]** Sistem mengeksekusi *pessimistic locking* pada `inventory_stocks` gudang asal dan memastikan saldo $\ge$ permintaan.<br>6. Sistem memotong saldo gudang asal pada database seketika.<br>7. Sistem mencatat baris mutasi keluar ke tabel ledger inventori.<br>8. Tombol "Cetak SPK Pengeluaran Bahan (PDF)" aktif. |
 | **Alternative Path (Alur Alternatif & Pengecualian)** | **5a. Stok Kain Tidak Mencukupi (Validasi Gagal):**<br>&nbsp;&nbsp;a1. Sistem membatalkan transaksi (*rollback*).<br>&nbsp;&nbsp;a2. Sistem memunculkan modal error: *"Stok tidak mencukupi. Stok saat ini: [A] Meter, Permintaan: [B] Meter."*<br>&nbsp;&nbsp;a3. Saldo stok pada database tidak berkurang. |
 
 ---
@@ -295,7 +311,7 @@ Dokumen ini memuat uraian deskriptif terstruktur dari setiap use case pada siste
 | **Aktor yang Terlibat** | Staf Gudang |
 | **Pre-condition** | Master barang jadi (kemeja) terdaftar di sistem. |
 | **Post-condition** | Saldo stok barang jadi kemeja bertambah pada database. |
-| **Basic Path (Alur Utama)**| 1. Staf Gudang membuka menu "Penerimaan Barang Jadi (Produksi)".<br>2. Staf Gudang **memilih SPK terdaftar** (bukan mengetik nomor bebas) berstatus `RELEASED`/`IN_PROGRESS`.<br>3. Staf Gudang memilih SKU kemeja, varian warna, dan rincian ukuran (S, M, L, XL) beserta **qty good dan qty reject** per ukuran dalam Pcs/Lusin.<br>4. Staf Gudang menekan tombol "Simpan Penerimaan Barang Jadi".<br>5. Sistem mengonversi satuan ke Satuan Dasar (Pcs).<br>6. Sistem menambah saldo stok kemeja pada database secara real-time dan mencatat baris `spk_outputs` (good vs reject).<br>7. Sistem mencatat transaksi ke ledger inventori dan audit trail. |
+| **Basic Path (Alur Utama)**| 1. Staf Gudang membuka menu "Penerimaan Barang Jadi (Produksi)".<br>2. Staf Gudang **memilih SPK terdaftar** (bukan mengetik nomor bebas) berstatus `RELEASED`/`IN_PROGRESS`.<br>3. Staf Gudang memilih SKU kemeja, varian warna, dan rincian ukuran (S, M, L, XL) beserta **qty good dan qty reject** per ukuran dalam Pcs/Lusin.<br>4. Staf Gudang menekan tombol "Simpan Penerimaan Barang Jadi".<br>5. Sistem mengonversi satuan ke Satuan Dasar (Pcs).<br>6. Sistem menambah saldo `inventory_stocks` **gudang barang jadi** secara real-time dan mencatat baris `spk_outputs` (good vs reject).<br>7. Sistem mencatat transaksi ke ledger inventori dan audit trail. |
 | **Alternative Path (Alur Alternatif & Pengecualian)** | **2a. SPK Tidak Ditemukan / Status Tidak Valid:**<br>&nbsp;&nbsp;a1. Sistem menolak penyimpanan: *"SPK tidak terdaftar atau belum berstatus RELEASED/IN_PROGRESS. Terbitkan SPK terlebih dahulu."*<br>&nbsp;&nbsp;a2. Staf Gudang memilih SPK yang valid atau menghubungi Admin. |
 
 ---
@@ -306,11 +322,11 @@ Dokumen ini memuat uraian deskriptif terstruktur dari setiap use case pada siste
 | :--- | :--- |
 | **Nama Use Case** | Pengiriman Barang Jadi ke Pelanggan & Surat Jalan |
 | **Deskripsi** | Staf Gudang atau Admin mencatat pengiriman pakaian jadi yang dipesan pelanggan, memotong stok kemeja jadi, dan menerbitkan dokumen resmi Surat Jalan. |
-| **Aktor yang Terlibat** | Staf Gudang, Admin |
+| **Aktor yang Terlibat** | Staf Gudang, Admin Gudang, Admin |
 | **Include** | `UC_VAL_STOK` (Validasi Stok Negatif) |
 | **Pre-condition** | Stok kemeja jadi tersedia di gudang dan pelanggan terdaftar di sistem. |
 | **Post-condition** | Saldo stok kemeja jadi berkurang dan dokumen Surat Jalan PDF terbit. |
-| **Basic Path (Alur Utama)**| 1. Pengguna membuka menu "Pengiriman Barang".<br>2. Sistem men-generate Nomor Surat Jalan otomatis (pola: `SJ/BULAN/TAHUN/URUT`).<br>3. Pengguna memilih Pelanggan dari Master Pelanggan.<br>4. Pengguna menambahkan daftar kemeja yang dikirim: SKU, Ukuran, Warna, dan Kuantitas (Pcs/Lusin).<br>5. Pengguna menginput data ekspedisi/sopir dan nomor polisi kendaraan.<br>6. Pengguna menekan tombol "Simpan & Cetak Surat Jalan".<br>7. **[Include: UC_VAL_STOK]** Sistem memvalidasi ketersediaan stok kemeja jadi.<br>8. Sistem memotong stok kemeja pada database.<br>9. Sistem mencatat transaksi pengiriman dengan status `PREPARED`.<br>10. Sistem langsung men-generate dokumen resmi **Surat Jalan (PDF)** siap cetak. |
+| **Basic Path (Alur Utama)**| 1. Pengguna membuka menu "Pengiriman Barang".<br>2. Sistem men-generate Nomor Surat Jalan otomatis (pola: `SJ/BULAN/TAHUN/URUT`).<br>3. Pengguna memilih Pelanggan dari Master Pelanggan.<br>4. Pengguna menambahkan daftar kemeja yang dikirim: SKU, Ukuran, Warna, dan Kuantitas (Pcs/Lusin).<br>5. Pengguna menginput data ekspedisi/sopir dan nomor polisi kendaraan.<br>6. Pengguna menekan tombol "Simpan & Cetak Surat Jalan".<br>7. **[Include: UC_VAL_STOK]** Sistem memvalidasi ketersediaan stok kemeja jadi.<br>8. Sistem memotong stok `inventory_stocks` **gudang barang jadi** pada database.<br>9. Sistem mencatat transaksi pengiriman dengan status `PREPARED`.<br>10. Sistem langsung men-generate dokumen resmi **Surat Jalan (PDF)** siap cetak. |
 | **Alternative Path (Alur Alternatif & Pengecualian)** | **7a. Stok Kemeja Tidak Mencukupi:**<br>&nbsp;&nbsp;a1. Sistem menolak transaksi.<br>&nbsp;&nbsp;a2. Sistem menampilkan error: *"Stok kemeja [Nama Varian] tidak mencukupi untuk dikirim."*<br>**9a. Pembaruan Status Kirim:**<br>&nbsp;&nbsp;a1. Saat barang berangkat, status diubah menjadi `IN_TRANSIT`.<br>&nbsp;&nbsp;a2. Saat barang tiba di pemesan, status diperbarui menjadi `DELIVERED`. |
 
 ---
@@ -320,11 +336,11 @@ Dokumen ini memuat uraian deskriptif terstruktur dari setiap use case pada siste
 | Item Spesifikasi | Uraian Deskripsi |
 | :--- | :--- |
 | **Nama Use Case** | Input Hasil Cek Fisik Stock Opname |
-| **Deskripsi** | Staf Gudang menginput hasil pencacahan fisik inventori berkala (kain atau kemeja) beserta alasan selisih untuk diajukan ke Direksi tanpa mengubah saldo stok sistem secara langsung. |
-| **Aktor yang Terlibat** | Staf Gudang |
+| **Deskripsi** | Staf Gudang/Admin Gudang menginput hasil pencacahan fisik inventori **per gudang** beserta alasan selisih untuk diajukan ke Direksi tanpa mengubah saldo secara langsung. |
+| **Aktor yang Terlibat** | Staf Gudang, Admin Gudang |
 | **Pre-condition** | Staf Gudang telah menyelesaikan penghitungan fisik di gudang. |
-| **Post-condition** | Dokumen sesi opname terbentuk dengan status `WAITING_APPROVAL` (saldo sistem belum berubah). |
-| **Basic Path (Alur Utama)**| 1. Staf Gudang membuka menu "Stock Opname" $\rightarrow$ "Buat Sesi Opname".<br>2. Sistem menyajikan daftar barang **tanpa menampilkan stok sistem (blind count)** dan mengambil snapshot stok sistem (`system_stock_qty`, `snapshot_at`) di latar belakang.<br>3. Staf Gudang menginput angka hasil fisik aktual pada kolom `Stok Fisik Real`.<br>4. Sistem menghitung selisih terhadap snapshot: $\text{Selisih} = \text{Stok Fisik} - \text{Stok Sistem (snapshot)}$ — nilai sistem tidak ditampilkan ke Staf Gudang.<br>5. Staf Gudang wajib memilih alasan selisih pada baris yang berbeda (Kain Susut / Cacat / Rusak / Hilang / Koreksi Hitung).<br>6. Staf Gudang menekan tombol "Ajukan Sesi Opname ke Direksi".<br>7. Dokumen tersimpan dengan status `WAITING_APPROVAL`.<br>8. Sistem mengirimkan notifikasi in-app ke Direksi. |
+| **Post-condition** | Dokumen sesi opname per gudang terbentuk dengan status `WAITING_APPROVAL` (saldo belum berubah). |
+| **Basic Path (Alur Utama)**| 1. Staf Gudang membuka menu "Stock Opname" $\rightarrow$ "Buat Sesi Opname" dan **memilih gudang**.<br>2. Sistem menyajikan daftar barang **tanpa menampilkan stok sistem (blind count)** dan mengambil snapshot `inventory_stocks.qty` gudang tersebut (`system_stock_qty`, `snapshot_at`).<br>3. Staf Gudang menginput angka hasil fisik aktual pada kolom `Stok Fisik Real`.<br>4. Sistem menghitung selisih terhadap snapshot: $\text{Selisih} = \text{Stok Fisik} - \text{Stok Sistem (snapshot)}$ — nilai sistem tidak ditampilkan ke Staf Gudang.<br>5. Staf Gudang wajib memilih alasan selisih pada baris yang berbeda (Kain Susut / Cacat / Rusak / Hilang / Koreksi Hitung).<br>6. Staf Gudang menekan tombol "Ajukan Sesi Opname ke Direksi".<br>7. Dokumen tersimpan dengan status `WAITING_APPROVAL`.<br>8. Sistem mengirimkan notifikasi in-app ke Direksi. |
 | **Alternative Path (Alur Alternatif & Pengecualian)** | **5a. Selisih Tanpa Alasan:**<br>&nbsp;&nbsp;a1. Sistem memblokir pengajuan jika ada item berselisih yang belum diisi alasannya.<br>&nbsp;&nbsp;a2. Sistem memunculkan pesan: *"Baris dengan selisih stok wajib mencantumkan alasan."* |
 
 ---
@@ -339,7 +355,7 @@ Dokumen ini memuat uraian deskriptif terstruktur dari setiap use case pada siste
 | **Include** | `UC_AUTO_ADJUST` (Penyesuaian Saldo Stok Otomatis) |
 | **Pre-condition** | Terdapat dokumen stock opname yang berstatus `WAITING_APPROVAL`. |
 | **Post-condition** | Dokumen opname berstatus `APPROVED` dan saldo stok sistem tersinkronisasi melalui **delta** selisih terhadap snapshot, bukan penimpaan angka fisik. |
-| **Basic Path (Alur Utama)**| 1. Direksi membuka menu "Persetujuan Stock Opname".<br>2. Sistem menyajikan daftar dokumen opname yang menunggu approval.<br>3. Direksi membuka rincian: Sistem menampilkan daftar item berselisih, kuantitas selisih, alasan staf gudang, dan estimasi total valuasi kerugian material (IDR).<br>4. Direksi menekan tombol "Setujui Penyesuaian Stok".<br>5. **[Include: UC_AUTO_ADJUST]** Sistem membentuk transaksi jurnal penyesuaian (*adjustment transaction*) dan menerapkan **delta** terhadap stok terkini: `current_stock = current_stock + (physical_stock_qty − system_stock_qty)` — bukan menimpa dengan angka fisik.<br>6. Status dokumen berubah menjadi `APPROVED` (terkunci permanen).<br>7. Sistem mencatat event `stock_opname_approved` ke audit trail. |
+| **Basic Path (Alur Utama)**| 1. Direksi membuka menu "Persetujuan Stock Opname".<br>2. Sistem menyajikan daftar dokumen opname yang menunggu approval.<br>3. Direksi membuka rincian: Sistem menampilkan daftar item berselisih, kuantitas selisih, alasan staf gudang, dan estimasi total valuasi kerugian material (IDR).<br>4. Direksi menekan tombol "Setujui Penyesuaian Stok".<br>5. **[Include: UC_AUTO_ADJUST]** Sistem membentuk jurnal penyesuaian dan menerapkan **delta** pada gudang sesi: `inventory_stocks.qty = qty + (physical_stock_qty − system_stock_qty)` — bukan menimpa dengan angka fisik.<br>6. Status dokumen berubah menjadi `APPROVED` (terkunci permanen).<br>7. Sistem mencatat event `stock_opname_approved` ke audit trail. |
 | **Alternative Path (Alur Alternatif & Pengecualian)** | **4a. Direksi Menolak Pengajuan (Reject):**<br>&nbsp;&nbsp;a1. Direksi menekan tombol "Tolak & Minta Hitung Ulang".<br>&nbsp;&nbsp;a2. Direksi memasukkan catatan instruksi.<br>&nbsp;&nbsp;a3. Status dokumen berubah menjadi `REJECTED`.<br>&nbsp;&nbsp;a4. Staf Gudang wajib melakukan penghitungan fisik ulang. |
 
 ---
@@ -373,6 +389,20 @@ Dokumen ini memuat uraian deskriptif terstruktur dari setiap use case pada siste
 
 ---
 
+### UC-INV-12: Transfer Stok Antar Gudang
+
+| Item Spesifikasi | Uraian Deskripsi |
+| :--- | :--- |
+| **Nama Use Case** | Transfer Stok Antar Gudang |
+| **Deskripsi** | Admin Gudang memindahkan stok antar gudang dengan jurnal keluar-masuk atomik dan idempoten. |
+| **Aktor yang Terlibat** | Admin Gudang (Create/Read), Admin (Create/Read), Staf Gudang/Direksi (Read) |
+| **Pre-condition** | Master gudang, barang, dan saldo asal tersedia. |
+| **Post-condition** | Saldo gudang asal & tujuan mutakhir; baris `TRANSFER_OUT`/`TRANSFER_IN` tercatat. |
+| **Basic Path (Alur Utama)**| 1. Admin Gudang membuka menu "Transfer Stok".<br>2. Memilih gudang asal dan tujuan (wajib berbeda).<br>3. Menambahkan item, lot (opsional), dan kuantitas dalam satuan dasar.<br>4. Menekan "Simpan Transfer".<br>5. Sistem mengunci `inventory_stocks` kedua gudang berurutan menaik.<br>6. Sistem memvalidasi saldo asal, menulis `TRANSFER_OUT` dan `TRANSFER_IN`, serta menyimpan nomor `TRF/YYYYMM/URUT` + idempotency key.<br>7. Sistem mencatat audit trail dan menampilkan saldo terbaru. |
+| **Alternative Path (Alur Alternatif & Pengecualian)** | **2a. Gudang Sama:**<br>&nbsp;&nbsp;a1. Sistem menolak via `chk_transfer_diff_warehouse`.<br>**6a. Saldo Asal Tidak Cukup:**<br>&nbsp;&nbsp;a1. Transaksi di-rollback dan ditolak.<br>**6b. Klik Ganda:**<br>&nbsp;&nbsp;b1. Idempotency key yang sama mengembalikan respons lama tanpa transfer kedua. |
+
+---
+
 ## 4. Modul Dashboard & Pelaporan Eksekutif
 
 ### UC-DASH-01: Pantau Dasbor Valuasi Stok & Low-Stock Alert
@@ -380,11 +410,11 @@ Dokumen ini memuat uraian deskriptif terstruktur dari setiap use case pada siste
 | Item Spesifikasi | Uraian Deskripsi |
 | :--- | :--- |
 | **Nama Use Case** | Pantau Dasbor Valuasi Stok & Low-Stock Alert |
-| **Deskripsi** | Direksi dan Admin memantau ringkasan nilai finansial total persediaan gudang serta daftar material yang mendekati atau melewati batas minimum pemesanan ulang (*reorder point*). |
+| **Deskripsi** | Direksi dan Admin memantau nilai finansial persediaan **per gudang dan total** serta daftar material yang melewati *reorder point*. |
 | **Aktor yang Terlibat** | Direksi, Admin |
 | **Pre-condition** | Pengguna terautentikasi dan berada pada halaman dashboard utama. |
 | **Post-condition** | Metrik valuasi stok dan peringatan barang kritis tersaji secara visual. |
-| **Basic Path (Alur Utama)**| 1. Pengguna membuka halaman Dashboard.<br>2. Sistem memuat widget **Valuasi Gudang**: Menghitung $\sum (\text{Stok Tersedia} \times \text{avg\_cost})$ terpilah antara Bahan Baku Kain vs Pakaian Jadi Kemeja, serta menampilkan **nilai kain di tangan penjahit (WIP)** secara terpisah.<br>3. Sistem memuat widget **Low-Stock Alert**: Menampilkan daftar kain/aksesoris dengan saldo $\le$ Reorder Point.<br>4. Sistem memuat widget **Status Pengadaan**: Menampilkan jumlah PO berstatus `ORDERED` yang sedang menunggu kiriman vendor.<br>5. Pengguna dapat mengklik kartu peringatan stok rendah untuk langsung menuju ke halaman pembuatan PO bahan. |
+| **Basic Path (Alur Utama)**| 1. Pengguna membuka halaman Dashboard.<br>2. Sistem memuat widget **Valuasi Gudang**: Menghitung $\sum (\text{Stok Tersedia} \times \text{avg\_cost})$ **per gudang dan total**, terpilah Bahan Baku Kain vs Pakaian Jadi Kemeja, serta menampilkan **nilai kain di tangan penjahit (WIP)** secara terpisah.<br>3. Sistem memuat widget **Low-Stock Alert**: Menampilkan daftar kain/aksesoris dengan saldo $\le$ Reorder Point **per gudang**.<br>4. Sistem memuat widget **Status Pengadaan**: Menampilkan jumlah PO berstatus `ORDERED` yang sedang menunggu kiriman vendor.<br>5. Pengguna dapat mengklik kartu peringatan stok rendah untuk langsung menuju ke halaman pembuatan PO bahan. |
 | **Alternative Path (Alur Alternatif & Pengecualian)** | **2a. Data Master Masih Kosong:**<br>&nbsp;&nbsp;a1. Sistem menampilkan Empty State standar: Valuasi Rp 0 dan tombol "Tambah Master Barang". |
 
 ---

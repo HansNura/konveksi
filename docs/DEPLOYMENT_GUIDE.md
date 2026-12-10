@@ -347,14 +347,15 @@ docker exec -it <nama-kontainer-app> sh
 # 2. Generate Application Encryption Key (jika belum ada)
 php artisan key:generate --force
 
-# 3. Jalankan Database Migrations (Membuat 40 Tabel Proyek + 5 Tabel RBAC Spatie = 45 Tabel)
+# 3. Jalankan Database Migrations (Membuat 48 Tabel Proyek + 5 Tabel RBAC Spatie = 53 Tabel)
 php artisan migrate --force
 
 # 3b. Terapkan constraint & trigger integritas (audit immutable, anti-overlap payroll)
 #     Lihat DATABASE_DESIGN_ERD.md §5
 php artisan db:seed --class=IntegrityConstraintsSeeder --force
 
-# 4. Jalankan Seeder Awal (Akun Admin Pertama, 4 Peran Spatie, Payroll Config, Kalender Kerja)
+# 4. Jalankan Seeder Awal (Akun Admin Pertama, 6 Peran Spatie, Divisi, Jenjang/Grade,
+#    Tunjangan, Payroll Config, Kalender Kerja, Tiga Gudang)
 php artisan db:seed --class=InitialSetupSeeder --force
 
 # 5. Buat Symlink Storage Publik
@@ -367,12 +368,12 @@ php artisan view:cache
 php artisan event:cache
 ```
 
-> ⚠️ **Perbaikan v1.5 (penting):**
-> 1. Jumlah tabel bukan **16** melainkan **45** (40 tabel proyek + 5 tabel RBAC Spatie), sesuai
->    `DATABASE_DESIGN_ERD.md` v1.1. Angka 16 berasal dari dokumen v1.0 yang hanya menghitung 16 tabel
->    domain inti dan mengabaikan tabel Spatie, lot, kasbon, kalender, SPK, dan idempotency.
+> ⚠️ **Perbaikan v1.6 (penting):**
+> 1. Jumlah tabel bukan **16** melainkan **53** (48 tabel proyek + 5 tabel RBAC Spatie), sesuai
+>    `DATABASE_DESIGN_ERD.md` v1.2. Angka 16 berasal dari dokumen v1.0 yang hanya menghitung 16 tabel
+>    domain inti dan mengabaikan tabel Spatie, lot, kasbon, kalender, SPK, jenjang/grade, gudang, dan idempotency.
 > 2. Seeder **tidak lagi membuat "Super Admin"** — peran `SUPER_ADMIN` tidak ada di enum/daftar peran.
->    Seeder membuat akun ber-peran `ADMIN` (`admin_konveksi`).
+>    Seeder membuat akun ber-peran `ADMIN` (`admin_konveksi`) dan 6 peran sistem.
 > 3. **Akun Direksi harus dibuat terpisah oleh Direksi sendiri**, tidak melalui Admin. Ini menutup celah
 >    kontrol di mana Admin dapat mereset sandi Direksi lalu menyetujui gajinya sendiri.
 > 4. Seeder wajib mengisi `payroll_configs` dan `work_calendars` — aplikasi menolak kalkulasi payroll

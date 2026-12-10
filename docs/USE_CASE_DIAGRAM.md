@@ -1,7 +1,7 @@
 # Dokumentasi Use Case Diagram
 ## Sistem Manajemen Operasional Terintegrasi Konveksi & Garmen
 
-Dokumen ini memetakan seluruh interaksi fungsional antara aktor pengguna dengan subsistem operasional konveksi mengacu pada spesifikasi **PRD v1.5**.
+Dokumen ini memetakan seluruh interaksi fungsional antara aktor pengguna dengan subsistem operasional konveksi mengacu pada spesifikasi **PRD v1.6**.
 
 ---
 
@@ -9,7 +9,9 @@ Dokumen ini memetakan seluruh interaksi fungsional antara aktor pengguna dengan 
 
 | Aktor | Tipe | Deskripsi Peran |
 | :--- | :--- | :--- |
-| **Admin** | Human Actor (Primary) | Bertanggung jawab atas administrasi master data, pengadaan bahan (PO), pengelolaan presensi, kalkulasi payroll bulanan, dan pembatalan transaksi (*void*). |
+| **Admin** | Human Actor (Primary) | Superuser operasional: master pegawai, jenjang/grade, tunjangan, payroll, kasbon, dan pengaturan sistem. |
+| **Admin Gudang** | Human Actor (Primary) | Mengelola master barang/satuan/gudang, PO, penerimaan barang, transfer stok, dan draf opname. Tidak memiliki akses gaji. |
+| **Admin Absensi** | Human Actor (Primary) | Mengunggah log presensi, mengoreksi kehadiran, dan memverifikasi lembur. Tidak menyusun payroll dan tidak melihat nominal gaji. |
 | **Staf Gudang** | Human Actor (Primary) | Bertanggung jawab atas operasional lapangan: penerimaan barang fisik, pengeluaran bahan untuk penjahit (SPK), penerimaan kemeja jadi, pengiriman barang ke pelanggan, dan opname fisik. |
 | **Mandor / Kepala Produksi** | Human Actor (Primary) | Menerima & menjalankan SPK, mencatat hasil jahit good/reject per ukuran, mencatat retur sisa kain, dan mengusulkan jam lembur tim untuk diverifikasi Admin. |
 | **Direksi / Owner** | Human Actor (Primary) | Pemegang otoritas tertinggi: memantau dasbor eksekutif (valuasi aset & finansial), serta otorisasi tunggal untuk persetujuan gaji bulanan dan penyesuaian stok opname. |
@@ -25,6 +27,8 @@ Dokumen ini memetakan seluruh interaksi fungsional antara aktor pengguna dengan 
 flowchart LR
     %% Definisi Aktor
     Admin["fa:fa-user-tie Admin"]
+    AdminGudang["fa:fa-warehouse Admin Gudang"]
+    AdminAbsensi["fa:fa-calendar-check Admin Absensi"]
     Gudang["fa:fa-boxes-stacked Staf Gudang"]
     Mandor["fa:fa-clipboard-check Mandor / Kepala Produksi"]
     Direksi["fa:fa-user-shield Direksi / Owner"]
@@ -42,6 +46,8 @@ flowchart LR
             UC_M_PEGAWAI(["Kelola Master Pegawai & Role"])
             UC_M_JADWAL(["Kelola Jadwal Kerja & Toleransi"])
             UC_M_POIN(["Kelola Aturan Poin & Komponen Gaji"])
+            UC_KELOLA_LEVEL(["Kelola Jenjang/ Grade & Tunjangan Jabatan"])
+            UC_KASBON(["Kelola Kasbon Cicil/ Lunas"])
             UC_UP_CSV(["Upload & Mapping Log CSV Presensi"])
             UC_KOREKSI(["Koreksi Kehadiran & Input Lembur"])
             UC_USUL_LEMBUR(["Usulkan Jam Lembur Tim"])
@@ -57,6 +63,7 @@ flowchart LR
             UC_M_MITRA(["Kelola Master Vendor & Pelanggan"])
             UC_BUAT_PO(["Buat Purchase Order (PO)"])
             UC_KELOLA_SPK(["Kelola SPK Produksi & Rekonsiliasi Kain"])
+            UC_TRANSFER(["Transfer Stok Antar Gudang"])
             UC_HASIL_JAHIT(["Catat Hasil Jahit & Retur Sisa Kain"])
             UC_RECEIVE_GR(["Penerimaan Barang Fisik (Goods Receipt)"])
             UC_OUT_BAHAN(["Mutasi Keluar Bahan Baku (SPK)"])
@@ -85,6 +92,8 @@ flowchart LR
     Admin --> UC_M_PEGAWAI
     Admin --> UC_M_JADWAL
     Admin --> UC_M_POIN
+    Admin --> UC_KELOLA_LEVEL
+    Admin --> UC_KASBON
     Admin --> UC_UP_CSV
     Admin --> UC_KOREKSI
     Admin --> UC_HITUNG_GAJI
@@ -97,6 +106,22 @@ flowchart LR
     Admin --> UC_VOID
     Admin --> UC_DASH_STOK
     Admin --> UC_EKSPOR
+
+    %% Relasi Aktor Admin Gudang
+    AdminGudang --> UC_LOGIN
+    AdminGudang --> UC_M_BARANG
+    AdminGudang --> UC_M_MITRA
+    AdminGudang --> UC_BUAT_PO
+    AdminGudang --> UC_RECEIVE_GR
+    AdminGudang --> UC_TRANSFER
+    AdminGudang --> UC_OPNAME_INPUT
+    AdminGudang --> UC_KIRIM_SJ
+
+    %% Relasi Aktor Admin Absensi
+    AdminAbsensi --> UC_LOGIN
+    AdminAbsensi --> UC_UP_CSV
+    AdminAbsensi --> UC_KOREKSI
+    AdminAbsensi --> UC_USUL_LEMBUR
 
     %% Relasi Aktor Staf Gudang
     Gudang --> UC_LOGIN
@@ -145,8 +170,14 @@ flowchart LR
 3. **Kalkulasi Draf Penggajian (`UC_HITUNG_GAJI`):**
    - *Aktor:* Admin
    - *Include:* Validasi Periode Anti-Duplikasi (`UC_VAL_PERIODE`).
-   - *Alur:* Sistem memvalidasi rentang periode cut-off tidak overlap dengan periode `SUBMITTED_FOR_APPROVAL`, `APPROVED`, maupun `PAID` (exclusion constraint), lalu menghitung gaji pokok, tunjangan hadir, upah lembur, upah borongan, potongan denda poin, dan kasbon.
-4. **Otorisasi / Approval Gaji Bulanan (`UC_APPROVE_GAJI`):**
+   - *Alur:* Sistem memvalidasi rentang periode cut-off tidak overlap dengan periode `SUBMITTED_FOR_APPROVAL`, `APPROVED`, maupun `PAID` (exclusion constraint), lalu menghitung gaji pokok dari jenjang/grade, tunjangan hadir Rp10.000/hari, lembur Rp10.000/jam, tunjangan jabatan pro-rata, potongan absen `(gaji/26)+10rb` (Sakit 3→1), denda poin, dan kasbon.
+4. **Kelola Jenjang/Grade & Tunjangan Jabatan (`UC_KELOLA_LEVEL`):**
+   - *Aktor:* Admin
+   - *Alur:* Admin mengelola master Training/Ujicoba/Grade A–D beserta nominal bertanggal efektif, serta tarif tunjangan PJ/SPV Rp100rb dan staf Rp50rb per divisi. Nominal dapat diedit/ditambah tanpa ubah kode.
+5. **Kelola Kasbon Cicil/Lunas (`UC_KASBON`):**
+   - *Aktor:* Admin
+   - *Alur:* Admin mencatat kasbon dengan metode `CICIL` (cicilan per periode) atau `LUNAS` (dipotong penuh pada payroll berikutnya), plafon, dan saldo berjalan.
+6. **Otorisasi / Approval Gaji Bulanan (`UC_APPROVE_GAJI`):**
    - *Aktor:* Direksi
    - *Alur:* Direksi memeriksa rekapitulasi gaji per divisi. Jika sesuai, Direksi menekan "Approve" (memanfaatkan *Idempotency Key* untuk mencegah double-approval). Jika tidak sesuai, draf di-reject dengan catatan revisi.
 
@@ -154,27 +185,30 @@ flowchart LR
 
 ### 3.2 Kelompok Inventori & Pengadaan Gudang
 1. **Penerimaan Barang Fisik (`UC_RECEIVE_GR`):**
-   - *Aktor:* Staf Gudang
-   - *Alur:* Staf Gudang mencocokkan kiriman vendor dengan dokumen PO di sistem, menginput kuantitas fisik yang diterima (mendukung penerimaan parsial), dan sistem otomatis menambah saldo stok bahan baku dalam satuan dasar (Meter).
+   - *Aktor:* Staf Gudang, Admin Gudang
+   - *Alur:* Staf Gudang mencocokkan kiriman vendor dengan dokumen PO, memilih **gudang tujuan**, menginput kuantitas fisik (mendukung penerimaan parsial), dan sistem menambah saldo `inventory_stocks` gudang tersebut dalam satuan dasar.
 2. **Mutasi Keluar Bahan Baku (`UC_OUT_BAHAN`):**
-   - *Aktor:* Staf Gudang
+   - *Aktor:* Staf Gudang, Admin Gudang
    - *Include:* Validasi Stok Negatif (`UC_VAL_STOK`).
-   - *Alur:* Sistem mengeksekusi *pessimistic locking* (`SELECT ... FOR UPDATE`), memvalidasi ketersediaan stok bahan. Jika mencukupi, stok dipotong sesuai nomor SPK potong/jahit. Jika tidak mencukupi, transaksi diblokir.
+   - *Alur:* Sistem mengeksekusi *pessimistic locking* pada saldo gudang asal, memvalidasi ketersediaan. Jika mencukupi, stok dipotong sesuai nomor SPK potong/jahit. Jika tidak, transaksi diblokir.
 3. **Pengiriman Barang Jadi (`UC_KIRIM_SJ`):**
-   - *Aktor:* Staf Gudang / Admin
+   - *Aktor:* Staf Gudang, Admin Gudang, Admin
    - *Include:* Validasi Stok Negatif (`UC_VAL_STOK`).
-   - *Alur:* Memilih pelanggan, varian kemeja (ukuran & warna), memotong stok barang jadi, dan langsung mencetak dokumen **Surat Jalan (PDF)**.
+   - *Alur:* Memilih pelanggan dan varian kemeja, memotong stok **gudang barang jadi**, lalu mencetak **Surat Jalan (PDF)**.
 4. **Kelola SPK Produksi & Rekonsiliasi Kain (`UC_KELOLA_SPK`):**
    - *Aktor:* Admin
    - *Alur:* Admin menerbitkan SPK berisi model, target pcs per ukuran, penjahit, dan tenggat. Sistem mengevaluasi rekonsiliasi `kain keluar − sisa kembali − (good + reject) × konsumsi standar`; selisih ≠ 0 menandai SPK bermasalah di dasbor Direksi.
 5. **Catat Hasil Jahit & Retur Sisa Kain (`UC_HASIL_JAHIT`):**
    - *Aktor:* Mandor (tim sendiri), Staf Gudang
-   - *Alur:* Mencatat hasil jahit **good vs reject** per ukuran dan retur sisa kain; hasil ini menjadi dasar upah borongan dan rekonsiliasi SPK.
-6. **Stock Opname & Approval Selisih (`UC_OPNAME_INPUT` & `UC_APPROVE_OPNAME`):**
-   - *Aktor:* Staf Gudang (Input Cek Fisik), Direksi (Approval).
+   - *Alur:* Mencatat hasil jahit **good vs reject** per ukuran dan retur sisa kain ke gudang; hasil ini menjadi dasar upah borongan dan rekonsiliasi SPK.
+6. **Transfer Stok Antar Gudang (`UC_TRANSFER`):**
+   - *Aktor:* Admin Gudang
+   - *Alur:* Memindahkan stok antar gudang dengan jurnal `TRANSFER_OUT`/`TRANSFER_IN`, penguncian dua gudang berurutan, validasi saldo asal, dan idempotency key.
+7. **Stock Opname & Approval Selisih (`UC_OPNAME_INPUT` & `UC_APPROVE_OPNAME`):**
+   - *Aktor:* Staf Gudang/Admin Gudang (Input Cek Fisik), Direksi (Approval).
    - *Include:* Penyesuaian Saldo Otomatis (`UC_AUTO_ADJUST`).
-   - *Alur:* Staf Gudang menginput stok fisik aktual dan alasan selisih. Saldo stok sistem tidak berubah sampai Direksi meninjau valuasi kerugian selisih dan memberikan approval.
-7. **Pembatalan Transaksi Void (`UC_VOID`):**
+   - *Alur:* Sesi terikat satu gudang; stok fisik diinput **tanpa melihat stok sistem (blind count)**. Saldo tidak berubah sampai Direksi menyetujui delta.
+8. **Pembatalan Transaksi Void (`UC_VOID`):**
    - *Aktor:* Admin
    - *Include:* Pencatatan Jurnal Balik (`UC_JURNAL_BALIK`).
    - *Alur:* Jika transaksi berumur $\le 24$ jam dan terjadi kesalahan input, Admin menginput alasan pembatalan. Sistem membentuk transaksi jurnal balik (*reverse entry*) tanpa menghapus record historis.
@@ -184,7 +218,7 @@ flowchart LR
 ### 3.3 Kelompok Dashboard & Pelaporan Eksekutif
 1. **Pantau Valuasi Stok & Peringatan Reorder (`UC_DASH_STOK`):**
    - *Aktor:* Direksi, Admin
-   - *Alur:* Menyajikan kartu KPI nilai total rupiah aset bahan baku dan barang jadi di gudang (berbasis `avg_cost` rata-rata bergerak), nilai kain di tangan penjahit (WIP) secara terpisah, serta daftar item yang telah menembus batas stok minimum (*reorder point*).
+   - *Alur:* Menyajikan kartu KPI nilai total rupiah aset **per gudang dan total** (berbasis `avg_cost` rata-rata bergerak), nilai kain di tangan penjahit (WIP) secara terpisah, serta daftar item yang menembus *reorder point* per gudang.
 2. **Pantau Analitik Payroll & Keuangan (`UC_DASH_FIN`):**
    - *Aktor:* Direksi (Eksklusif)
    - *Alur:* Menyajikan visualisasi perbandingan anggaran payroll bulanan, tren total denda poin ketidakhadiran, dan beban upah lembur operasional.

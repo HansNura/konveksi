@@ -158,10 +158,40 @@ Checklist yang wajib lolos sebelum migration ditulis:
 | 3 | Tidak ada tipe MySQL tersisa | `grep -iE "ON UPDATE CURRENT_TIMESTAMP|BIGINT UNSIGNED|TINYINT|ENUM\("` | ✔ |
 | 4 | Setiap FK punya index | Tinjau daftar `CREATE INDEX` | ✔ |
 | 5 | Setiap constraint PRD punya padanan DB | Cocokkan NFR-SEC-* dengan §5 ERD | ✔ |
-| 6 | Tidak ada peran di luar 4 peran | `grep -ri "super admin"` | ✔ |
+| 6 | Tidak ada peran di luar 6 peran | `grep -ri "super admin"`; cek daftar role | ✔ |
 | 7 | Setiap KF yang disebut sprint punya definisi | Cocokkan §8 dengan §4.1 | ✔ |
 | 8 | DDL dapat dijalankan di PostgreSQL 16 | Jalankan di container bersih | ⏳ belum diuji |
 
 > **Butir 8 belum dikerjakan** karena project ini masih tahap dokumen (belum ada `composer.json`).
 > Saat Sprint 1 dimulai, langkah pertama adalah menjalankan DDL §4 di container PostgreSQL bersih
 > dan memperbaiki error yang muncul sebelum menulis migration Laravel.
+
+---
+
+## 6. Traceability Penyesuaian PM Lanjutan (Des 2026)
+
+> Sumber: penyesuaian PM Kepegawaian & Inventori. Dokumen berubah: PRD v1.5 → **v1.6**,
+> ERD v1.1 → **v1.2**, use case/activity diagram, README, dan deployment guide.
+
+| # | Keputusan | Implementasi Dokumen |
+| :---: | :--- | :--- |
+| 1 | Gaji dari jenjang/grade dinamis (Training 450rb, Ujicoba 750rb, Grade D–A) | PRD `KF-PAY-01`, US-PAY-02, §7.7; ERD `salary_levels`, `salary_level_histories`, `employee_salary_histories` |
+| 2 | Status kepegawaian hanya label; nominal dari master | PRD US-PAY-02; ERD `employees.employment_status`, `salary_level_id` |
+| 3 | Tunjangan hadir Rp10.000/hari | PRD KF-PAY-03/06; ERD `payroll_configs.attendance_allowance_daily` |
+| 4 | Lembur Rp10.000/jam flat | PRD KF-PAY-03/06, §5.1; ERD `overtime_rate_per_hour`; pengali dihapus |
+| 5 | Tunjangan jabatan PJ/SPV 100rb, staf 50rb, pro-rata | PRD US-PAY-07; ERD `divisions`, `division_allowance_rates`, `job_roles.position_level` |
+| 6 | Potongan absen `(gaji/26) + uang harian` | PRD KF-PAY-06, US-PAY-05; ERD `absence_deduction_amount`, `absence_divisor_days` |
+| 7 | Sakit 3 hari berturut = 1 hari | PRD US-PAY-05; ERD `absence_weight`, `sick_days_per_penalty` |
+| 8 | Custom point override | PRD KF-PAY-05, US-PAY-04; ERD `attendance_logs.custom_point_override/note` |
+| 9 | Denda telat tetap poin | PRD KF-PAY-03; ERD `penalty_rules` tetap |
+| 10 | Borongan tetap untuk produksi (`CAMPURAN`) | PRD KF-PAY-09, US-PAY-05; ERD `piece_rate_rates`, `payroll_items.piece_rate_*` |
+| 11 | Kasbon `CICIL`/`LUNAS` | PRD US-PAY-08; ERD `cash_advances.payment_method`, `settled_at` |
+| 12 | RBAC 6 peran (tambah Admin Gudang & Admin Absensi) | PRD §3.2, §7.7; ERD `roles` seeded; README |
+| 13 | Admin Absensi hanya kehadiran & lembur | PRD §3.2, KF-PAY-05; use case UC-PAY-05 |
+| 14 | Tiga gudang (kain, aksesoris, barang jadi) | PRD KF-INV-01/04/05/08; ERD `warehouses`, `inventory_stocks`, `warehouse_id` |
+| 15 | Transfer stok antar gudang | PRD KF-INV-12, US-INV-08; ERD `warehouse_transfers`, `warehouse_transfer_items` |
+| 16 | Satuan Pack/Rol/Pcs; Meter tetap dasar kain | PRD US-INV-01; ERD `base_unit`, `item_units` |
+| 17 | Maklun = divisi internal (toll manufacturing) | PRD §7.8 #2; ERD `divisions` (`MAKLUN`) |
+| 18 | Tunjangan pro-rata hari kerja | PRD US-PAY-07, KF-PAY-06; ERD formula §1.2 |
+| 19 | Saldo & low-stock per gudang | PRD KF-DASH-01; ERD `inventory_stocks.reorder_point` |
+| 20 | Opname per gudang + delta | PRD US-INV-05; ERD `stock_opnames.warehouse_id` |

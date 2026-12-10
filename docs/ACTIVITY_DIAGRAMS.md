@@ -1,7 +1,7 @@
 # Dokumen Activity Diagram
 ## Sistem Manajemen Operasional Terintegrasi Konveksi & Garmen
 
-Dokumen ini memuat perancangan **Activity Diagram** (diagram aktivitas) untuk setiap use case pada sistem operasional konveksi mengacu pada spesifikasi **PRD v1.5** dan **Use Case Specifications**.
+Dokumen ini memuat perancangan **Activity Diagram** (diagram aktivitas) untuk setiap use case pada sistem operasional konveksi mengacu pada spesifikasi **PRD v1.6** dan **Use Case Specifications**.
 
 Diagram digambarkan menggunakan format *Swimlane* (Pemisahan Jalur Aktor vs Sistem) agar alur pertukaran aksi dan keputusan sistem dapat dipahami dengan jelas oleh tim developer dan QA dalam pembuatan Sequence Diagram dan implementasi kode.
 
@@ -23,6 +23,7 @@ Diagram digambarkan menggunakan format *Swimlane* (Pemisahan Jalur Aktor vs Sist
    - [AD-PAY-07: Otorisasi / Approval Gaji Bulanan oleh Direksi](#ad-pay-07-otorisasi--approval-gaji-bulanan-oleh-direksi)
    - [AD-PAY-08: Cetak & Download Slip Gaji Karyawan (PDF)](#ad-pay-08-cetak--download-slip-gaji-karyawan-pdf)
    - [AD-PAY-09: Upah Borongan (Piece-Rate) & Modul Kasbon](#ad-pay-09-upah-borongan-piece-rate--modul-kasbon)
+   - [AD-PAY-10: Kelola Jenjang, Grade & Tunjangan Jabatan](#ad-pay-10-kelola-jenjang-grade--tunjangan-jabatan)
 3. [Modul 3: Manajemen Inventori & Pengadaan Gudang](#3-modul-manajemen-inventori--pengadaan-gudang)
    - [AD-INV-01: Kelola Master Barang & Konversi Multi-Satuan](#ad-inv-01-kelola-master-barang--konversi-multi-satuan)
    - [AD-INV-02: Kelola Master Vendor & Pelanggan](#ad-inv-02-kelola-master-vendor--pelanggan)
@@ -35,6 +36,7 @@ Diagram digambarkan menggunakan format *Swimlane* (Pemisahan Jalur Aktor vs Sist
    - [AD-INV-09: Otorisasi / Approval Stock Opname oleh Direksi](#ad-inv-09-otorisasi--approval-stock-opname-oleh-direksi)
    - [AD-INV-10: Pembatalan Transaksi (Void <= 24 Jam dengan Jurnal Balik)](#ad-inv-10-pembatalan-transaksi-void--24-jam-dengan-jurnal-balik)
    - [AD-INV-11: Kelola SPK Produksi & Rekonsiliasi Kain](#ad-inv-11-kelola-spk-produksi--rekonsiliasi-kain)
+   - [AD-INV-12: Transfer Stok Antar Gudang](#ad-inv-12-transfer-stok-antar-gudang)
 4. [Modul 4: Dashboard & Pelaporan Eksekutif](#4-modul-dashboard--pelaporan-eksekutif)
    - [AD-DASH-01: Pantau Dasbor Valuasi Stok & Low-Stock Alert](#ad-dash-01-pantau-dasbor-valuasi-stok--low-stock-alert)
    - [AD-DASH-02: Pantau Dasbor Analitik Payroll & Keuangan](#ad-dash-02-pantau-dasbor-analitik-payroll--keuangan)
@@ -50,7 +52,7 @@ Diagram ini memodelkan proses otentikasi pengguna, verifikasi sandi Bcrypt, pena
 
 ```mermaid
 flowchart TD
-    subgraph AKTOR["Pengguna (Admin / Gudang / Mandor / Direksi)"]
+    subgraph AKTOR["Pengguna (Admin / Admin Gudang / Admin Absensi / Gudang / Mandor / Direksi)"]
         START((●)) --> A1["Buka Halaman Login (/login)"]
         A1 --> A2["Input Username & Password"]
         A2 --> A3["Klik Tombol 'Login'"]
@@ -165,7 +167,7 @@ flowchart TD
         START((●)) --> D1["Buka Menu 'Data Pegawai'"]
         D1 --> D2{"Pilih Aksi"}
         D2 -->|Tambah Pegawai| D3["Isi: NIP, Nama, Role, Jadwal, PIN Finger"]
-        D2 -->|Ubah Gaji Role| D4["Buka 'Master Role' & Ubah Gaji Pokok"]
+        D2 -->|Ubah Jenjang/Grade| D4["Buka 'Master Jenjang/Grade' & Ubah Nominal"]
         D3 --> D5["Klik 'Simpan Pegawai'"]
         D4 --> D6["Klik 'Simpan Perubahan Gaji'"]
         D7["Pesan Sukses Tampil"] --> END_SUCCESS(((●)))
@@ -179,7 +181,7 @@ flowchart TD
         S2 --> S3["Catat di Audit Trail"]
         S3 --> D7
 
-        D6 --> S4["Insert Baris Baru ke role_salary_histories"]
+        D6 --> S4["Insert Baris Baru ke salary_level_histories"]
         S4 --> S5["Set effective_date = Hari Ini (Record Lama Utuh)"]
         S5 --> S6["Catat di Audit Trail"]
         S6 --> D7
@@ -283,7 +285,7 @@ Diagram ini memodelkan koreksi status kehadiran (Alpa menjadi Izin/Sakit) dan in
 
 ```mermaid
 flowchart TD
-    subgraph AKTOR["Admin (verifikasi) / Mandor (usulan)"]
+    subgraph AKTOR["Admin Absensi (verifikasi) / Mandor (usulan)"]
         START((●)) --> H1["Buka 'Rekap Presensi' & Pilih Periode"]
         H1 --> H2["Pilih Baris Pegawai yang Alpa / Lembur"]
         H3{"Pilih Jenis Koreksi"}
@@ -331,11 +333,15 @@ flowchart TD
         I3 --> S1{"Validasi: Ada Periode Overlap pada status mengikat (SUBMITTED/APPROVED/PAID)?"}
         S1 -->|Ya, Overlap| I9
         S1 -->|Aman, Bebas Overlap| S2["Loop Seluruh Pegawai Aktif"]
-        S2 --> S3["Tarik Gaji Pokok dari role_salary_histories (Effective Date)"]
-        S3 --> S4["Hitung Tunjangan Hadir = Hari Masuk x Tarif Harian"]
-        S4 --> S5["Hitung Upah Lembur = Total Jam Lembur x Tarif Lembur"]
-        S5 --> S6["Hitung Total Denda = Total Poin x Tarif Rp/Poin"]
-        S6 --> S7["Hitung Gaji Bersih = Pokok + Tunjangan + Lembur - Denda - Kasbon"]
+        S2 --> S3["Tarik Gaji Pokok dari salary_level_histories (Effective Date)"]
+        S3 --> S4["Hitung Tunjangan Hadir = Hari HADIR x Rp10.000"]
+        S4 --> S4b["Hitung Tunjangan Jabatan = Rate Divisi/Level x Hari Aktif/Hari Kerja"]
+        S4b --> S4c["Hitung Potongan Absen = Hari Efektif x ((Gaji/26) + Rp10.000); Sakit 3→1"]
+        S4c --> S5["Hitung Upah Lembur = Jam Terverifikasi x Rp10.000 (flat)"]
+        S5 --> S5b["Hitung Upah Borongan Bila Skema BORONGAN/CAMPURAN"]
+        S5b --> S6["Hitung Denda Telat = Poin x Tarif Rp/Poin"]
+        S6 --> S6b["Tarik Kasbon: CICIL = cicilan, LUNAS = outstanding"]
+        S6b --> S7["Hitung Gaji Bersih = Pokok + Tunjangan + Lembur + Borongan - Potongan Absen - Denda - Kasbon"]
         S7 --> S8{"Gaji Bersih <= 0?"}
         S8 -->|Ya| S9["Set Highlight Merah & Nilai Take Home Pay = Rp 0"]
         S8 -->|Tidak| S10["Set Nilai Take Home Pay Riil"]
@@ -425,7 +431,7 @@ flowchart TD
         START((●)) --> P1["Buka Menu 'Tarif Borongan'"]
         P1 --> P2["Input: Operasi, SKU/Model, Ukuran, Tarif/pcs, Potongan Reject"]
         P2 --> P3["Simpan dengan Tanggal Efektif"]
-        P3 --> P4["Kelola Kasbon: Plafon, Pokok, Cicilan"]
+        P3 --> P4["Kelola Kasbon: Plafon, Pokok, Metode CICIL/LUNAS"]
         P5["Baris Upah Borongan & Saldo Kasbon Tersimpan"] --> END_SUCCESS(((●)))
         P6["Error: Tarif Belum Ditetapkan / Plafon Terlampaui"] --> END_FAIL(((●)))
     end
@@ -439,8 +445,35 @@ flowchart TD
         S4 --> S5{"Tarif Ditemukan?"}
         S5 -->|Tidak| P6
         S5 -->|Ya| S6["Upah = sum(qty_good x Tarif) - sum(qty_reject x Tarif Reject)"]
-        S6 --> S7["Tarik Cicilan Kasbon, Batasi deduction_ceiling_percent"]
+        S6 --> S7["Kasbon: CICIL = cicilan, LUNAS = outstanding_balance, Batasi deduction_ceiling_percent"]
         S7 --> S8["Sisa Minus -> carry_forward_debt Periode Berikutnya"] --> P5
+    end
+```
+
+---
+
+### AD-PAY-10: Kelola Jenjang, Grade & Tunjangan Jabatan
+
+Diagram ini memodelkan pengelolaan master jenjang/grade dinamis dan tarif tunjangan jabatan per divisi × level.
+
+```mermaid
+flowchart TD
+    subgraph AKTOR["Admin Operasional"]
+        START((●)) --> J1["Buka Menu 'Jenjang & Grade'"]
+        J1 --> J2["Tambah/Ubah Jenjang atau Grade"]
+        J2 --> J3["Isi Nominal & Tanggal Efektif"]
+        J3 --> J4["Atur Tunjangan Divisi x Level (PJ/SPV 100rb, Staf 50rb)"]
+        J4 --> J5["Simpan"]
+        J6["Master Tersimpan & Riwayat Lama Utuh"] --> END_SUCCESS(((●)))
+        J7["Error: Nominal Negatif / Tanggal Tidak Valid"] --> END_FAIL(((●)))
+    end
+
+    subgraph SISTEM["Sistem & Database"]
+        J5 --> S1{"Validasi Nominal >= 0 & Tanggal Efektif?"}
+        S1 -->|Tidak| J7
+        S1 -->|Ya| S2["Insert salary_level_histories / division_allowance_rates"]
+        S2 --> S3["Catat di Audit Trail"]
+        S3 --> S4["Kalkulasi Payroll Berikutnya Memakai Tarif Terbaru <= period_end"] --> J6
     end
 ```
 
@@ -454,11 +487,11 @@ Diagram ini memodelkan pengelolaan katalog barang dan rasio konversi satuan.
 
 ```mermaid
 flowchart TD
-    subgraph AKTOR["Admin Operasional"]
+    subgraph AKTOR["Admin / Admin Gudang"]
         START((●)) --> L1["Buka Menu 'Master Barang'"]
         L1 --> L2["Klik 'Tambah Barang Baru'"]
-        L2 --> L3["Isi: SKU, Nama, Kategori, Warna, Ukuran, HPP"]
-        L3 --> L4["Tentukan Satuan Dasar (misal: Meter) & Satuan Beli (Roll)"]
+        L2 --> L3["Isi: SKU, Nama, Kategori, Warna, Ukuran, Harga Satuan, Gudang Default"]
+        L3 --> L4["Tentukan Satuan Dasar (Meter/Pcs) & Satuan Beli (Roll/Pack)"]
         L4 --> L5["Input Rasio Konversi (1 Roll = 100 Meter) & Reorder Point"]
         L5 --> L6["Klik 'Simpan'"]
         L7["Barang Berhasil Ditambahkan"] --> END_SUCCESS(((●)))
@@ -468,7 +501,7 @@ flowchart TD
     subgraph SISTEM["Sistem & Database"]
         L6 --> S1{"Validasi: SKU Unik?"}
         S1 -->|Duplikat| L8
-        S1 -->|Unik| S2["Simpan Item ke inventory_items (current_stock = 0)"]
+        S1 -->|Unik| S2["Simpan Item + Saldo Awal inventory_stocks per Gudang = 0"]
         S2 --> S3["Simpan Konfigurasi Satuan & Rasio ke item_units"]
         S3 --> S4["Catat di Audit Trail"] --> L7
     end
@@ -550,7 +583,7 @@ flowchart TD
         S1 -->|Melebihi| O7
         S1 -->|Valid| S2["Konversi Kuantitas ke Satuan Dasar (Roll x Rasio = Meter)"]
         S2 --> S3["Begin Database Transaction"]
-        S3 --> S4["Update Saldo: current_stock = current_stock + Kuantitas Dasar"]
+        S3 --> S4["Update Saldo inventory_stocks Gudang Tujuan += Kuantitas Dasar"]
         S4 --> S5["Catat Riwayat ke inventory_ledger (Tipe: GOODS_RECEIPT)"]
         S5 --> S6{"Seluruh Pesanan PO Sudah Terpenuhi?"}
         S6 -->|Ya| S7["Set Status PO = COMPLETED"]
@@ -580,10 +613,10 @@ flowchart TD
 
     subgraph SISTEM["Sistem & Database"]
         P4 --> S1["Begin Database Transaction"]
-        S1 --> S2["Eksekusi: SELECT current_stock FROM inventory_items WHERE id = ? FOR UPDATE"]
+        S1 --> S2["Eksekusi: SELECT qty FROM inventory_stocks WHERE warehouse_id = ? AND item_id = ? FOR UPDATE"]
         S2 --> S3{"Kuantitas Stok Terkunci >= Kuantitas Diminta?"}
         S3 -->|Tidak Mencukupi| S4["Rollback Transaction"] --> P6
-        S3 -->|Mencukupi| S5["Update: current_stock = current_stock - Kuantitas Diminta"]
+        S3 -->|Mencukupi| S5["Update: qty = qty - Kuantitas Diminta (Gudang Asal)"]
         S5 --> S6["Insert ke inventory_ledger (Tipe: PRODUCTION_OUT, Ref: No SPK)"]
         S6 --> S7["Commit Transaction"]
         S7 --> S8["Generate Dokumen SPK Pengeluaran Bahan (PDF)"]
@@ -611,7 +644,7 @@ flowchart TD
     subgraph SISTEM["Sistem & Database"]
         Q5 --> S1["Konversi Satuan ke Satuan Dasar (Pcs)"]
         S1 --> S2["Begin Database Transaction"]
-        S2 --> S3["Loop Setiap Varian Ukuran: Tambah current_stock"]
+        S2 --> S3["Loop Setiap Varian Ukuran: Tambah inventory_stocks Gudang Barang Jadi"]
         S3 --> S4["Insert ke inventory_ledger (Tipe: PRODUCTION_IN)"]
         S4 --> S5["Commit Transaction"]
         S5 --> S6["Catat di Audit Trail"] --> Q6
@@ -640,10 +673,10 @@ flowchart TD
 
     subgraph SISTEM["Sistem & Database"]
         R4 --> S1["Begin Database Transaction"]
-        S1 --> S2["Lock Baris Kemeja: SELECT current_stock FOR UPDATE"]
+        S1 --> S2["Lock inventory_stocks Gudang Barang Jadi: SELECT qty FOR UPDATE"]
         S2 --> S3{"Stok Cukup?"}
         S3 -->|Tidak Cukup| S4["Rollback Transaction"] --> R10
-        S3 -->|Cukup| S5["Update Saldo: current_stock = current_stock - Qty Kirim"]
+        S3 -->|Cukup| S5["Update Saldo inventory_stocks Gudang Barang Jadi -= Qty Kirim"]
         S5 --> S6["Generate Nomor Surat Jalan (SJ/BULAN/TAHUN/URUT)"]
         S6 --> S7["Simpan Record dispatches (Status: PREPARED)"]
         S7 --> S8["Insert inventory_ledger (Tipe: DISPATCH_OUT)"]
@@ -710,7 +743,7 @@ flowchart TD
     subgraph SISTEM["Sistem & Database"]
         U5 --> S1["Begin Database Transaction"]
         S1 --> S2["Loop Seluruh Item Berselisih"]
-        S2 --> S3["Update current_stock = current_stock + (Stok Fisik - Snapshot Sistem)"]
+        S2 --> S3["Update inventory_stocks.qty = qty + (Stok Fisik - Snapshot Sistem)"]
         S3 --> S4["Insert inventory_ledger (Tipe: OPNAME_ADJUSTMENT)"]
         S4 --> S5["Update Status Dokumen Opname = APPROVED"]
         S5 --> S6["Commit Transaction"]
@@ -746,7 +779,7 @@ flowchart TD
         V7 --> S1["Begin Database Transaction"]
         S1 --> S2["Cari Transaksi Asli"]
         S2 --> S3["Buat Baris Baru di inventory_ledger (Tipe: VOID_REVERSAL)"]
-        S3 --> S4["Kembalikan Nilai current_stock ke Saldo Semula"]
+        S3 --> S4["Kembalikan Nilai inventory_stocks.qty ke Saldo Semula"]
         S4 --> S5["Tandai Transaksi Asli: status = VOIDED"]
         S5 --> S6["Commit Transaction"]
         S6 --> S7["Catat di Audit Trail & Kirim Notifikasi Alert ke Direksi"] --> V8
@@ -790,6 +823,35 @@ flowchart TD
 
 ---
 
+### AD-INV-12: Transfer Stok Antar Gudang
+
+Diagram ini memodelkan pemindahan stok antar gudang dengan jurnal keluar-masuk atomik dan idempoten.
+
+```mermaid
+flowchart TD
+    subgraph AKTOR["Admin Gudang"]
+        START((●)) --> T1["Buka Menu 'Transfer Stok'"]
+        T1 --> T2["Pilih Gudang Asal & Tujuan (wajib berbeda)"]
+        T2 --> T3["Tambah Item, Lot (opsional) & Kuantitas"]
+        T3 --> T4["Simpan Transfer"]
+        T5["Saldo Kedua Gudang Mutakhir"] --> END_SUCCESS(((●)))
+        T6["Error: Stok Asal Tidak Cukup / Gudang Sama"] --> END_FAIL(((●)))
+    end
+
+    subgraph SISTEM["Sistem & Database"]
+        T4 --> S1{"Validasi Gudang Asal != Tujuan?"}
+        S1 -->|Tidak| T6
+        S1 -->|Ya| S2["Begin Transaction + Lock inventory_stocks (urut warehouse_id)"]
+        S2 --> S3{"Qty Asal >= Permintaan?"}
+        S3 -->|Tidak| T6
+        S3 -->|Ya| S4["Tulis TRANSFER_OUT (asal) & TRANSFER_IN (tujuan)"]
+        S4 --> S5["Simpan warehouse_transfers + items (idempotency key)"]
+        S5 --> S6["Commit + Catat Audit Trail"] --> T5
+    end
+```
+
+---
+
 ## 4. Modul Dashboard & Pelaporan Eksekutif
 
 ### AD-DASH-01: Pantau Dasbor Valuasi Stok & Low-Stock Alert
@@ -807,8 +869,8 @@ flowchart TD
     end
 
     subgraph SISTEM["Sistem & Database"]
-        W1 --> S1["Query Total Stok x HPP (Bahan Baku & Barang Jadi)"]
-        S1 --> S2["Query Item dengan current_stock <= reorder_point"]
+        W1 --> S1["Query Total Stok x avg_cost per Gudang (Bahan Baku & Barang Jadi)"]
+        S1 --> S2["Query inventory_stocks.qty <= reorder_point per Gudang"]
         S2 --> S3["Query Jumlah PO Berstatus ORDERED"]
         S3 --> S4["Render Seluruh Widget Dasbor"] --> W2
         W4 --> S5["Deep Linking ke Menu Pengadaan dengan Filter Low-Stock"] --> W5
