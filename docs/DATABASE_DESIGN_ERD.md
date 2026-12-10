@@ -713,11 +713,31 @@ membuka blok database; jika `key` sudah ada, respons lama dikembalikan tanpa efe
 
 **Indexes:** `idx_notif_user_unread` (`user_id`, `is_read`, `created_at` DESC).
 
+#### 5. Tabel `document_sequences`
+
+Penomoran dokumen atomik. Setiap tipe dokumen memiliki satu baris per periode; nomor diambil di
+dalam transaksi dengan `SELECT ... FOR UPDATE` sehingga dua pengguna tidak dapat memperoleh nomor
+yang sama. Mencegah pain point "nomor surat ganda" pada PRD §1.1.
+
+| Kolom | Tipe | Null | Keterangan |
+| :--- | :--- | :---: | :--- |
+| `id` | BIGSERIAL | NO | Primary Key |
+| `doc_type` | VARCHAR(10) | NO | `PO`, `GR`, `SJ`, `SPK`, `OPN`, `PR` |
+| `period_key` | VARCHAR(6) | NO | Periode penomoran, `YYYYMM` (atau `YYYYMM-W1` bila periode gaji mingguan) |
+| `last_number` | BIGINT | NO | Nomor terakhir yang dipakai; default `0` |
+| `updated_at` | TIMESTAMPTZ | NO | Audit |
+
+**Constraint:** `uk_docseq UNIQUE (doc_type, period_key)`.
+**Format nomor yang dihasilkan:** `{doc_type}/{period_key}/{last_number:4}` — mis. `PO/202612/0007`.
+
+> **Catatan pemakaian:** baris sequence **tidak boleh** dihapus saat dokumen di-void. Nomor yang
+> sudah terpakai tidak pernah didaur ulang, agar jejak dokumen di kertas dan di sistem tetap cocok.
+
 ---
 
 ### 3.2 Domain Kepegawaian, Presensi & Penggajian Dinamis
 
-#### 5. Tabel `job_roles`
+#### 6. Tabel `job_roles`
 
 | Kolom | Tipe | Null | Keterangan |
 | :--- | :--- | :---: | :--- |
@@ -730,7 +750,7 @@ membuka blok database; jika `key` sudah ada, respons lama dikembalikan tanpa efe
 
 > **Rename v1.0 → v1.1:** `roles` → `job_roles`. Alasan: bentrok nama dengan tabel Spatie.
 
-#### 6. Tabel `job_role_salary_histories`
+#### 7. Tabel `job_role_salary_histories`
 
 | Kolom | Tipe | Null | Keterangan |
 | :--- | :--- | :---: | :--- |
@@ -745,7 +765,7 @@ membuka blok database; jika `key` sudah ada, respons lama dikembalikan tanpa efe
 **Indexes:** `idx_role_salary_date` (`job_role_id`, `effective_date` DESC);
 `uk_role_salary_effective` (`job_role_id`, `effective_date` UNIQUE).
 
-#### 7. Tabel `work_schedules`
+#### 8. Tabel `work_schedules`
 
 | Kolom | Tipe | Null | Keterangan |
 | :--- | :--- | :---: | :--- |
@@ -761,7 +781,7 @@ membuka blok database; jika `key` sudah ada, respons lama dikembalikan tanpa efe
 
 **Constraint:** `chk_schedule_time CHECK (standard_out_time > standard_in_time)`.
 
-#### 8. Tabel `work_calendars`
+#### 9. Tabel `work_calendars`
 
 | Kolom | Tipe | Null | Keterangan |
 | :--- | :--- | :---: | :--- |
@@ -776,7 +796,7 @@ membuka blok database; jika `key` sudah ada, respons lama dikembalikan tanpa efe
 
 > **Baru di v1.1.** `day_type = 'LIBUR'` mencegah evaluasi `ALPA` pada hari libur nasional.
 
-#### 9. Tabel `employees`
+#### 10. Tabel `employees`
 
 | Kolom | Tipe | Null | Keterangan |
 | :--- | :--- | :---: | :--- |
@@ -804,7 +824,7 @@ membuka blok database; jika `key` sudah ada, respons lama dikembalikan tanpa efe
 > **Baru di v1.1:** `pay_scheme`, `individual_base_salary`, `daily_rate`, `termination_date`,
 > `bank_name`, `bank_account_number`.
 
-#### 10. Tabel `penalty_rules`
+#### 11. Tabel `penalty_rules`
 
 | Kolom | Tipe | Null | Keterangan |
 | :--- | :--- | :---: | :--- |
@@ -825,7 +845,7 @@ membuka blok database; jika `key` sudah ada, respons lama dikembalikan tanpa efe
 > Ini menjadi **tabel keputusan** yang diminta review PM poin A2. Tarif Rp/poin dipindah ke
 > `payroll_configs` (`penalty_rupiah_per_point`) agar satu sumber.
 
-#### 11. Tabel `payroll_configs`
+#### 12. Tabel `payroll_configs`
 
 | Kolom | Tipe | Null | Keterangan |
 | :--- | :--- | :---: | :--- |
@@ -844,7 +864,7 @@ membuka blok database; jika `key` sudah ada, respons lama dikembalikan tanpa efe
 `overtime_multiplier_first_hour` (1.5), `overtime_multiplier_next_hour` (2.0),
 `deduction_ceiling_percent` (plafon potongan, mis. 50), `rounding_step` (mis. 100).
 
-#### 12. Tabel `piece_rate_rates`
+#### 13. Tabel `piece_rate_rates`
 
 | Kolom | Tipe | Null | Keterangan |
 | :--- | :--- | :---: | :--- |
@@ -863,7 +883,7 @@ membuka blok database; jika `key` sudah ada, respons lama dikembalikan tanpa efe
 
 > **Baru di v1.1** — menutup review PM poin A1 (upah borongan masuk MVP).
 
-#### 13. Tabel `attendance_logs`
+#### 14. Tabel `attendance_logs`
 
 | Kolom | Tipe | Null | Keterangan |
 | :--- | :--- | :---: | :--- |
@@ -894,7 +914,7 @@ membuka blok database; jika `key` sudah ada, respons lama dikembalikan tanpa efe
 > menentukan poin denda. Nama tabel juga diseragamkan: `daily_attendances` (v1.0 kamus) ≡
 > `attendance_logs` (v1.0 DDL) → **`attendance_logs`**.
 
-#### 14. Tabel `unmapped_attendance_logs`
+#### 15. Tabel `unmapped_attendance_logs`
 
 | Kolom | Tipe | Null | Keterangan |
 | :--- | :--- | :---: | :--- |
@@ -910,7 +930,7 @@ membuka blok database; jika `key` sudah ada, respons lama dikembalikan tanpa efe
 
 **Indexes:** `idx_unmapped_unresolved` (`is_resolved`, `created_at`), `idx_unmapped_hash` (`file_hash`).
 
-#### 15. Tabel `cash_advances`
+#### 16. Tabel `cash_advances`
 
 | Kolom | Tipe | Null | Keterangan |
 | :--- | :--- | :---: | :--- |
@@ -932,7 +952,7 @@ membuka blok database; jika `key` sudah ada, respons lama dikembalikan tanpa efe
 > sebagai `carry_forward_debt` pada `payroll_items` dan dibawa ke periode berikutnya, konsisten
 > dengan PRD US-PAY-05.
 
-#### 16. Tabel `payrolls`
+#### 17. Tabel `payrolls`
 
 | Kolom | Tipe | Null | Keterangan |
 | :--- | :--- | :---: | :--- |
@@ -966,7 +986,7 @@ membuka blok database; jika `key` sudah ada, respons lama dikembalikan tanpa efe
 > DDL memakai `period_start_date/period_end_date/total_gross_salary/created_by`. **v1.1 memilih
 > nama kamus** dan menambahkan seluruh kolom yang sebelumnya hanya ada di salah satu sisi.
 
-#### 17. Tabel `payroll_items`
+#### 18. Tabel `payroll_items`
 
 | Kolom | Tipe | Null | Keterangan |
 | :--- | :--- | :---: | :--- |
@@ -1002,7 +1022,7 @@ membuka blok database; jika `key` sudah ada, respons lama dikembalikan tanpa efe
 
 ### 3.3 Domain Inventori, Multi-Satuan & Pengadaan Bahan
 
-#### 18. Tabel `item_categories`
+#### 19. Tabel `item_categories`
 
 | Kolom | Tipe | Null | Keterangan |
 | :--- | :--- | :---: | :--- |
@@ -1012,7 +1032,7 @@ membuka blok database; jika `key` sudah ada, respons lama dikembalikan tanpa efe
 | `description` | TEXT | YES | Penjelasan |
 | `created_at` / `updated_at` | TIMESTAMPTZ | NO | Audit |
 
-#### 19. Tabel `inventory_items`
+#### 20. Tabel `inventory_items`
 
 | Kolom | Tipe | Null | Keterangan |
 | :--- | :--- | :---: | :--- |
@@ -1041,7 +1061,7 @@ membuka blok database; jika `key` sudah ada, respons lama dikembalikan tanpa efe
 > **Baru di v1.1:** `parent_item_id` (struktur induk-varian, review PM B8), `avg_cost` +
 > `valuation_method` (review PM B3), `last_purchase_price` menggantikan `hpp_price` yang ambigu.
 
-#### 20. Tabel `item_units`
+#### 21. Tabel `item_units`
 
 | Kolom | Tipe | Null | Keterangan |
 | :--- | :--- | :---: | :--- |
@@ -1055,7 +1075,7 @@ membuka blok database; jika `key` sudah ada, respons lama dikembalikan tanpa efe
 
 **Constraint:** `uk_item_unit UNIQUE (item_id, unit_name)`, `chk_ratio_positive CHECK (conversion_ratio > 0)`.
 
-#### 21. Tabel `item_lots`
+#### 22. Tabel `item_lots`
 
 | Kolom | Tipe | Null | Keterangan |
 | :--- | :--- | :---: | :--- |
@@ -1074,7 +1094,7 @@ membuka blok database; jika `key` sudah ada, respons lama dikembalikan tanpa efe
 
 > **Baru di v1.1** — menutup review PM B4 (panjang roll bervariasi, pelacakan lot/celup).
 
-#### 22. Tabel `item_vendor_histories`
+#### 23. Tabel `item_vendor_histories`
 
 | Kolom | Tipe | Null | Keterangan |
 | :--- | :--- | :---: | :--- |
@@ -1090,7 +1110,7 @@ membuka blok database; jika `key` sudah ada, respons lama dikembalikan tanpa efe
 
 > **Baru di v1.1 DDL** — sebelumnya hanya dideklarasikan di CDM/ERD tanpa tabel fisik.
 
-#### 23. Tabel `vendors`
+#### 24. Tabel `vendors`
 
 | Kolom | Tipe | Null | Keterangan |
 | :--- | :--- | :---: | :--- |
@@ -1105,7 +1125,7 @@ membuka blok database; jika `key` sudah ada, respons lama dikembalikan tanpa efe
 | `created_at` / `updated_at` | TIMESTAMPTZ | NO | Audit |
 | `deleted_at` | TIMESTAMPTZ | YES | Soft delete |
 
-#### 24. Tabel `customers`
+#### 25. Tabel `customers`
 
 | Kolom | Tipe | Null | Keterangan |
 | :--- | :--- | :---: | :--- |
@@ -1122,7 +1142,7 @@ membuka blok database; jika `key` sudah ada, respons lama dikembalikan tanpa efe
 
 > **Perubahan v1.1:** wajib ada karena `delivery_orders.customer_id` sekarang FK ke tabel ini.
 
-#### 25. Tabel `purchase_orders`
+#### 26. Tabel `purchase_orders`
 
 | Kolom | Tipe | Null | Keterangan |
 | :--- | :--- | :---: | :--- |
@@ -1145,7 +1165,7 @@ membuka blok database; jika `key` sudah ada, respons lama dikembalikan tanpa efe
 > **Baru di v1.1:** status `APPROVED`, `requires_approval`, `approved_by`, `approved_at` —
 > menutup review PM B7 (PO bernilai besar butuh persetujuan Direksi) dan story `CANCELLED` yang hilang.
 
-#### 26. Tabel `purchase_order_items`
+#### 27. Tabel `purchase_order_items`
 
 | Kolom | Tipe | Null | Keterangan |
 | :--- | :--- | :---: | :--- |
@@ -1165,7 +1185,7 @@ membuka blok database; jika `key` sudah ada, respons lama dikembalikan tanpa efe
 **Constraint:** `chk_received_le_ordered CHECK (received_qty <= ordered_qty + tolerance)` — lihat §5.4
 untuk kebijakan toleransi lebih/kurang kirim.
 
-#### 27. Tabel `goods_receipts`
+#### 28. Tabel `goods_receipts`
 
 | Kolom | Tipe | Null | Keterangan |
 | :--- | :--- | :---: | :--- |
@@ -1186,7 +1206,7 @@ untuk kebijakan toleransi lebih/kurang kirim.
 > **Perubahan v1.1:** `idempotency_key` **ditambahkan** (di v1.0 hilang total di DDL, sehingga
 > klik ganda menambah stok dua kali).
 
-#### 28. Tabel `goods_receipt_items`
+#### 29. Tabel `goods_receipt_items`
 
 | Kolom | Tipe | Null | Keterangan |
 | :--- | :--- | :---: | :--- |
@@ -1202,7 +1222,7 @@ untuk kebijakan toleransi lebih/kurang kirim.
 | `defect_qty` | NUMERIC(12,2) | NO | Default `0.00`; kain cacat |
 | `created_at` | TIMESTAMPTZ | NO | Audit |
 
-#### 29. Tabel `inventory_ledger`
+#### 30. Tabel `inventory_ledger`
 
 | Kolom | Tipe | Null | Keterangan |
 | :--- | :--- | :---: | :--- |
@@ -1231,7 +1251,7 @@ untuk kebijakan toleransi lebih/kurang kirim.
 
 ### 3.4 Domain Produksi (SPK), Logistik & Penyesuaian Stok
 
-#### 30. Tabel `spk_productions`
+#### 31. Tabel `spk_productions`
 
 | Kolom | Tipe | Null | Keterangan |
 | :--- | :--- | :---: | :--- |
@@ -1255,7 +1275,7 @@ untuk kebijakan toleransi lebih/kurang kirim.
 > **Baru di v1.1** — entitas `SPK_PRODUCTIONS` v1.0 hanya terdaftar di CDM tanpa tabel fisik.
 > Kini didefinisikan penuh beserta kolom rekonsiliasi.
 
-#### 31. Tabel `spk_items`
+#### 32. Tabel `spk_items`
 
 | Kolom | Tipe | Null | Keterangan |
 | :--- | :--- | :---: | :--- |
@@ -1270,7 +1290,7 @@ untuk kebijakan toleransi lebih/kurang kirim.
 
 **Constraint:** `uk_spk_item_size UNIQUE (spk_production_id, item_id, size)`.
 
-#### 32. Tabel `spk_materials`
+#### 33. Tabel `spk_materials`
 
 | Kolom | Tipe | Null | Keterangan |
 | :--- | :--- | :---: | :--- |
@@ -1285,7 +1305,7 @@ untuk kebijakan toleransi lebih/kurang kirim.
 
 **Constraint:** `chk_issued_positive CHECK (qty_issued_base > 0)`.
 
-#### 33. Tabel `spk_returns`
+#### 34. Tabel `spk_returns`
 
 | Kolom | Tipe | Null | Keterangan |
 | :--- | :--- | :---: | :--- |
@@ -1300,7 +1320,7 @@ untuk kebijakan toleransi lebih/kurang kirim.
 
 **Constraint:** `chk_returned_positive CHECK (qty_returned_base > 0)`.
 
-#### 34. Tabel `spk_outputs`
+#### 35. Tabel `spk_outputs`
 
 | Kolom | Tipe | Null | Keterangan |
 | :--- | :--- | :---: | :--- |
@@ -1320,7 +1340,7 @@ untuk kebijakan toleransi lebih/kurang kirim.
 > **Baru di v1.1** — memisahkan barang jadi good vs reject (review PM B7) dan menjadi dasar
 > upah borongan per pegawai.
 
-#### 35. Tabel `delivery_orders`
+#### 36. Tabel `delivery_orders`
 
 | Kolom | Tipe | Null | Keterangan |
 | :--- | :--- | :---: | :--- |
@@ -1345,7 +1365,7 @@ untuk kebijakan toleransi lebih/kurang kirim.
 > diganti `customer_id` FK. Review PM hanya menyebut "tidak ada Sales Order"; kenyataannya Surat
 > Jalan bahkan tidak terhubung ke Master Pelanggan.
 
-#### 36. Tabel `delivery_order_items`
+#### 37. Tabel `delivery_order_items`
 
 | Kolom | Tipe | Null | Keterangan |
 | :--- | :--- | :---: | :--- |
@@ -1359,7 +1379,7 @@ untuk kebijakan toleransi lebih/kurang kirim.
 
 **Constraint:** `chk_shipped_positive CHECK (shipped_qty > 0)`.
 
-#### 37. Tabel `stock_opnames`
+#### 38. Tabel `stock_opnames`
 
 | Kolom | Tipe | Null | Keterangan |
 | :--- | :--- | :---: | :--- |
@@ -1381,7 +1401,7 @@ untuk kebijakan toleransi lebih/kurang kirim.
 
 > **Baru di v1.1:** `is_blind_count` + `idempotency_key`.
 
-#### 38. Tabel `stock_opname_items`
+#### 39. Tabel `stock_opname_items`
 
 | Kolom | Tipe | Null | Keterangan |
 | :--- | :--- | :---: | :--- |
@@ -1403,7 +1423,7 @@ untuk kebijakan toleransi lebih/kurang kirim.
 > **Perubahan kunci v1.1:** approval menerapkan **delta** terhadap stok terkini, bukan
 > `current_stock = physical`. Rumus: `current_stock + (physical − system_snapshot)`.
 
-#### 39. Tabel `void_transactions`
+#### 40. Tabel `void_transactions`
 
 | Kolom | Tipe | Null | Keterangan |
 | :--- | :--- | :---: | :--- |

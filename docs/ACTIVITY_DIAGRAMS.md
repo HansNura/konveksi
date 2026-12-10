@@ -1,7 +1,7 @@
 # Dokumen Activity Diagram
 ## Sistem Manajemen Operasional Terintegrasi Konveksi & Garmen
 
-Dokumen ini memuat perancangan **Activity Diagram** (diagram aktivitas) untuk setiap use case pada sistem operasional konveksi mengacu pada spesifikasi **PRD v1.2** dan **Use Case Specifications**.
+Dokumen ini memuat perancangan **Activity Diagram** (diagram aktivitas) untuk setiap use case pada sistem operasional konveksi mengacu pada spesifikasi **PRD v1.5** dan **Use Case Specifications**.
 
 Diagram digambarkan menggunakan format *Swimlane* (Pemisahan Jalur Aktor vs Sistem) agar alur pertukaran aksi dan keputusan sistem dapat dipahami dengan jelas oleh tim developer dan QA dalam pembuatan Sequence Diagram dan implementasi kode.
 
@@ -22,6 +22,7 @@ Diagram digambarkan menggunakan format *Swimlane* (Pemisahan Jalur Aktor vs Sist
    - [AD-PAY-06: Kalkulasi Draf Penggajian Bulanan](#ad-pay-06-kalkulasi-draf-penggajian-bulanan)
    - [AD-PAY-07: Otorisasi / Approval Gaji Bulanan oleh Direksi](#ad-pay-07-otorisasi--approval-gaji-bulanan-oleh-direksi)
    - [AD-PAY-08: Cetak & Download Slip Gaji Karyawan (PDF)](#ad-pay-08-cetak--download-slip-gaji-karyawan-pdf)
+   - [AD-PAY-09: Upah Borongan (Piece-Rate) & Modul Kasbon](#ad-pay-09-upah-borongan-piece-rate--modul-kasbon)
 3. [Modul 3: Manajemen Inventori & Pengadaan Gudang](#3-modul-manajemen-inventori--pengadaan-gudang)
    - [AD-INV-01: Kelola Master Barang & Konversi Multi-Satuan](#ad-inv-01-kelola-master-barang--konversi-multi-satuan)
    - [AD-INV-02: Kelola Master Vendor & Pelanggan](#ad-inv-02-kelola-master-vendor--pelanggan)
@@ -33,6 +34,7 @@ Diagram digambarkan menggunakan format *Swimlane* (Pemisahan Jalur Aktor vs Sist
    - [AD-INV-08: Input Hasil Cek Fisik Stock Opname](#ad-inv-08-input-hasil-cek-fisik-stock-opname)
    - [AD-INV-09: Otorisasi / Approval Stock Opname oleh Direksi](#ad-inv-09-otorisasi--approval-stock-opname-oleh-direksi)
    - [AD-INV-10: Pembatalan Transaksi (Void <= 24 Jam dengan Jurnal Balik)](#ad-inv-10-pembatalan-transaksi-void--24-jam-dengan-jurnal-balik)
+   - [AD-INV-11: Kelola SPK Produksi & Rekonsiliasi Kain](#ad-inv-11-kelola-spk-produksi--rekonsiliasi-kain)
 4. [Modul 4: Dashboard & Pelaporan Eksekutif](#4-modul-dashboard--pelaporan-eksekutif)
    - [AD-DASH-01: Pantau Dasbor Valuasi Stok & Low-Stock Alert](#ad-dash-01-pantau-dasbor-valuasi-stok--low-stock-alert)
    - [AD-DASH-02: Pantau Dasbor Analitik Payroll & Keuangan](#ad-dash-02-pantau-dasbor-analitik-payroll--keuangan)
@@ -48,7 +50,7 @@ Diagram ini memodelkan proses otentikasi pengguna, verifikasi sandi Bcrypt, pena
 
 ```mermaid
 flowchart TD
-    subgraph AKTOR["Pengguna (Admin / Gudang / Direksi)"]
+    subgraph AKTOR["Pengguna (Admin / Gudang / Mandor / Direksi)"]
         START((●)) --> A1["Buka Halaman Login (/login)"]
         A1 --> A2["Input Username & Password"]
         A2 --> A3["Klik Tombol 'Login'"]
@@ -86,7 +88,7 @@ flowchart TD
     subgraph AKTOR["Admin Operasional"]
         START((●)) --> B1["Buka Menu 'Manajemen Akun'"]
         B1 --> B2{"Pilih Aksi"}
-        B2 -->|Tambah Akun Baru| B3["Isi Form: Nama, Username, Role, Sandi"]
+        B2 -->|Tambah Akun Baru| B3["Isi Form: Nama, Username, Role (Admin/Gudang/Mandor), Sandi"]
         B2 -->|Reset Password| B4["Pilih User & Klik 'Reset Password'"]
         B2 -->|Nonaktifkan User| B5["Klik 'Nonaktifkan Akun'"]
         B3 --> B6["Klik 'Simpan'"]
@@ -94,6 +96,7 @@ flowchart TD
         B5 --> B8["Konfirmasi Penonaktifan"]
         B9["Menerima Pesan Sukses"] --> END_SUCCESS(((●)))
         B10["Menerima Pesan Error Validasi"] --> B3
+        B11["Pesan: Akun Direksi tidak boleh dikelola Admin"] --> END_FAIL(((●)))
     end
 
     subgraph SISTEM["Sistem & Database"]
@@ -104,7 +107,9 @@ flowchart TD
         S3 --> S4["Catat di Audit Trail"]
         S4 --> B9
 
-        B7 --> S5["Hash Sandi Sementara"]
+        B7 --> G1{"Target Akun Ber-peran DIREKSI?"}
+        G1 -->|Ya| G2["Tolak HTTP 403 (Policy manageUser)"] --> B11
+        G1 -->|Tidak| S5["Hash Sandi Sementara"]
         S5 --> S6["Set must_change_password = true"]
         S6 --> S7["Catat di Audit Trail"]
         S7 --> B9
@@ -274,11 +279,11 @@ flowchart TD
 
 ### AD-PAY-05: Koreksi Status Kehadiran & Input Jam Lembur Manual
 
-Diagram ini memodelkan koreksi status kehadiran (Alpa menjadi Izin/Sakit) dan input jam lembur sebelum draf gaji disetujui.
+Diagram ini memodelkan koreksi status kehadiran (Alpa menjadi Izin/Sakit) dan input jam lembur sebelum draf gaji disetujui. Usulan lembur dari Mandor diverifikasi Admin.
 
 ```mermaid
 flowchart TD
-    subgraph AKTOR["Admin Operasional"]
+    subgraph AKTOR["Admin (verifikasi) / Mandor (usulan)"]
         START((●)) --> H1["Buka 'Rekap Presensi' & Pilih Periode"]
         H1 --> H2["Pilih Baris Pegawai yang Alpa / Lembur"]
         H3{"Pilih Jenis Koreksi"}
@@ -323,7 +328,7 @@ flowchart TD
     end
 
     subgraph SISTEM["Sistem & Database"]
-        I3 --> S1{"Validasi: Ada Periode Overlap yang Statusnya APPROVED?"}
+        I3 --> S1{"Validasi: Ada Periode Overlap pada status mengikat (SUBMITTED/APPROVED/PAID)?"}
         S1 -->|Ya, Overlap| I9
         S1 -->|Aman, Bebas Overlap| S2["Loop Seluruh Pegawai Aktif"]
         S2 --> S3["Tarik Gaji Pokok dari role_salary_histories (Effective Date)"]
@@ -405,6 +410,37 @@ flowchart TD
         K4 --> S5["Buat Background Job Pembuatan Bulk PDF"]
         S5 --> S6["Gabungkan Seluruh Slip dalam 1 Berkas Arsip/PDF"]
         S6 --> S3
+    end
+```
+
+---
+
+### AD-PAY-09: Upah Borongan (Piece-Rate) & Modul Kasbon
+
+Diagram ini memodelkan pengelolaan tarif borongan per operasi × model × ukuran, konversi hasil jahit (good/reject) menjadi upah, serta pengelolaan kasbon berplafon.
+
+```mermaid
+flowchart TD
+    subgraph AKTOR["Admin Operasional"]
+        START((●)) --> P1["Buka Menu 'Tarif Borongan'"]
+        P1 --> P2["Input: Operasi, SKU/Model, Ukuran, Tarif/pcs, Potongan Reject"]
+        P2 --> P3["Simpan dengan Tanggal Efektif"]
+        P3 --> P4["Kelola Kasbon: Plafon, Pokok, Cicilan"]
+        P5["Baris Upah Borongan & Saldo Kasbon Tersimpan"] --> END_SUCCESS(((●)))
+        P6["Error: Tarif Belum Ditetapkan / Plafon Terlampaui"] --> END_FAIL(((●)))
+    end
+
+    subgraph SISTEM["Sistem & Database"]
+        P3 --> S1["Insert Baris Tarif Baru (Riwayat Lama Utuh)"]
+        S1 --> S2["Catat di Audit Trail"] --> P5
+
+        P4 --> S3{"Kalkulasi Payroll Berjalan?"}
+        S3 -->|Ya| S4["Ambil Tarif effective_date Terbaru <= Akhir Periode"]
+        S4 --> S5{"Tarif Ditemukan?"}
+        S5 -->|Tidak| P6
+        S5 -->|Ya| S6["Upah = sum(qty_good x Tarif) - sum(qty_reject x Tarif Reject)"]
+        S6 --> S7["Tarik Cicilan Kasbon, Batasi deduction_ceiling_percent"]
+        S7 --> S8["Sisa Minus -> carry_forward_debt Periode Berikutnya"] --> P5
     end
 ```
 
@@ -629,7 +665,7 @@ Diagram ini memodelkan pencatatan cacah fisik di gudang tanpa mengubah saldo sis
 flowchart TD
     subgraph AKTOR["Staf Gudang Lapangan"]
         START((●)) --> T1["Buka Menu 'Stock Opname' -> 'Buat Sesi Opname'"]
-        T1 --> T2["Sistem Menampilkan Daftar Barang & Stok Sistem"]
+        T1 --> T2["Sistem Menampilkan Daftar Barang (Stok Sistem Disembunyikan / Blind Count)"]
         T2 --> T3["Hitung Fisik Barang di Gudang"]
         T3 --> T4["Input Angka 'Stok Fisik Real'"]
         T4 --> T5{"Ada Selisih Fisik vs Sistem?"}
@@ -674,7 +710,7 @@ flowchart TD
     subgraph SISTEM["Sistem & Database"]
         U5 --> S1["Begin Database Transaction"]
         S1 --> S2["Loop Seluruh Item Berselisih"]
-        S2 --> S3["Update current_stock = Stok Fisik Hasil Opname"]
+        S2 --> S3["Update current_stock = current_stock + (Stok Fisik - Snapshot Sistem)"]
         S3 --> S4["Insert inventory_ledger (Tipe: OPNAME_ADJUSTMENT)"]
         S4 --> S5["Update Status Dokumen Opname = APPROVED"]
         S5 --> S6["Commit Transaction"]
@@ -714,6 +750,41 @@ flowchart TD
         S4 --> S5["Tandai Transaksi Asli: status = VOIDED"]
         S5 --> S6["Commit Transaction"]
         S6 --> S7["Catat di Audit Trail & Kirim Notifikasi Alert ke Direksi"] --> V8
+    end
+```
+
+---
+
+### AD-INV-11: Kelola SPK Produksi & Rekonsiliasi Kain
+
+Diagram ini memodelkan siklus SPK dari penerbitan, mutasi kain, hasil jahit good/reject, retur sisa kain, hingga evaluasi varians rekonsiliasi.
+
+```mermaid
+flowchart TD
+    subgraph AKTOR["Admin / Staf Gudang / Mandor"]
+        START((●)) --> A1["Admin Terbitkan SPK: Model, Target pcs/Ukuran, Penjahit, Tenggat"]
+        A1 --> A2["Status SPK = RELEASED"]
+        A2 --> A3["Staf Gudang Catat Mutasi Keluar Bahan (spk_materials)"]
+        A3 --> A4["Mandor Catat Hasil Jahit good/reject + Retur Sisa Kain"]
+        A4 --> A5{"Seluruh Output & Retur Tercatat?"}
+        A5 -->|Belum| A4
+        A5 -->|Ya| A6["Admin Tutup SPK (CLOSED)"]
+        A7["SPK Ditandai Merah di Dasbor Direksi bila Varians != 0"] --> END_SUCCESS(((●)))
+        A6 --> A7
+        A8["Error: SPK Belum Lengkap / Stok Tidak Cukup"] --> END_FAIL(((●)))
+    end
+
+    subgraph SISTEM["Sistem & Database"]
+        A3 --> S1["Begin Transaction + Lock inventory_items FOR UPDATE (urut id)"]
+        S1 --> S2{"Stok >= Permintaan?"}
+        S2 -->|Tidak| S3["Rollback + Jalur Darurat Penerimaan Segera / Override Admin"] --> A8
+        S2 -->|Ya| S4["Kurangi Stok + Ledger PRODUCTION_OUT"] --> A2
+
+        A4 --> S5["Tambah Stok Kemeja (PRODUCTION_IN) & Retur (PRODUCTION_RETURN)"]
+        S5 --> S6["Hitung Varians = Keluar - Retur - (Good + Reject) x Konsumsi Standar"] --> A5
+        A6 --> S7{"Masih Ada Material Tanpa Hasil?"}
+        S7 -->|Ya| A8
+        S7 -->|Tidak| S8["Set Status CLOSED + Catat Audit Trail"] --> A7
     end
 ```
 

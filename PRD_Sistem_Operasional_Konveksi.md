@@ -314,7 +314,7 @@ Secara operasional di lapangan, sistem konveksi ini dirancang khusus untuk memec
 #### US-AUTH-01: Manajemen Akun Pengguna & Kebijakan Sandi
 - **User Story:** Sebagai Admin, saya ingin mengelola data akun pengguna sistem dengan standar keamanan ketat agar akses data operasional terisolasi sesuai wewenang.
 - **Kriteria Penerimaan (Acceptance Criteria):**
-  - Admin dapat membuat akun baru dengan mengisi: Nama Lengkap, Username (unik, alfanumerik tanpa spasi), Role (Admin / Staf Gudang / Direksi), dan Password Sementara.
+  - Admin dapat membuat akun baru dengan mengisi: Nama Lengkap, Username (unik, alfanumerik tanpa spasi), Role (Admin / Staf Gudang / Mandor), dan Password Sementara. **Akun ber-peran Direksi tidak dibuat lewat Admin** (lihat `KF-AUTH-02`).
   - **Standar Kompleksitas Sandi:** Minimal 8 karakter, wajib mengandung kombinasi huruf besar, huruf kecil, dan angka.
   - Admin dapat menonaktifkan akun (`is_active = false`). Pengguna nonaktif ditolak saat otentikasi login.
   - Admin dapat mereset sandi pengguna lain; sistem menghasilkan sandi sementara acak yang wajib diganti pengguna pada saat login pertama kali.
@@ -324,7 +324,7 @@ Secara operasional di lapangan, sistem konveksi ini dirancang khusus untuk memec
 - **Kriteria Penerimaan:**
   - **Account Lockout:** Jika terjadi kegagalan login sebanyak 5 kali berturut-turut pada username yang sama, akun dikunci sementara selama **15 menit**.
   - **Rate Limiting:** Endpoint `/api/v1/auth/login` dibatasi maksimal 10 permintaan per menit per alamat IP.
-  - **Masa Aktif Sesi (Session Timeout):** Sesi login tidak aktif (*idle*) berlaku selama 8 jam untuk Staf Gudang (1 shift kerja) dan 2 jam untuk Admin serta Direksi.
+  - **Masa Aktif Sesi (Session Timeout):** Sesi login tidak aktif (*idle*) berlaku selama 8 jam untuk Staf Gudang & Mandor (1 shift lapangan) dan 2 jam untuk Admin serta Direksi.
   - Peringatan masa sesi habis dimunculkan via modal dialog interaktif 15 menit sebelum sesi berakhir dengan tombol *"Perpanjang Sesi"*.
 
 ---
@@ -651,7 +651,7 @@ Untuk memenuhi seluruh kebutuhan fungsional (24 use cases), keandalan konkurensi
 |  Laravel 11.x (PHP 8.4+)                                                              |
 |  - Routing, Middleware & Form Request Validation                                      |
 |  - Eloquent ORM + Pessimistic Row Locking (`SELECT ... FOR UPDATE`)                   |
-|  - Spatie Laravel-Permission (RBAC 3 Peran: Admin, Gudang, Direksi)                   |
+|  - Spatie Laravel-Permission (RBAC 4 Peran: Admin, Gudang, Mandor, Direksi)          |
 |  - Laravel Queue & Worker (Background Ingestion CSV & Bulk PDF)                       |
 |  - Laravel Excel / OpenSpout (Streaming Parser CSV Fingerprint & Excel Exporter)      |
 |  - Barryvdh DomPDF / Spatie Browsershot (Generator Slip Gaji, PO, SPK, Surat Jalan)   |
@@ -680,7 +680,7 @@ Untuk memenuhi seluruh kebutuhan fungsional (24 use cases), keandalan konkurensi
 | **Basis Data Relasional** | **PostgreSQL 16+** | Standar basis data enterprise dengan dukungan penuh transaksi ACID, MVCC concurrency, tipe data JSONB terindeks GIN untuk audit trail, check constraints fisik (stok $\ge 0$), dan penguncian baris pesimis (*pessimistic row locking*). |
 | **Tabel Data Kompleks** | **TanStack Table v8** | Menangani paginasi, pengurutan (*sorting*), dan pemfilteran multi-kolom secara mulus pada data ribuan log scan fingerprint dan mutasi stok. |
 | **Visualisasi Dasbor** | **Recharts** | Pustaka grafik deklaratif berbasis SVG untuk menyajikan tren pengeluaran gaji bulanan, denda keterlambatan, dan komposisi aset gudang bagi Direksi. |
-| **Otorisasi & Keamanan** | **Spatie Laravel-Permission** | Mengisolasi akses menu dan aksi operasional secara ketat sesuai 3 persona (Admin, Staf Gudang, Direksi) dengan *Gate* dan *Policies*. |
+| **Otorisasi & Keamanan** | **Spatie Laravel-Permission** | Mengisolasi akses menu dan aksi operasional secara ketat sesuai 4 persona (Admin, Staf Gudang, Mandor, Direksi) dengan *Gate* dan *Policies*. |
 | **Pengolahan Dokumen** | **Laravel-DomPDF / Browsershot** | Kompilasi template HTML/CSS berstandar cetak presisi ke format PDF untuk Slip Gaji, PO Vendor, Surat Jalan, dan SPK Bahan. |
 | **Pemrosesan CSV & Excel** | **Laravel Excel (Maatwebsite) / OpenSpout** | Memproses ingestion file CSV presensi puluhan ribu baris secara *memory-efficient* (streaming chunk) dan ekspor laporan keuangan. |
 

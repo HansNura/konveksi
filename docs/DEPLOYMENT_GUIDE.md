@@ -207,7 +207,7 @@ services:
     environment:
       POSTGRES_DB: ${DB_DATABASE:-konveksi_db}
       POSTGRES_USER: ${DB_USERNAME:-konveksi_user}
-      POSTGRES_PASSWORD: ${DB_PASSWORD:-RahasiaKonveksi2026!}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD wajib diisi di Environment Coolify}
     volumes:
       - db-data:/var/lib/postgresql/data
     healthcheck:
