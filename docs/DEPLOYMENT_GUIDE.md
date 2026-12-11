@@ -6,7 +6,7 @@
 | **Target Server** | `sidewa-vps` (IP: `103.150.85.138`) |
 | **Sistem Operasi** | Ubuntu 24.04.5 LTS (x86_64, Kernel Linux 6.8) |
 | **Platform Orchestration** | Docker 27.x + Coolify v4.7.x + Traefik v3.6 (Reverse Proxy & Auto-SSL) |
-| **Aplikasi Target** | Laravel 11.x + Inertia.js v2 + React 18/19 (Modern Integrated Monolith) |
+| **Aplikasi Target** | Laravel 13.x + Inertia.js v2 + React 18/19 (Modern Integrated Monolith) |
 | **Rekomendasi Domain** | `konveksi.sidewa.id` (atau domain kustom perusahaan) |
 | **Status Kesiapan Server** | **READY / MEMENUHI SYARAT PRODUKSI** |
 
@@ -50,7 +50,7 @@ Untuk memastikan keandalan, pemisahan proses latar belakang (*background workers
              │   ┌───────────────────────────────────────────────────┐   │
              │   │       konveksi-app (Web & Application Server)     │   │
              │   │  - Nginx 1.27 + PHP 8.4-FPM Alpine                │   │
-             │   │  - Laravel 11.x Core Engine                       │   │
+             │   │  - Laravel 13.x Core Engine                       │   │
              │   │  - Compiled React 18/19 SPA Assets (Vite)         │   │
              │   │  - Port 80 (Internal to Traefik)                  │   │
              │   └───────────────┬───────────────────┬───────────────┘   │
@@ -82,7 +82,7 @@ Untuk memastikan ukuran image sangat ramping dan aman (*minimal attack surface*)
 
 ```dockerfile
 # ==============================================================================
-# STAGE 1: Frontend Build (Node.js 22 + Vite + React + Tailwind + Shadcn UI)
+# STAGE 1: Frontend Build (Node.js 22 + Vite + React + Tailwind)
 # ==============================================================================
 FROM node:22-alpine AS frontend-builder
 WORKDIR /app
@@ -326,6 +326,9 @@ RATE_LIMIT_LOGIN=10
 SESSION_SECURE_COOKIE=true
 SESSION_HTTP_ONLY=true
 SESSION_SAME_SITE=lax
+
+# Hanya jika menjalankan seeder demo di produksi; seeder menolak nilai kosong.
+# SEED_DEMO_PASSWORD=
 
 # ==============================================================================
 # FILE STORAGE & PDF GENERATOR

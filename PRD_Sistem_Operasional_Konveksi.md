@@ -4,7 +4,7 @@
 | Metadata Proyek | Keterangan |
 | :--- | :--- |
 | **Nama Proyek** | Sistem Operasional & ERP Ringan Konveksi |
-| **Versi Dokumen** | **1.6** (Penyesuaian PM — Jenjang/Grade Gaji, Tunjangan, Kasbon & Tiga Gudang) |
+| **Versi Dokumen** | **1.8** (Fase 2 — User, Idempotency, Kasbon, PO/GR, Void, PDF, CSV, Notifikasi) |
 | **Status** | **Conditionally Approved** — boleh masuk development setelah keputusan di §7.8 dipenuhi |
 | **Target Pengguna** | Admin, **Admin Gudang**, **Admin Absensi**, Staf Gudang, **Mandor / Kepala Produksi**, Direksi / Owner |
 | **Penyusun** | Senior Product Manager & System Analyst |
@@ -12,6 +12,8 @@
 | **Changelog v1.4** | Menambahkan: (1) Migrasi dan ratifikasi resmi basis data ke PostgreSQL 16+ (ACID, MVCC, JSONB, GIN indexing, dan Check Constraints), (2) Tumpukan teknologi terpadu Laravel 11 + Inertia.js v2 + React 18/19 (TypeScript) + Shadcn UI (MIT), (3) Panduan kesiapan server dan deployment kontainer produksi ke `sidewa-vps` via Coolify Git-Ops. |
 | **Changelog v1.5** | Merespons review PM (lihat `docs/REVIEW_PRD_Inventory_dan_Penggajian.md`) dan audit baliknya (`docs/REVIEW_BALIK_ATAS_REVIEW_PM.md`). **(1) Upah borongan masuk MVP** — tipe pegawai, tarif per operasi/ukuran, dan rekonsiliasi SPK (`KF-PAY-09`, `KF-INV-11`). **(2) Entitas SPK didefinisikan penuh** sebagai pengendali kebocoran kain. **(3) Celah kontrol ditutup** — Admin dilarang mengelola akun Direksi; `Super Admin` dihapus. **(4) Opname berbasis delta + blind count.** **(5) Metode valuasi persediaan (rata-rata bergerak) + lot/celup + panjang roll aktual.** **(6) Idempotency key wajib di seluruh mutasi.** **(7) Status kehadiran dipisah** dari ketepatan waktu. **(8) Persona Mandor ditambahkan.** **(9) Roadmap disusun ulang** — PDF & notifikasi lebih awal, spike parser CSV, UAT per sprint. **(10) §7.8 baru:** daftar keputusan bisnis yang wajib diputuskan sebelum Sprint 3. Rujukan silang ke dokumen ERD v1.1 dan spesifikasi use case diperbaiki. |
 | **Changelog v1.6** | Penyesuaian PM (Des 2026). **(1) Gaji berbasis jenjang & grade dinamis:** Training Rp450rb, Ujicoba Rp750rb, Grade D–A Rp1.250rb–Rp1.550rb, nominal dapat diedit/ditambah dengan tanggal efektif. **(2) Tunjangan hadir Rp10.000/hari dan lembur Rp10.000/jam flat.** **(3) Tunjangan jabatan** PJ/SPV Rp100rb dan staf Rp50rb pada divisi Lane, Cutting, Persiapan, Maklun, Finishing (pro-rata). **(4) Potongan tidak masuk** `(gaji/26) + uang harian`; Sakit 3 hari berturut dihitung 1 hari. **(5) Kasbon dua metode:** cicil dan lunas. **(6) RBAC 6 peran:** tambah `ADMIN_GUDANG` dan `ADMIN_ABSENSI`. **(7) Tiga gudang** (kain, aksesoris, barang jadi) dengan saldo per gudang dan transfer tercatat. **(8) Satuan Pack/Rol/Pcs**, Meter tetap satuan dasar kain. **(9) Maklun** ditegaskan sebagai divisi internal jasa produksi (toll manufacturing). Upah borongan tetap berlaku untuk produksi (skema `CAMPURAN`). |
+| **Changelog v1.7** | Implementasi awal aplikasi (Des 2026). Stack final memakai **Laravel 13.x / PHP 8.4 / Inertia v2 / React 18 TS / Tailwind 3**, karena Laravel 11–12 diblokir Composer akibat security advisory. Modul yang sudah berjalan: autentikasi username + RBAC 6 peran, dashboard, pegawai, jenjang/grade & tunjangan dinamis, presensi, payroll (draf → submit → approval Direksi), inventori tiga gudang + transfer, PO → penerimaan barang, SPK + hasil jahit + retur + rekonsiliasi, stock opname delta, pengiriman, dan audit trail otomatis. Database lokal SQLite; produksi tetap PostgreSQL 16+. |
+| **Changelog v1.8** | Fase 2 menutup gap audit. **(1) Manajemen user** dengan Policy Admin≠Direksi, reset sandi wajib ganti, session timeout per peran. **(2) Idempotency** mutasi dokumen (payload/key) + 409/422. **(3) Kasbon CRUD** plafon 1× gaji pokok, cicilan maks 25%. **(4) Master tarif borongan** + output per operasi `POTONG/JAHIT/FINISHING/QC`. **(5) Konsumsi kain** default 2,5 m/pcs + override per SPK. **(6) PO approval** ambang Rp5.000.000. **(7) GR parsial + defect** dengan toleransi 5%. **(8) Void ≤24 jam** + jurnal balik. **(9) PDF** slip/PO/SPK/Surat Jalan. **(10) Impor CSV/XLSX presensi** + ekspor payroll/audit. **(11) Notifikasi in-app.** **(12) Read-only master** untuk peran berhak dan CRUD vendor/pelanggan. **(13) CI PostgreSQL 16** disiapkan. |
 
 ---
 
@@ -701,7 +703,7 @@ Untuk memenuhi seluruh kebutuhan fungsional (28 use cases), keandalan konkurensi
                                             v
 +---------------------------------------------------------------------------------------+
 |                                BACKEND LAYER (SERVER)                                 |
-|  Laravel 11.x (PHP 8.4+)                                                              |
+|  Laravel 13.x (PHP 8.4+)                                                              |
 |  - Routing, Middleware & Form Request Validation                                      |
 |  - Eloquent ORM + Pessimistic Row Locking (`SELECT ... FOR UPDATE`)                   |
 |  - Spatie Laravel-Permission (RBAC 6 Peran: Admin, Admin Gudang, Admin Absensi, Gudang, Mandor, Direksi) |
@@ -725,17 +727,17 @@ Untuk memenuhi seluruh kebutuhan fungsional (28 use cases), keandalan konkurensi
 
 | Layer / Domain | Teknologi Terpilih | Justifikasi Teknis & Keselarasan Sistem |
 | :--- | :--- | :--- |
-| **Backend Framework** | **Laravel 11.x (PHP 8.4+)** | Ekosistem enterprise paling matang untuk aplikasi ERP. Menyediakan transaksi database ACID, abstraksi Queue latar belakang, sistem otentikasi sesi bawaan, serta manajemen event/audit trail yang tangguh. |
+| **Backend Framework** | **Laravel 13.x (PHP 8.4+)** | Ekosistem enterprise paling matang untuk aplikasi ERP. Menyediakan transaksi database ACID, abstraksi Queue latar belakang, sistem otentikasi sesi bawaan, serta manajemen event/audit trail yang tangguh. |
 | **Frontend Library** | **React 18 / 19 (TypeScript)** | Menangani antarmuka tabel dinamis berkepadatan tinggi (koreksi presensi massal, matriks komponen gaji, kalkulasi otomatis baris PO/Surat Jalan) dengan performa render optimal. |
 | **Pola Integrasi (Glue)** | **Inertia.js v2** | Menghubungkan Laravel dan React sebagai *Single-Page Application (SPA)* tanpa perlu membangun REST API terpisah. Memberikan kecepatan delivery 2x lipat, navigasi tanpa reload halaman, dan eliminasi kompleksitas sinkronisasi state/token. |
-| **Sistem Desain & UI** | **Tailwind CSS + Shadcn UI** | Komponen UI modular berbasis **Radix UI Primitives** (100% Free & Open-Source berlisensi MIT). Komponen disalin langsung ke codebase proyek (`resources/js/components/ui/`), memberikan kendali penuh terhadap penyesuaian gaya tabel operasional, modal dialog, dan kartu KPI. |
-| **Ikonografi** | **Lucide React** | Pustaka ikon SVG modern, ringan, dan konsisten di seluruh modul. |
+| **Sistem Desain & UI** | **Tailwind CSS + komponen internal (target Shadcn UI)** | Implementasi awal memakai komponen internal berbasis Tailwind. Shadcn/Radix tetap target saat tabel dan dialog operasional diperluas. |
+| **Ikonografi** | **SVG inline (target Lucide React)** | Implementasi awal memakai SVG inline; Lucide React belum dipasang. |
 | **Basis Data Relasional** | **PostgreSQL 16+** | Standar basis data enterprise dengan dukungan penuh transaksi ACID, MVCC concurrency, tipe data JSONB terindeks GIN untuk audit trail, check constraints fisik (stok $\ge 0$), dan penguncian baris pesimis (*pessimistic row locking*). |
-| **Tabel Data Kompleks** | **TanStack Table v8** | Menangani paginasi, pengurutan (*sorting*), dan pemfilteran multi-kolom secara mulus pada data ribuan log scan fingerprint dan mutasi stok. |
-| **Visualisasi Dasbor** | **Recharts** | Pustaka grafik deklaratif berbasis SVG untuk menyajikan tren pengeluaran gaji bulanan, denda keterlambatan, dan komposisi aset gudang bagi Direksi. |
-| **Otorisasi & Keamanan** | **Spatie Laravel-Permission** | Mengisolasi akses menu dan aksi operasional secara ketat sesuai 4 persona (Admin, Staf Gudang, Mandor, Direksi) dengan *Gate* dan *Policies*. |
-| **Pengolahan Dokumen** | **Laravel-DomPDF / Browsershot** | Kompilasi template HTML/CSS berstandar cetak presisi ke format PDF untuk Slip Gaji, PO Vendor, Surat Jalan, dan SPK Bahan. |
-| **Pemrosesan CSV & Excel** | **Laravel Excel (Maatwebsite) / OpenSpout** | Memproses ingestion file CSV presensi puluhan ribu baris secara *memory-efficient* (streaming chunk) dan ekspor laporan keuangan. |
+| **Tabel Data Kompleks** | **HTML table + Tailwind (target TanStack Table v8)** | Implementasi awal memakai tabel native; TanStack Table belum dipasang. |
+| **Visualisasi Dasbor** | **Kartu KPI (target Recharts)** | Recharts belum dipasang; dasbor awal memakai kartu KPI. |
+| **Otorisasi & Keamanan** | **Spatie Laravel-Permission** | Mengisolasi akses menu dan aksi operasional secara ketat sesuai **6 peran** (Admin, Admin Gudang, Admin Absensi, Staf Gudang, Mandor, Direksi) dengan *Gate* dan *middleware role*. |
+| **Pengolahan Dokumen** | **Backlog: DomPDF / Browsershot** | Generator PDF belum diimplementasikan. |
+| **Pemrosesan CSV & Excel** | **Backlog: Laravel Excel / OpenSpout** | Impor CSV dan ekspor Excel belum diimplementasikan. |
 
 ---
 
@@ -964,6 +966,10 @@ Bagian ini menjelaskan **kebutuhan perilaku (*behavioral & performance requireme
 > **Disusun ulang v1.6.** Perubahan utama: master jenjang/grade, divisi, tunjangan, dan gudang
 > masuk Sprint 1; stok per gudang + transfer masuk Sprint 2; formula payroll baru dan kasbon
 > dua metode masuk Sprint 3.
+>
+> **Rencana eksekusi teknis rinci:** lihat [docs/DEVELOPMENT_PLAN.md](docs/DEVELOPMENT_PLAN.md)
+> untuk work breakdown per modul, urutan migrasi 53 tabel, strategi testing/CI, deployment,
+> risiko, dan go-live checklist.
 
 ```
 [Sprint 0: Sprint Nol — Keputusan & Bukti Teknis] (Durasi: 1 Minggu)

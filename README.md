@@ -48,17 +48,53 @@ Aplikasi web terpusat untuk mengelola operasional pabrik konveksi dan garmen ska
 
 ---
 
+## 🚀 Menjalankan Aplikasi
+
+**Prasyarat:** PHP 8.4+, Composer 2.x, Node.js 22+, SQLite (lokal) atau PostgreSQL 16+ (produksi).
+
+```bash
+composer install
+cp .env.example .env
+php artisan key:generate
+npm install
+npm run build
+php artisan migrate --seed
+php artisan serve
+```
+
+Buka `http://localhost:8000`.
+
+**Akun demo** (password semua: `password`):
+
+| Username | Peran |
+| :--- | :--- |
+| `admin_konveksi` | ADMIN |
+| `admin_gudang` | ADMIN_GUDANG |
+| `admin_absensi` | ADMIN_ABSENSI |
+| `gudang` | GUDANG |
+| `mandor` | MANDOR |
+| `direksi` | DIREKSI |
+
+> Lokal memakai SQLite agar cepat jalan. Produksi memakai PostgreSQL 16+ sesuai
+> `docs/DEPLOYMENT_GUIDE.md`. Jalankan `php artisan migrate:fresh --seed` untuk reset data demo.
+
+---
+
 ## 📚 Dokumentasi Lengkap Proyek
 
 Dokumentasi spesifikasi produk, analisis rekayasa sistem, diagram permodelan, dan perancangan basis data telah disusun secara komprehensif:
 
 | Dokumen | Format / Lokasi | Deskripsi Singkat |
 | :--- | :--- | :--- |
-| **Product Requirements Document (PRD v1.6)** | [PRD_Sistem_Operasional_Konveksi.md](PRD_Sistem_Operasional_Konveksi.md) | Dokumen induk spesifikasi produk, OKR bisnis, metrik sukses, **27 kebutuhan fungsional** & non-fungsional, matriks RBAC **6 peran**, basis data PostgreSQL 16+, tumpukan teknologi resmi, **§7.8 keputusan bisnis terbuka**, dan roadmap 4 sprint + Sprint 0. |
+| **Product Requirements Document (PRD v1.7)** | [PRD_Sistem_Operasional_Konveksi.md](PRD_Sistem_Operasional_Konveksi.md) | Dokumen induk spesifikasi produk, OKR bisnis, metrik sukses, **27 kebutuhan fungsional** & non-fungsional, matriks RBAC **6 peran**, basis data PostgreSQL 16+, tumpukan teknologi resmi, **§7.8 keputusan bisnis terbuka**, dan roadmap 4 sprint + Sprint 0. |
 | **Perancangan Data & ERD (v1.2)** | [docs/DATABASE_DESIGN_ERD.md](docs/DATABASE_DESIGN_ERD.md) | CDM, ERD Mermaid, kamus data, dan DDL PostgreSQL 16+ untuk **48 tabel proyek + 5 tabel RBAC Spatie = 53 tabel** di 5 domain. Termasuk **jenjang/grade**, **tunjangan jabatan**, **SPK**, **upah borongan**, **kasbon**, **lot/celup**, **kalender kerja**, **tiga gudang**, dan **transfer stok**. |
 | **Use Case Diagram** | [docs/USE_CASE_DIAGRAM.md](docs/USE_CASE_DIAGRAM.md) | Pemetaan visual use case diagram berbasis Mermaid per batasan aktor (Admin, **Admin Gudang**, **Admin Absensi**, Staf Gudang, **Mandor**, Direksi) beserta relasi *include* & *extend*. |
 | **Use Case Specifications** | [docs/USE_CASE_SPECIFICATIONS.md](docs/USE_CASE_SPECIFICATIONS.md) | Uraian spesifikasi tabel untuk seluruh use case (Aktor, Pre-condition, Post-condition, Basic Path, dan Alternative Path). |
 | **Activity Diagrams** | [docs/ACTIVITY_DIAGRAMS.md](docs/ACTIVITY_DIAGRAMS.md) | Diagram aktivitas visual swimlane Mermaid menggambarkan alur interaksi Aktor vs Sistem, percabangan logika, validasi, dan locking data. |
+| **Rencana Development** | [docs/DEVELOPMENT_PLAN.md](docs/DEVELOPMENT_PLAN.md) | Peta eksekusi teknis: work breakdown per modul, urutan migrasi 53 tabel, seeder, strategi testing & CI, deployment, risiko, keputusan §7.8, dan go-live checklist. |
+| **Audit Implementasi & Keamanan** | [docs/AUDIT_IMPLEMENTASI_2026-12-10.md](docs/AUDIT_IMPLEMENTASI_2026-12-10.md) | Hasil audit kode, RBAC, payroll, inventori, UI browser, dependency, dan daftar gap yang belum boleh diklaim selesai. |
+| **Implementasi Fase 2** | [docs/PHASE_2_IMPLEMENTATION.md](docs/PHASE_2_IMPLEMENTATION.md) | Status penutupan gap: user, idempotency, kasbon, tarif borongan, PO/GR, void, PDF, CSV, notifikasi, dan CI PostgreSQL. |
+| **Audit Fase 2** | [docs/AUDIT_FASE_2_2026-12-11.md](docs/AUDIT_FASE_2_2026-12-11.md) | Audit ulang kode/UI Fase 2: gate test, browser per peran, temuan yang diperbaiki, sisa risiko, dan review Ponytail. |
 | **Panduan Deployment & Kesiapan VPS** | [docs/DEPLOYMENT_GUIDE.md](docs/DEPLOYMENT_GUIDE.md) | Panduan deployment kontainer produksi ke server `sidewa-vps` (Docker Multi-Stage, Coolify Git-Ops, Traefik Auto-SSL, Environment Variables, & Backup/Restore). |
 | **Review PRD oleh PM** | [docs/REVIEW_PRD_Inventory_dan_Penggajian.md](docs/REVIEW_PRD_Inventory_dan_Penggajian.md) | Review eksternal (@Sams): 18 temuan pada model domain payroll & inventori, celah kontrol Maker-Checker, konsistensi metrik, dan urutan sprint. |
 | **Audit Balik atas Review PM** | [docs/REVIEW_BALIK_ATAS_REVIEW_PM.md](docs/REVIEW_BALIK_ATAS_REVIEW_PM.md) | Verifikasi silang setiap klaim review ke PRD & DDL: 13 klaim terbukti, 2 meleset, 6 temuan kritis yang terlewat (skema ganda, constraint vs requirement, dialek MySQL). |
@@ -86,24 +122,24 @@ Finisher) disimpan terpisah di tabel `job_roles` dan **tidak** memberi hak akses
 
 Sistem dibangun menggunakan pendekatan arsitektur **Modern Monolith Terintegrasi** yang mengombinasikan keandalan transaksi backend dengan reaktivitas tinggi antarmuka pengguna:
 
-- **Arsitektur Utama:** Modern Integrated Monolith via **Laravel 11 + Inertia.js v2 + React**
-- **Backend Framework:** PHP 8.4+ / **Laravel 11.x**
+- **Arsitektur Utama:** Modern Integrated Monolith via **Laravel 13 + Inertia.js v2 + React**
+- **Backend Framework:** PHP 8.4+ / **Laravel 13.x**
   - **ORM & Locking:** Eloquent ORM dengan *Pessimistic Row Locking* (`SELECT ... FOR UPDATE`) & Database Transactions
   - **Otorisasi & Keamanan:** **`spatie/laravel-permission` v6** (RBAC 6 peran), HttpOnly Session Guard, Rate Limiting, Brute-Force Lockout, Policy larangan Admin↔Direksi
-  - **Idempotensi:** tabel `idempotency_keys` + kolom `idempotency_key` per dokumen untuk seluruh mutasi
-  - **Background Worker:** Laravel Queue & Jobs (Database / Redis Driver) untuk pemrosesan file CSV besar dan bulk PDF
+  - **Idempotensi:** tabel `idempotency_keys` & kolom `idempotency_key` tersedia; enforcement client-key masih backlog.
+  - **Background Worker:** Queue Laravel tersedia; impor CSV besar & bulk PDF belum diimplementasikan.
 - **Frontend SPA & UI:** **React 18 / 19 (TypeScript)**
   - **Client-Side Adapter:** `@inertiajs/react` v2 (navigasi SPA tanpa full page reload)
-  - **Styling:** Tailwind CSS v3/v4 + PostCSS
-  - **Sistem Komponen:** **Shadcn UI** (berbasis *Radix UI Primitives*, MIT)
-  - **Ikonografi:** Lucide React
-  - **Tabel Kompleks:** TanStack Table v8 (Data Table log presensi, mutasi persediaan, approval payroll)
-  - **Visualisasi Dasbor:** Recharts (analitik penggajian dan valuasi aset gudang Direksi)
+  - **Styling:** Tailwind CSS v3 + PostCSS
+  - **Sistem Komponen:** komponen internal berbasis Tailwind (belum migrasi ke Shadcn UI)
+  - **Ikonografi:** SVG inline
+  - **Tabel Kompleks:** tabel HTML native + utilitas Tailwind
+  - **Visualisasi Dasbor:** kartu KPI (Recharts belum dipakai)
   - **Responsif:** modul Gudang & Mandor wajib nyaman di ponsel (≥360 px), bukan hanya tablet
 - **Basis Data (Database):** **PostgreSQL 16+** (ACID Transactions, MVCC Concurrency, JSONB GIN Indexing, Check Constraints, **Exclusion Constraint** untuk anti-overlap periode payroll, **trigger immutability** untuk audit trail)
 - **Pengolahan Dokumen & Data:**
-  - **Generator Dokumen PDF:** `barryvdh/laravel-dompdf` (**rekomendasi**, hemat RAM) — `spatie/browsershot` hanya bila presisi cetak mutlak diperlukan
-  - **Ingestion & Export Excel/CSV:** `maatwebsite/excel` (Laravel Excel) / `openspout/openspout` (Streaming CSV parsing)
+  - **PDF:** `barryvdh/laravel-dompdf` untuk slip gaji, PO, SPK, dan Surat Jalan.
+  - **CSV/XLSX:** `openspout/openspout` untuk impor presensi dan ekspor payroll/audit.
 
 ---
 

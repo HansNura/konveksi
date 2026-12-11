@@ -38,3 +38,22 @@ temp/
 
 # Tooling / Local Agent Config
 .commandcode/
+
+# Laravel
+/vendor
+/public/build
+/public/hot
+/public/storage
+/storage/*.key
+/storage/pail
+/.phpunit.cache
+/.phpunit.result.cache
+/auth.json
+/bootstrap/cache/*
+/database/*.sqlite
+/database/*.sqlite-journal
+/.fleet
+/.nova
+/.zed
+Homestead.json
+Homestead.yaml

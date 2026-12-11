@@ -3,13 +3,14 @@
 
 | Metadata | Keterangan |
 | :--- | :--- |
-| **Versi Dokumen** | **1.2** — Penyesuaian PM: Jenjang/Grade, Tunjangan, Kasbon & Tiga Gudang |
-| **Versi Sebelumnya** | 1.1 (revisi pasca-review PM) |
+| **Versi Dokumen** | **1.3** — Fase 2: operasi output SPK & konsumsi kain |
+| **Versi Sebelumnya** | 1.2 (Jenjang/Grade, Tunjangan, Kasbon, Tiga Gudang) |
 | **Status** | Ready for Migration Authoring |
 | **Basis Data** | PostgreSQL 16+ |
 | **Tanggal Efektif** | 4 Desember 2026 |
 | **Changelog v1.1** | (1) **Satu sumber kebenaran**: kamus data §3 dan DDL §4 kini identik — tidak ada lagi nama kolom ganda. (2) Seluruh tipe data dikonversi dari dialek MySQL ke PostgreSQL asli. (3) **RBAC pindah ke `spatie/laravel-permission`**; tabel `roles` lama menjadi `job_roles`. (4) **Upah borongan masuk MVP**: tipe pegawai, tarif per operasi, dan rekonsiliasi SPK. (5) **Entitas SPK didefinisikan penuh** (`spk_productions`, `spk_items`, `spk_materials`, `spk_returns`, `spk_outputs`). (6) Status kehadiran **dipisah** menjadi kehadiran dan ketepatan waktu. (7) **Opname berbasis delta** dengan blind count. (8) **Idempotency key** benar-benar ada di DDL. (9) `delivery_orders` memakai **FK ke `customers`**. (10) Constraint `net_salary >= 0` dihapus, diganti modul kasbon. (11) Tambah `payroll_configs`, `item_vendor_histories`, `item_lots`, `work_calendars`, `cash_advances`, `document_sequences`. |
 | **Changelog v1.2** | Penyesuaian PM (Des 2026). **(1) Gaji dari jenjang/grade dinamis**: `salary_levels`, `salary_level_histories`, `employee_salary_histories`; `job_role_salary_histories` dihapus. **(2) Divisi & tunjangan jabatan**: `divisions`, `division_allowance_rates`. **(3) Tiga gudang + saldo per gudang**: `warehouses`, `inventory_stocks`, `warehouse_transfers`, `warehouse_transfer_items`; `current_stock` dihapus dari `inventory_items`. **(4) Kasbon dua metode** (`CICIL`/`LUNAS`). **(5) Kehadiran**: `absence_weight`, custom point override. **(6) Payroll**: snapshot jenjang/grade, tunjangan jabatan, potongan absen. **(7) Satuan Pack** dan kolom `warehouse_id` pada mutasi/GR/SPK/pengiriman/opname. |
+| **Changelog v1.3** | Fase 2 (Des 2026). **(1) `spk_outputs.operation`** (`POTONG/JAHIT/FINISHING/QC`) untuk upah borongan per operasi; hanya `JAHIT` menambah stok barang jadi. **(2) `spk_productions.standard_consumption_meter`** default 2,5 m/pcs, dapat dioverride per SPK untuk rekonsiliasi. |
 
 > **Catatan bagi pembaca:** §3 (kamus data) adalah **referensi lengkap** setiap kolom. §2 (ERD Mermaid)
 > hanya menampilkan kolom kunci dan kolom bisnis utama agar diagram terbaca; ketiadaan sebuah kolom di

@@ -1,0 +1,91 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: konveksi_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: pdo_pgsql, pgsql, mbstring, bcmath, gd, zip, intl
+          coverage: none
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install PHP dependencies
+        run: composer install --no-interaction --prefer-dist --no-blocking
+
+      - name: Prepare environment
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+          php artisan migrate:fresh --seed --force
+        env:
+          APP_ENV: testing
+          SEED_DEMO_PASSWORD: password
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: konveksi_test
+          DB_USERNAME: postgres
+          DB_PASSWORD: postgres
+          CACHE_STORE: array
+          SESSION_DRIVER: array
+          QUEUE_CONNECTION: sync
+
+      - name: Pint
+        run: php vendor/bin/pint --test
+
+      - name: Tests PostgreSQL
+        run: php artisan test --compact --configuration=phpunit.pgsql.xml
+        env:
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: konveksi_test
+          DB_USERNAME: postgres
+          DB_PASSWORD: postgres
+          SEED_DEMO_PASSWORD: password
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: ESLint
+        run: npx eslint resources/js --ext .js,.jsx,.ts,.tsx
+
+      - name: TypeScript & build
+        run: npm run build
+
+      - name: Composer audit
+        run: composer audit --locked
+
+      - name: npm audit
+        run: npm audit --omit=dev --audit-level=high
