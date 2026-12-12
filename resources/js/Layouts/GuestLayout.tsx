@@ -1,5 +1,6 @@
 import { isDark, toggleDark } from '@/lib/theme';
-import { Link } from '@inertiajs/react';
+import type { PageProps } from '@/types';
+import { Link, usePage } from '@inertiajs/react';
 import { Check, Moon, Scissors, ShieldCheck, Sun } from 'lucide-react';
 import { PropsWithChildren, useState } from 'react';
 
@@ -16,6 +17,8 @@ const tiles = [
 ];
 
 export default function Guest({ children }: PropsWithChildren) {
+    const { branding } = usePage<PageProps>().props;
+    const siteName = branding?.site_name || 'WildShell';
     const [dark, setDark] = useState<boolean>(() => isDark());
 
     const handleToggleTheme = () => setDark(toggleDark());
@@ -66,23 +69,31 @@ export default function Guest({ children }: PropsWithChildren) {
                             <Link
                                 href="/"
                                 className="flex items-center gap-3"
-                                aria-label="Konveksi ERP"
+                                aria-label={siteName}
                             >
-                                <span
-                                    className="grid h-10 w-10 place-items-center rounded-full shadow-sm"
-                                    style={{
-                                        background:
-                                            'linear-gradient(135deg,#E64819,#FF7648)',
-                                    }}
-                                >
-                                    <Scissors className="h-4 w-4 text-white" />
-                                </span>
+                                {branding?.logo_url ? (
+                                    <img
+                                        src={branding.logo_url}
+                                        alt={siteName}
+                                        className="h-10 w-10 rounded-full object-contain"
+                                    />
+                                ) : (
+                                    <span
+                                        className="grid h-10 w-10 place-items-center rounded-full shadow-sm"
+                                        style={{
+                                            background:
+                                                'linear-gradient(135deg,#E64819,#FF7648)',
+                                        }}
+                                    >
+                                        <Scissors className="h-4 w-4 text-white" />
+                                    </span>
+                                )}
                                 <span className="leading-none">
                                     <span className="display block text-lg font-bold tracking-tight">
-                                        Konveksi
+                                        {siteName}
                                     </span>
                                     <span className="mt-1 block text-[10px] text-white/50">
-                                        ERP Operasional
+                                        {branding?.tagline || 'ERP Operasional'}
                                     </span>
                                 </span>
                             </Link>
@@ -158,23 +169,31 @@ export default function Guest({ children }: PropsWithChildren) {
                     <Link
                         href="/"
                         className="mb-6 flex items-center gap-2.5 lg:hidden"
-                        aria-label="Konveksi ERP"
+                        aria-label={siteName}
                     >
-                        <span
-                            className="grid h-9 w-9 place-items-center rounded-full text-white shadow-sm"
-                            style={{
-                                background:
-                                    'linear-gradient(135deg,#E64819,#FF7648)',
-                            }}
-                        >
-                            <Scissors className="h-4 w-4" />
-                        </span>
+                        {branding?.logo_url ? (
+                            <img
+                                src={branding.logo_url}
+                                alt={siteName}
+                                className="h-9 w-9 rounded-full object-contain"
+                            />
+                        ) : (
+                            <span
+                                className="grid h-9 w-9 place-items-center rounded-full text-white shadow-sm"
+                                style={{
+                                    background:
+                                        'linear-gradient(135deg,#E64819,#FF7648)',
+                                }}
+                            >
+                                <Scissors className="h-4 w-4" />
+                            </span>
+                        )}
                         <span className="leading-none">
                             <span className="display t-strong block text-base font-bold">
-                                Konveksi
+                                {siteName}
                             </span>
                             <span className="t-muted mt-0.5 block text-[10px]">
-                                ERP Operasional
+                                {branding?.tagline || 'ERP Operasional'}
                             </span>
                         </span>
                     </Link>

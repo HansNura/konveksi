@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\AppSetting;
 use App\Models\Notification;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
@@ -31,9 +32,22 @@ class HandleInertiaRequests extends Middleware
     public function share(Request $request): array
     {
         $user = $request->user();
+        $branding = AppSetting::current();
 
         return [
             ...parent::share($request),
+            'branding' => [
+                'site_name' => $branding->site_name,
+                'company_name' => $branding->company_name,
+                'tagline' => $branding->tagline,
+                'address' => $branding->address,
+                'phone' => $branding->phone,
+                'email' => $branding->email,
+                'website' => $branding->website,
+                'primary_color' => $branding->primary_color,
+                'logo_url' => $branding->logo_path ? asset($branding->logo_path) : null,
+                'favicon_url' => $branding->favicon_path ? asset($branding->favicon_path) : null,
+            ],
             'auth' => [
                 'user' => $user ? [
                     'id' => $user->id,

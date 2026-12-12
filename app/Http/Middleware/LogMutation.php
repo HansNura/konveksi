@@ -6,6 +6,7 @@ use App\Models\AuditTrailLog;
 use Closure;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -20,7 +21,11 @@ class LogMutation
         }
 
         $payload = collect($request->except(['password', 'password_confirmation', '_token', '_method']))
-            ->map(fn ($value) => is_array($value) ? '[array]' : $value)
+            ->map(fn ($value) => match (true) {
+                $value instanceof UploadedFile => '[file] '.$value->getClientOriginalName(),
+                is_array($value) => '[array]',
+                default => $value,
+            })
             ->all();
 
         $model = collect($request->route()?->parameters() ?? [])

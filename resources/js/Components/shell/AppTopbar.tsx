@@ -1,5 +1,5 @@
-import type { User } from '@/types';
-import { Link } from '@inertiajs/react';
+import type { PageProps, User } from '@/types';
+import { Link, usePage } from '@inertiajs/react';
 import {
     Bell,
     ChevronDown,
@@ -129,29 +129,40 @@ export default function AppTopbar({
     onToggleDark: () => void;
     onSearch: () => void;
 }) {
+    const { branding } = usePage<PageProps>().props;
+    const siteName = branding?.site_name || 'WildShell';
+
     return (
         <header className="flex flex-wrap items-center justify-between gap-2.5">
             <div className="pill flex items-center gap-2.5 px-3 py-2 sm:pr-4">
                 <Link
                     href={route('dashboard')}
                     className="flex items-center gap-2.5"
-                    aria-label="Konveksi — beranda"
+                    aria-label={`${siteName} — beranda`}
                 >
-                    <span
-                        className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-white shadow-sm"
-                        style={{
-                            background:
-                                'linear-gradient(135deg,#E64819,#FF7648)',
-                        }}
-                    >
-                        <Scissors className="h-4 w-4" />
-                    </span>
+                    {branding?.logo_url ? (
+                        <img
+                            src={branding.logo_url}
+                            alt={siteName}
+                            className="h-9 w-9 shrink-0 rounded-full object-contain"
+                        />
+                    ) : (
+                        <span
+                            className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-white shadow-sm"
+                            style={{
+                                background:
+                                    'linear-gradient(135deg,#E64819,#FF7648)',
+                            }}
+                        >
+                            <Scissors className="h-4 w-4" />
+                        </span>
+                    )}
                     <span className="topbar-wordmark leading-none">
                         <span className="display t-strong block text-[17px] font-bold tracking-tight">
-                            Konveksi
+                            {siteName}
                         </span>
                         <span className="t-muted mt-0.5 block text-[10px]">
-                            ERP Operasional
+                            {branding?.tagline || 'ERP Operasional'}
                         </span>
                     </span>
                 </Link>

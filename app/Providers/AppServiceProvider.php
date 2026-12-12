@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Models\AppSetting;
 use App\Models\User;
 use App\Policies\UserPolicy;
 use Illuminate\Support\Facades\Gate;
@@ -24,6 +25,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        config(['app.name' => AppSetting::current()->site_name]);
         Gate::policy(User::class, UserPolicy::class);
         Gate::before(fn (?User $user) => $user?->isSuperAdmin() ? true : null);
         Password::defaults(

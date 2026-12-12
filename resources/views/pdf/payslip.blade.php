@@ -17,7 +17,7 @@
 <body>
     <div class="header">
         <h1>Slip Gaji</h1>
-        <div class="muted">Sistem Operasional Konveksi</div>
+        <div class="muted">{{ \App\Models\AppSetting::current()->company_name }}</div>
     </div>
 
     <table>

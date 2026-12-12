@@ -21,6 +21,7 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\PurchaseOrderController;
 use App\Http\Controllers\ReportExportController;
 use App\Http\Controllers\SalaryLevelController;
+use App\Http\Controllers\SettingController;
 use App\Http\Controllers\SpkController;
 use App\Http\Controllers\StockOpnameController;
 use App\Http\Controllers\UserController;
@@ -48,6 +49,8 @@ Route::middleware(['auth', 'force.password', 'session.timeout'])->group(function
 
     Route::middleware('role:ADMIN')->group(function () {
         Route::resource('users', UserController::class)->only(['index', 'update', 'destroy']);
+        Route::get('/settings', [SettingController::class, 'index'])->name('settings.index');
+        Route::put('/settings', [SettingController::class, 'update'])->name('settings.update');
         Route::post('/users', [UserController::class, 'store'])
             ->middleware('idempotent')->name('users.store');
         Route::post('/users/{user}/reset-password', [UserController::class, 'resetPassword'])

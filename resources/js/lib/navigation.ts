@@ -279,9 +279,9 @@ export function buildNavigation(roles: string[]): Navigation {
             ],
         },
         {
-            key: 'audit',
-            label: 'Audit',
-            icon: ShieldCheck,
+            key: 'sistem',
+            label: 'Sistem',
+            icon: Settings,
             items: [
                 item(
                     'audit',
@@ -290,6 +290,14 @@ export function buildNavigation(roles: string[]): Navigation {
                     ShieldCheck,
                     'audit.*',
                     (r) => any(r, ['ADMIN', 'DIREKSI']),
+                ),
+                item(
+                    'settings',
+                    'Brand & Identitas',
+                    'settings.index',
+                    Settings,
+                    'settings.*',
+                    (r) => any(r, ['ADMIN']),
                 ),
             ],
         },

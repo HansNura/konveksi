@@ -54,9 +54,7 @@ export default function MobileSheet({
                         <h2 className="display t-strong text-lg font-bold">
                             Semua Modul
                         </h2>
-                        <p className="t-muted mt-0.5 text-xs">
-                            Navigasi cepat Konveksi ERP
-                        </p>
+                        <p className="t-muted mt-0.5 text-xs">Navigasi cepat</p>
                     </div>
                     <button
                         type="button"

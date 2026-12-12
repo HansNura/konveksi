@@ -1,10 +1,14 @@
+@php($branding = \App\Models\AppSetting::current())
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
 
-        <title inertia>{{ config('app.name', 'Laravel') }}</title>
+        <title inertia>{{ $branding->site_name }}</title>
+        <link rel="icon" href="{{ $branding->favicon_path ? asset($branding->favicon_path) : asset('favicon.ico') }}">
+        <style>:root { --brand: {{ $branding->primary_color }}; }</style>
+        <script>window.__APP_NAME__ = @json($branding->site_name);</script>
 
         <!-- Fonts -->
         <link rel="preconnect" href="https://fonts.bunny.net">
