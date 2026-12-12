@@ -1,16 +1,24 @@
+import ChartBars from '@/Components/ui/ChartBars';
 import ConfirmDialog from '@/Components/ui/ConfirmDialog';
+import CountUp from '@/Components/ui/CountUp';
 import EmptyState from '@/Components/ui/EmptyState';
 import Field from '@/Components/ui/Field';
+import FilterBar, {
+    FilterReset,
+    FilterSelect,
+} from '@/Components/ui/FilterBar';
 import FormDialog from '@/Components/ui/FormDialog';
+import KpiGrid from '@/Components/ui/KpiGrid';
 import PageHeader from '@/Components/ui/PageHeader';
 import SectionHeader from '@/Components/ui/SectionHeader';
+import StatCard from '@/Components/ui/StatCard';
 import TablePagination from '@/Components/ui/TablePagination';
 import TableSearch, { useDebouncedValue } from '@/Components/ui/TableSearch';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { today } from '@/lib/date';
 import { usePagination } from '@/lib/usePagination';
 import { Head, router, useForm } from '@inertiajs/react';
-import { Plus, Users } from 'lucide-react';
+import { Briefcase, Plus, UserCheck, Users } from 'lucide-react';
 import { FormEvent, useMemo, useState } from 'react';
 
 type Option = {
@@ -76,6 +84,9 @@ export default function EmployeesIndex({
     const [division, setDivision] = useState('');
     const [role, setRole] = useState('');
     const [active, setActive] = useState('');
+    const [scheme, setScheme] = useState('');
+    const [employment, setEmployment] = useState('');
+    const [level, setLevel] = useState('');
     const { data, setData, post, put, processing, errors, reset } =
         useForm(empty);
 
@@ -83,7 +94,7 @@ export default function EmployeesIndex({
     const divisions = useMemo(
         () =>
             [...new Set(employees.map((employee) => employee.division))]
-                .filter(Boolean)
+                .filter((value): value is string => Boolean(value))
                 .sort(),
         [employees],
     );
@@ -105,11 +116,61 @@ export default function EmployeesIndex({
             if (role && employee.job_role !== role) return false;
             if (active === '1' && !employee.is_active) return false;
             if (active === '0' && employee.is_active) return false;
+            if (scheme && employee.pay_scheme !== scheme) return false;
+            if (employment && employee.employment_status !== employment) {
+                return false;
+            }
+            if (level && employee.salary_level !== level) return false;
 
             return true;
         });
-    }, [employees, debouncedQuery, division, role, active]);
+    }, [
+        employees,
+        debouncedQuery,
+        division,
+        role,
+        active,
+        scheme,
+        employment,
+        level,
+    ]);
     const pagination = usePagination(filtered);
+    const activeCount = employees.filter(
+        (employee) => employee.is_active,
+    ).length;
+    const supervisorCount = employees.filter(
+        (employee) => employee.position_level === 'PJ_SPV',
+    ).length;
+    const divisionChart = divisions.map((divisionName) => ({
+        label: divisionName,
+        values: [
+            {
+                value: employees.filter(
+                    (employee) => employee.division === divisionName,
+                ).length,
+                kind: 'brand' as const,
+            },
+        ],
+    }));
+    const activeFilters = [
+        query.trim(),
+        division,
+        role,
+        active,
+        scheme,
+        employment,
+        level,
+    ].filter(Boolean).length;
+
+    const resetFilters = () => {
+        setQuery('');
+        setDivision('');
+        setRole('');
+        setActive('');
+        setScheme('');
+        setEmployment('');
+        setLevel('');
+    };
 
     const closeForm = () => {
         setFormOpen(false);
@@ -200,57 +261,130 @@ export default function EmployeesIndex({
             />
 
             <div className="flex flex-col gap-5">
+                <KpiGrid>
+                    <StatCard
+                        label="Total pegawai"
+                        value={<CountUp value={employees.length} />}
+                        icon={Users}
+                        tone="brand"
+                    />
+                    <StatCard
+                        label="Aktif"
+                        value={<CountUp value={activeCount} />}
+                        icon={UserCheck}
+                        tone="ok"
+                        hint={`${employees.length - activeCount} nonaktif`}
+                    />
+                    <StatCard
+                        label="PJ / SPV"
+                        value={<CountUp value={supervisorCount} />}
+                        icon={Briefcase}
+                        tone="info"
+                    />
+                    <StatCard
+                        label="Divisi"
+                        value={<CountUp value={divisions.length} />}
+                        icon={Briefcase}
+                        tone="violet"
+                    />
+                </KpiGrid>
+
+                {divisionChart.length > 0 && (
+                    <section className="card p-5 sm:p-6">
+                        <div className="mb-3">
+                            <h2 className="display t-strong text-base font-bold">
+                                Headcount per Divisi
+                            </h2>
+                            <p className="t-muted mt-0.5 text-xs">
+                                Distribusi pegawai aktif dan nonaktif.
+                            </p>
+                        </div>
+                        <ChartBars data={divisionChart} height={170} />
+                    </section>
+                )}
+
                 <section className="card min-w-0 p-5 sm:p-6">
                     <SectionHeader
                         title="Daftar Pegawai"
                         description={`${filtered.length} dari ${employees.length} pegawai`}
                     />
 
-                    <div className="mb-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                    <FilterBar
+                        columns={5}
+                        action={
+                            <FilterReset
+                                onClick={resetFilters}
+                                activeCount={activeFilters}
+                            />
+                        }
+                    >
                         <TableSearch
                             value={query}
                             onChange={setQuery}
                             placeholder="Cari nama, NIP, PIN…"
                         />
-                        <select
-                            className="select"
-                            aria-label="Filter divisi"
+                        <FilterSelect
+                            label="Filter divisi"
                             value={division}
-                            onChange={(event) =>
-                                setDivision(event.target.value)
-                            }
-                        >
-                            <option value="">Semua divisi</option>
-                            {divisions.map((name) => (
-                                <option key={name} value={name}>
-                                    {name}
-                                </option>
-                            ))}
-                        </select>
-                        <select
-                            className="select"
-                            aria-label="Filter role jabatan"
+                            onChange={setDivision}
+                            allLabel="Semua divisi"
+                            options={divisions.map((name) => ({
+                                value: name,
+                                label: name,
+                            }))}
+                        />
+                        <FilterSelect
+                            label="Filter role jabatan"
                             value={role}
-                            onChange={(event) => setRole(event.target.value)}
-                        >
-                            <option value="">Semua role</option>
-                            {jobRoles.map((jobRole) => (
-                                <option key={jobRole.id} value={jobRole.name}>
-                                    {jobRole.name}
-                                </option>
-                            ))}
-                        </select>
-                        <select
-                            className="select"
-                            aria-label="Filter status aktif"
+                            onChange={setRole}
+                            allLabel="Semua role"
+                            options={jobRoles.map((jobRole) => ({
+                                value: jobRole.name,
+                                label: jobRole.name,
+                            }))}
+                        />
+                        <FilterSelect
+                            label="Filter status aktif"
                             value={active}
-                            onChange={(event) => setActive(event.target.value)}
-                        >
-                            <option value="">Semua status</option>
-                            <option value="1">Aktif</option>
-                            <option value="0">Nonaktif</option>
-                        </select>
-                    </div>
+                            onChange={setActive}
+                            allLabel="Semua status"
+                            options={[
+                                { value: '1', label: 'Aktif' },
+                                { value: '0', label: 'Nonaktif' },
+                            ]}
+                        />
+                        <FilterSelect
+                            label="Filter skema bayar"
+                            value={scheme}
+                            onChange={setScheme}
+                            allLabel="Semua skema"
+                            options={[
+                                'BULANAN',
+                                'HARIAN',
+                                'BORONGAN',
+                                'CAMPURAN',
+                            ].map((value) => ({ value, label: value }))}
+                        />
+                        <FilterSelect
+                            label="Filter status kerja"
+                            value={employment}
+                            onChange={setEmployment}
+                            allLabel="Semua status kerja"
+                            options={['TRAINING', 'UJICOBA', 'LANJUTAN'].map(
+                                (value) => ({ value, label: value }),
+                            )}
+                        />
+                        <FilterSelect
+                            label="Filter grade"
+                            value={level}
+                            onChange={setLevel}
+                            allLabel="Semua grade"
+                            options={salaryLevels.map((salaryLevel) => ({
+                                value: salaryLevel.name,
+                                label: salaryLevel.name,
+                            }))}
+                        />
+                    </FilterBar>
 
                     <p className="table-hint">
                         Geser ke samping untuk kolom lain →
@@ -387,7 +521,7 @@ export default function EmployeesIndex({
                                     </tr>
                                 ))}
 
-                                {employees.length === 0 && (
+                                {filtered.length === 0 && (
                                     <tr>
                                         <td colSpan={6}>
                                             <EmptyState

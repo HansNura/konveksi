@@ -26,8 +26,9 @@ class AttendanceImportController extends Controller
                 ->get(['id', 'nip', 'full_name']),
             'unmapped' => UnmappedAttendanceLog::where('is_resolved', false)
                 ->latest('scan_time')
-                ->limit(25)
+                ->limit(200)
                 ->get(),
+            'unmapped_total' => UnmappedAttendanceLog::where('is_resolved', false)->count(),
         ]);
     }
 

@@ -1,15 +1,25 @@
+import ChartBars from '@/Components/ui/ChartBars';
 import ConfirmDialog from '@/Components/ui/ConfirmDialog';
 import CountUp from '@/Components/ui/CountUp';
 import EmptyState from '@/Components/ui/EmptyState';
 import Field from '@/Components/ui/Field';
+import FilterBar, {
+    FilterReset,
+    FilterSelect,
+} from '@/Components/ui/FilterBar';
 import PageHeader from '@/Components/ui/PageHeader';
 import StatCard from '@/Components/ui/StatCard';
+import TablePagination from '@/Components/ui/TablePagination';
+import TableSearch, { useDebouncedValue } from '@/Components/ui/TableSearch';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
-import { percent, rupiah, shortDate } from '@/lib/format';
+import { compactRupiah, percent, rupiah, shortDate } from '@/lib/format';
 import { payrollStatus } from '@/lib/payrollStatus';
+import { usePagination } from '@/lib/usePagination';
 import { Head, router, useForm } from '@inertiajs/react';
 import {
     Check,
+    Clock,
+    Coins,
     Download,
     FileArchive,
     FileText,
@@ -20,7 +30,7 @@ import {
     Wallet,
     X,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 
 type Item = {
     id: number;
@@ -95,6 +105,103 @@ export default function PayrollShow({
         'submit' | 'approve' | 'paid' | null
     >(null);
     const rejectForm = useForm({ rejection_notes: '' });
+    const [query, setQuery] = useState('');
+    const [divisionFilter, setDivisionFilter] = useState('');
+    const [levelFilter, setLevelFilter] = useState('');
+    const [negativeOnly, setNegativeOnly] = useState(false);
+    const [carryOnly, setCarryOnly] = useState(false);
+
+    const divisions = useMemo(
+        () =>
+            [...new Set(payroll.items.map((item) => item.division))]
+                .filter((value): value is string => Boolean(value))
+                .sort(),
+        [payroll.items],
+    );
+    const levels = useMemo(
+        () =>
+            [...new Set(payroll.items.map((item) => item.salary_level))]
+                .filter((value): value is string => Boolean(value))
+                .sort(),
+        [payroll.items],
+    );
+    const debouncedQuery = useDebouncedValue(query);
+    const filteredItems = useMemo(() => {
+        const needle = debouncedQuery.trim().toLowerCase();
+
+        return payroll.items.filter((item) => {
+            if (
+                needle &&
+                ![item.employee, item.nip].some((value) =>
+                    value.toLowerCase().includes(needle),
+                )
+            ) {
+                return false;
+            }
+            if (divisionFilter && item.division !== divisionFilter) {
+                return false;
+            }
+            if (levelFilter && item.salary_level !== levelFilter) return false;
+            if (negativeOnly && item.net_salary >= 0) return false;
+            if (carryOnly && item.carry_forward_debt <= 0) return false;
+
+            return true;
+        });
+    }, [
+        payroll.items,
+        debouncedQuery,
+        divisionFilter,
+        levelFilter,
+        negativeOnly,
+        carryOnly,
+    ]);
+    const pagination = usePagination(filteredItems);
+    const totalOvertime = payroll.items.reduce(
+        (total, item) => total + item.overtime_amount,
+        0,
+    );
+    const totalPieceRate = payroll.items.reduce(
+        (total, item) => total + item.piece_rate_amount,
+        0,
+    );
+    const totalCashAdvance = payroll.items.reduce(
+        (total, item) => total + item.cash_advance_deduction,
+        0,
+    );
+    const totalCarryForward = payroll.items.reduce(
+        (total, item) => total + item.carry_forward_debt,
+        0,
+    );
+    const negativeCount = payroll.items.filter(
+        (item) => item.net_salary < 0,
+    ).length;
+    const divisionChart = divisions.map((division) => ({
+        label: division,
+        values: [
+            {
+                value: payroll.items
+                    .filter((item) => item.division === division)
+                    .reduce((total, item) => total + item.net_salary, 0),
+                kind: 'brand' as const,
+            },
+        ],
+    }));
+    const activeFilters = [
+        query.trim(),
+        divisionFilter,
+        levelFilter,
+        negativeOnly ? 'negative' : '',
+        carryOnly ? 'carry' : '',
+    ].filter(Boolean).length;
+
+    const resetFilters = () => {
+        setQuery('');
+        setDivisionFilter('');
+        setLevelFilter('');
+        setNegativeOnly(false);
+        setCarryOnly(false);
+    };
+
     const status = payrollStatus[payroll.status] ?? {
         label: payroll.status,
         className: 'chip chip-neutral',
@@ -373,6 +480,73 @@ export default function PayrollShow({
                 />
             </div>
 
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <StatCard
+                    label="Total lembur"
+                    value={
+                        <CountUp value={totalOvertime} format={compactRupiah} />
+                    }
+                    icon={Clock}
+                    tone="info"
+                    compact
+                />
+                <StatCard
+                    label="Total borongan"
+                    value={
+                        <CountUp
+                            value={totalPieceRate}
+                            format={compactRupiah}
+                        />
+                    }
+                    icon={Coins}
+                    tone="violet"
+                    compact
+                />
+                <StatCard
+                    label="Kasbon dipotong"
+                    value={
+                        <CountUp
+                            value={totalCashAdvance}
+                            format={compactRupiah}
+                        />
+                    }
+                    icon={Wallet}
+                    tone="warn"
+                    compact
+                />
+                <StatCard
+                    label="Hutang bawa"
+                    value={
+                        <CountUp
+                            value={totalCarryForward}
+                            format={compactRupiah}
+                        />
+                    }
+                    icon={TrendingDown}
+                    tone={totalCarryForward > 0 ? 'bad' : 'ok'}
+                    compact
+                    hint={`${negativeCount} gaji minus`}
+                />
+            </div>
+
+            {divisionChart.length > 0 && (
+                <section className="card p-5 sm:p-6">
+                    <div className="mb-3">
+                        <h2 className="display t-strong text-base font-bold">
+                            Net per Divisi
+                        </h2>
+                        <p className="t-muted mt-0.5 text-xs">
+                            Kontribusi take home pay periode ini.
+                        </p>
+                    </div>
+                    <ChartBars
+                        data={divisionChart}
+                        height={170}
+                        format={compactRupiah}
+                    />
+                </section>
+            )}
+
             {rejecting && (
                 <div className="card space-y-3 p-5">
                     <div>
@@ -445,9 +619,66 @@ export default function PayrollShow({
                         </p>
                     </div>
                     <span className="chip chip-neutral">
-                        {payroll.items.length} pegawai
+                        {filteredItems.length} dari {payroll.items.length}{' '}
+                        pegawai
                     </span>
                 </div>
+
+                <FilterBar
+                    columns={5}
+                    action={
+                        <FilterReset
+                            onClick={resetFilters}
+                            activeCount={activeFilters}
+                        />
+                    }
+                >
+                    <TableSearch
+                        value={query}
+                        onChange={setQuery}
+                        placeholder="Cari nama atau NIP…"
+                    />
+                    <FilterSelect
+                        label="Filter divisi"
+                        value={divisionFilter}
+                        onChange={setDivisionFilter}
+                        allLabel="Semua divisi"
+                        options={divisions.map((division) => ({
+                            value: division,
+                            label: division,
+                        }))}
+                    />
+                    <FilterSelect
+                        label="Filter grade"
+                        value={levelFilter}
+                        onChange={setLevelFilter}
+                        allLabel="Semua grade"
+                        options={levels.map((level) => ({
+                            value: level,
+                            label: level,
+                        }))}
+                    />
+                    <label className="flex items-center gap-2 px-2 text-xs">
+                        <input
+                            type="checkbox"
+                            checked={negativeOnly}
+                            onChange={(event) =>
+                                setNegativeOnly(event.target.checked)
+                            }
+                        />
+                        Gaji minus
+                    </label>
+                    <label className="flex items-center gap-2 px-2 text-xs">
+                        <input
+                            type="checkbox"
+                            checked={carryOnly}
+                            onChange={(event) =>
+                                setCarryOnly(event.target.checked)
+                            }
+                        />
+                        Hutang bawa
+                    </label>
+                </FilterBar>
 
                 <p className="table-hint">
                     Geser ke samping untuk kolom lain →
@@ -489,7 +720,7 @@ export default function PayrollShow({
                             </tr>
                         </thead>
                         <tbody>
-                            {payroll.items.map((item) => (
+                            {pagination.paged.map((item) => (
                                 <tr key={item.id}>
                                     <td className="whitespace-nowrap">
                                         <div className="flex items-center gap-2.5">
@@ -588,7 +819,7 @@ export default function PayrollShow({
                                     </td>
                                 </tr>
                             ))}
-                            {payroll.items.length === 0 && (
+                            {filteredItems.length === 0 && (
                                 <tr>
                                     <td colSpan={12}>
                                         <EmptyState
@@ -602,6 +833,16 @@ export default function PayrollShow({
                         </tbody>
                     </table>
                 </div>
+                <TablePagination
+                    page={pagination.page}
+                    pageCount={pagination.pageCount}
+                    total={pagination.total}
+                    perPage={pagination.perPage}
+                    start={pagination.start}
+                    onPageChange={pagination.setPage}
+                    onPerPageChange={pagination.setPerPage}
+                    label="pegawai"
+                />
             </section>
 
             <ConfirmDialog

@@ -1,12 +1,22 @@
+import CountUp from '@/Components/ui/CountUp';
 import EmptyState from '@/Components/ui/EmptyState';
 import Field from '@/Components/ui/Field';
+import FilterBar, {
+    FilterReset,
+    FilterSelect,
+} from '@/Components/ui/FilterBar';
 import FormDialog from '@/Components/ui/FormDialog';
+import KpiGrid from '@/Components/ui/KpiGrid';
 import PageHeader from '@/Components/ui/PageHeader';
 import SectionHeader from '@/Components/ui/SectionHeader';
+import StatCard from '@/Components/ui/StatCard';
+import TablePagination from '@/Components/ui/TablePagination';
+import TableSearch, { useDebouncedValue } from '@/Components/ui/TableSearch';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
+import { usePagination } from '@/lib/usePagination';
 import { Head, useForm } from '@inertiajs/react';
-import { Plus, Store, Users } from 'lucide-react';
-import { FormEvent, useState } from 'react';
+import { Handshake, Plus, Store, Users } from 'lucide-react';
+import { FormEvent, useMemo, useState } from 'react';
 
 type Vendor = {
     id: number;
@@ -44,6 +54,75 @@ export default function PartnersIndex({
     const [editingCustomer, setEditingCustomer] = useState<Customer | null>(
         null,
     );
+    const [query, setQuery] = useState('');
+    const [statusFilter, setStatusFilter] = useState('');
+    const [termFilter, setTermFilter] = useState('');
+
+    const debouncedQuery = useDebouncedValue(query);
+    const filteredVendors = useMemo(() => {
+        const needle = debouncedQuery.trim().toLowerCase();
+
+        return vendors.filter((vendor) => {
+            if (
+                needle &&
+                ![vendor.code, vendor.name, vendor.pic_name, vendor.phone]
+                    .filter(Boolean)
+                    .some((value) =>
+                        String(value).toLowerCase().includes(needle),
+                    )
+            ) {
+                return false;
+            }
+            if (statusFilter === '1' && !vendor.is_active) return false;
+            if (statusFilter === '0' && vendor.is_active) return false;
+            if (termFilter && vendor.term_of_payment !== termFilter) {
+                return false;
+            }
+
+            return true;
+        });
+    }, [vendors, debouncedQuery, statusFilter, termFilter]);
+    const filteredCustomers = useMemo(() => {
+        const needle = debouncedQuery.trim().toLowerCase();
+
+        return customers.filter((customer) => {
+            if (
+                needle &&
+                ![
+                    customer.code,
+                    customer.name,
+                    customer.pic_name,
+                    customer.phone,
+                ]
+                    .filter(Boolean)
+                    .some((value) =>
+                        String(value).toLowerCase().includes(needle),
+                    )
+            ) {
+                return false;
+            }
+            if (statusFilter === '1' && !customer.is_active) return false;
+            if (statusFilter === '0' && customer.is_active) return false;
+
+            return true;
+        });
+    }, [customers, debouncedQuery, statusFilter]);
+    const vendorPagination = usePagination(filteredVendors);
+    const customerPagination = usePagination(filteredCustomers);
+    const activeVendors = vendors.filter((vendor) => vendor.is_active).length;
+    const activeCustomers = customers.filter(
+        (customer) => customer.is_active,
+    ).length;
+    const activeFilters = [query.trim(), statusFilter, termFilter].filter(
+        Boolean,
+    ).length;
+
+    const resetFilters = () => {
+        setQuery('');
+        setStatusFilter('');
+        setTermFilter('');
+    };
+
     const vendorForm = useForm({
         code: '',
         name: '',
@@ -164,6 +243,88 @@ export default function PartnersIndex({
                 breadcrumb={[{ label: 'Inventori' }, { label: 'Mitra' }]}
             />
 
+            <KpiGrid>
+                <StatCard
+                    label="Vendor"
+                    value={<CountUp value={vendors.length} />}
+                    icon={Store}
+                    tone="brand"
+                    hint={`${activeVendors} aktif`}
+                />
+                <StatCard
+                    label="Pelanggan"
+                    value={<CountUp value={customers.length} />}
+                    icon={Users}
+                    tone="info"
+                    hint={`${activeCustomers} aktif`}
+                />
+                <StatCard
+                    label="Mitra aktif"
+                    value={<CountUp value={activeVendors + activeCustomers} />}
+                    icon={Handshake}
+                    tone="ok"
+                />
+                <StatCard
+                    label="Tanpa kontak"
+                    value={
+                        <CountUp
+                            value={
+                                vendors.filter(
+                                    (vendor) =>
+                                        !vendor.phone && !vendor.pic_name,
+                                ).length +
+                                customers.filter(
+                                    (customer) =>
+                                        !customer.phone && !customer.pic_name,
+                                ).length
+                            }
+                        />
+                    }
+                    icon={Users}
+                    tone="warn"
+                />
+            </KpiGrid>
+
+            <section className="card p-5 sm:p-6">
+                <FilterBar
+                    columns={4}
+                    action={
+                        <FilterReset
+                            onClick={resetFilters}
+                            activeCount={activeFilters}
+                        />
+                    }
+                >
+                    <TableSearch
+                        value={query}
+                        onChange={setQuery}
+                        placeholder="Cari nama, kode, PIC, telepon…"
+                    />
+                    <FilterSelect
+                        label="Filter status mitra"
+                        value={statusFilter}
+                        onChange={setStatusFilter}
+                        allLabel="Semua status"
+                        options={[
+                            { value: '1', label: 'Aktif' },
+                            { value: '0', label: 'Nonaktif' },
+                        ]}
+                    />
+                    <FilterSelect
+                        label="Filter termin vendor"
+                        value={termFilter}
+                        onChange={setTermFilter}
+                        allLabel="Semua termin"
+                        options={[
+                            { value: 'CASH', label: 'CASH' },
+                            { value: 'TEMPO 14', label: 'TEMPO 14' },
+                            { value: 'TEMPO 30', label: 'TEMPO 30' },
+                            { value: 'TEMPO 45', label: 'TEMPO 45' },
+                        ]}
+                    />
+                </FilterBar>
+            </section>
+
             <div className="grid items-start gap-5 xl:grid-cols-2">
                 <section className="card min-w-0 p-5 sm:p-6">
                     <SectionHeader
@@ -172,7 +333,7 @@ export default function PartnersIndex({
                         action={
                             <>
                                 <span className="chip chip-neutral">
-                                    {vendors.length} vendor
+                                    {filteredVendors.length} vendor
                                 </span>
                                 {canManage && (
                                     <button
@@ -205,7 +366,7 @@ export default function PartnersIndex({
                                 </tr>
                             </thead>
                             <tbody>
-                                {vendors.map((vendor) => (
+                                {vendorPagination.paged.map((vendor) => (
                                     <tr key={vendor.id}>
                                         <td>
                                             <p className="t-strong font-semibold">
@@ -253,7 +414,7 @@ export default function PartnersIndex({
                                     </tr>
                                 ))}
 
-                                {vendors.length === 0 && (
+                                {filteredVendors.length === 0 && (
                                     <tr>
                                         <td colSpan={4}>
                                             <EmptyState
@@ -267,6 +428,16 @@ export default function PartnersIndex({
                             </tbody>
                         </table>
                     </div>
+                    <TablePagination
+                        page={vendorPagination.page}
+                        pageCount={vendorPagination.pageCount}
+                        total={vendorPagination.total}
+                        perPage={vendorPagination.perPage}
+                        start={vendorPagination.start}
+                        onPageChange={vendorPagination.setPage}
+                        onPerPageChange={vendorPagination.setPerPage}
+                        label="vendor"
+                    />
                 </section>
 
                 <section className="card min-w-0 p-5 sm:p-6">
@@ -276,7 +447,7 @@ export default function PartnersIndex({
                         action={
                             <>
                                 <span className="chip chip-neutral">
-                                    {customers.length} pelanggan
+                                    {filteredCustomers.length} pelanggan
                                 </span>
                                 {canManage && (
                                     <button
@@ -309,7 +480,7 @@ export default function PartnersIndex({
                                 </tr>
                             </thead>
                             <tbody>
-                                {customers.map((customer) => (
+                                {customerPagination.paged.map((customer) => (
                                     <tr key={customer.id}>
                                         <td>
                                             <p className="t-strong font-semibold">
@@ -359,7 +530,7 @@ export default function PartnersIndex({
                                     </tr>
                                 ))}
 
-                                {customers.length === 0 && (
+                                {filteredCustomers.length === 0 && (
                                     <tr>
                                         <td colSpan={4}>
                                             <EmptyState
@@ -373,6 +544,16 @@ export default function PartnersIndex({
                             </tbody>
                         </table>
                     </div>
+                    <TablePagination
+                        page={customerPagination.page}
+                        pageCount={customerPagination.pageCount}
+                        total={customerPagination.total}
+                        perPage={customerPagination.perPage}
+                        start={customerPagination.start}
+                        onPageChange={customerPagination.setPage}
+                        onPerPageChange={customerPagination.setPerPage}
+                        label="pelanggan"
+                    />
                 </section>
             </div>
 

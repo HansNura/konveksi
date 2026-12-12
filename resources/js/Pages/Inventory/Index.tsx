@@ -1,10 +1,19 @@
+import ChartBars from '@/Components/ui/ChartBars';
 import ConfirmDialog from '@/Components/ui/ConfirmDialog';
+import CountUp from '@/Components/ui/CountUp';
 import EmptyState from '@/Components/ui/EmptyState';
 import Field from '@/Components/ui/Field';
+import FilterBar, {
+    FilterReset,
+    FilterSelect,
+} from '@/Components/ui/FilterBar';
 import FormDialog from '@/Components/ui/FormDialog';
+import KpiGrid from '@/Components/ui/KpiGrid';
 import PageHeader from '@/Components/ui/PageHeader';
 import SectionHeader from '@/Components/ui/SectionHeader';
+import StatCard from '@/Components/ui/StatCard';
 import TablePagination from '@/Components/ui/TablePagination';
+import TableSearch, { useDebouncedValue } from '@/Components/ui/TableSearch';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { today } from '@/lib/date';
 import { usePagination } from '@/lib/usePagination';
@@ -12,9 +21,11 @@ import { Head, router, useForm } from '@inertiajs/react';
 import {
     ArrowLeftRight,
     BookOpen,
+    Boxes,
     Download,
     PackageSearch,
     Plus,
+    TriangleAlert,
 } from 'lucide-react';
 import { FormEvent, useMemo, useState } from 'react';
 
@@ -92,6 +103,52 @@ export default function InventoryIndex({
     const [ledgerType, setLedgerType] = useState('');
     const [ledgerFrom, setLedgerFrom] = useState('');
     const [ledgerTo, setLedgerTo] = useState('');
+    const [stockQuery, setStockQuery] = useState('');
+    const [stockCategory, setStockCategory] = useState('');
+    const [lowOnly, setLowOnly] = useState(false);
+
+    const debouncedStockQuery = useDebouncedValue(stockQuery);
+    const filteredItems = useMemo(() => {
+        const needle = debouncedStockQuery.trim().toLowerCase();
+
+        return items.filter((item) => {
+            if (
+                needle &&
+                ![item.sku, item.name].some((value) =>
+                    value.toLowerCase().includes(needle),
+                )
+            ) {
+                return false;
+            }
+            if (stockCategory && item.category !== stockCategory) return false;
+            if (
+                lowOnly &&
+                !item.stocks.some((stock) => stock.qty <= item.reorder_point)
+            ) {
+                return false;
+            }
+
+            return true;
+        });
+    }, [items, debouncedStockQuery, stockCategory, lowOnly]);
+    const stockPagination = usePagination(filteredItems);
+    const lowStockCount = items.filter((item) =>
+        item.stocks.some((stock) => stock.qty <= item.reorder_point),
+    ).length;
+    const zeroStockCount = items.filter((item) =>
+        item.stocks.every((stock) => stock.qty <= 0),
+    ).length;
+    const activeStockFilters = [
+        stockQuery.trim(),
+        stockCategory,
+        lowOnly ? 'low' : '',
+    ].filter(Boolean).length;
+
+    const resetStockFilters = () => {
+        setStockQuery('');
+        setStockCategory('');
+        setLowOnly(false);
+    };
 
     const filteredLedger = useMemo(
         () =>
@@ -112,6 +169,35 @@ export default function InventoryIndex({
         [ledger, ledgerCategory, ledgerType, ledgerFrom, ledgerTo],
     );
     const ledgerPagination = usePagination(filteredLedger);
+    const ledgerIn = filteredLedger.reduce(
+        (total, row) => total + row.qty_in,
+        0,
+    );
+    const ledgerOut = filteredLedger.reduce(
+        (total, row) => total + row.qty_out,
+        0,
+    );
+    const ledgerChart = Object.entries(
+        filteredLedger.reduce<Record<string, { in: number; out: number }>>(
+            (groups, row) => {
+                const day = row.created_at.slice(0, 10);
+                groups[day] ??= { in: 0, out: 0 };
+                groups[day].in += row.qty_in;
+                groups[day].out += row.qty_out;
+                return groups;
+            },
+            {},
+        ),
+    )
+        .sort(([a], [b]) => a.localeCompare(b))
+        .slice(-7)
+        .map(([day, value]) => ({
+            label: day.slice(5),
+            values: [
+                { value: value.in, kind: 'brand' as const, name: 'Masuk' },
+                { value: value.out, kind: 'ink' as const, name: 'Keluar' },
+            ],
+        }));
     const [itemOpen, setItemOpen] = useState(false);
     const [transferOpen, setTransferOpen] = useState(false);
 
@@ -245,11 +331,86 @@ export default function InventoryIndex({
             />
 
             <div className="flex flex-col gap-5">
+                <KpiGrid>
+                    <StatCard
+                        label="Total SKU"
+                        value={<CountUp value={items.length} />}
+                        icon={Boxes}
+                        tone="brand"
+                        hint={`${warehouses.length} gudang`}
+                    />
+                    <StatCard
+                        label="Di bawah reorder"
+                        value={<CountUp value={lowStockCount} />}
+                        icon={TriangleAlert}
+                        tone="warn"
+                    />
+                    <StatCard
+                        label="Stok nol"
+                        value={<CountUp value={zeroStockCount} />}
+                        icon={PackageSearch}
+                        tone="bad"
+                    />
+                    <StatCard
+                        label="Mutasi difilter"
+                        value={<CountUp value={filteredLedger.length} />}
+                        icon={ArrowLeftRight}
+                        tone="info"
+                        hint={`Masuk ${number(ledgerIn)} · Keluar ${number(ledgerOut)}`}
+                    />
+                </KpiGrid>
+
+                {ledgerChart.length > 0 && (
+                    <section className="card p-5 sm:p-6">
+                        <SectionHeader
+                            title="Mutasi 7 Hari"
+                            description="Qty masuk dan keluar pada filter ledger aktif."
+                        />
+                        <ChartBars data={ledgerChart} height={170} />
+                    </section>
+                )}
+
                 <section className="card p-5 sm:p-6">
                     <SectionHeader
                         title="Stok per Gudang"
-                        description={`${items.length} barang pada ${warehouses.length} gudang · penanda kuning berarti di bawah reorder point.`}
+                        description={`${filteredItems.length} dari ${items.length} barang pada ${warehouses.length} gudang · penanda kuning berarti di bawah reorder point.`}
                     />
+
+                    <FilterBar
+                        columns={4}
+                        action={
+                            <FilterReset
+                                onClick={resetStockFilters}
+                                activeCount={activeStockFilters}
+                            />
+                        }
+                    >
+                        <TableSearch
+                            value={stockQuery}
+                            onChange={setStockQuery}
+                            placeholder="Cari SKU atau nama barang…"
+                        />
+                        <FilterSelect
+                            label="Filter kategori barang"
+                            value={stockCategory}
+                            onChange={setStockCategory}
+                            allLabel="Semua kategori"
+                            options={categories.map((category) => ({
+                                value: category.name,
+                                label: category.name,
+                            }))}
+                        />
+                        <label className="flex items-center gap-2 px-2 text-xs">
+                            <input
+                                type="checkbox"
+                                checked={lowOnly}
+                                onChange={(event) =>
+                                    setLowOnly(event.target.checked)
+                                }
+                            />
+                            Hanya di bawah reorder
+                        </label>
+                    </FilterBar>
 
                     <p className="table-hint">
                         Geser ke samping untuk kolom gudang lain →
@@ -275,7 +436,7 @@ export default function InventoryIndex({
                                 </tr>
                             </thead>
                             <tbody>
-                                {items.map((item) => (
+                                {stockPagination.paged.map((item) => (
                                     <tr key={item.id}>
                                         <td>
                                             <p className="t-strong font-semibold">
@@ -323,7 +484,7 @@ export default function InventoryIndex({
                                         </td>
                                     </tr>
                                 ))}
-                                {items.length === 0 && (
+                                {filteredItems.length === 0 && (
                                     <tr>
                                         <td colSpan={3 + warehouses.length}>
                                             <EmptyState
@@ -341,6 +502,16 @@ export default function InventoryIndex({
                             </tbody>
                         </table>
                     </div>
+                    <TablePagination
+                        page={stockPagination.page}
+                        pageCount={stockPagination.pageCount}
+                        total={stockPagination.total}
+                        perPage={stockPagination.perPage}
+                        start={stockPagination.start}
+                        onPageChange={stockPagination.setPage}
+                        onPerPageChange={stockPagination.setPerPage}
+                        label="barang"
+                    />
                 </section>
 
                 <section className="card p-5 sm:p-6">

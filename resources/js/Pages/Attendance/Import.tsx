@@ -1,13 +1,27 @@
+import CountUp from '@/Components/ui/CountUp';
 import EmptyState from '@/Components/ui/EmptyState';
 import Field from '@/Components/ui/Field';
 import FormDialog from '@/Components/ui/FormDialog';
+import KpiGrid from '@/Components/ui/KpiGrid';
 import PageHeader from '@/Components/ui/PageHeader';
 import PageTabs from '@/Components/ui/PageTabs';
+import StatCard from '@/Components/ui/StatCard';
+import TablePagination from '@/Components/ui/TablePagination';
+import TableSearch, { useDebouncedValue } from '@/Components/ui/TableSearch';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
+import { usePagination } from '@/lib/usePagination';
 import { Head, router, useForm } from '@inertiajs/react';
 import axios from 'axios';
-import { Check, FileSpreadsheet, Info, RefreshCw, Upload } from 'lucide-react';
-import { FormEvent, useState } from 'react';
+import {
+    Check,
+    FileSpreadsheet,
+    Info,
+    Monitor,
+    RefreshCw,
+    Upload,
+    Users,
+} from 'lucide-react';
+import { FormEvent, useMemo, useState } from 'react';
 
 type Preview = {
     headers: string[];
@@ -27,6 +41,7 @@ export default function AttendanceImport({
     profiles,
     employees,
     unmapped,
+    unmapped_total,
 }: {
     profiles: MachineProfile[];
     employees: { id: number; nip: string; full_name: string }[];
@@ -36,6 +51,7 @@ export default function AttendanceImport({
         scan_time: string;
         scan_type: string | null;
     }[];
+    unmapped_total: number;
 }) {
     const [preview, setPreview] = useState<Preview | null>(null);
     const [previewing, setPreviewing] = useState(false);
@@ -44,6 +60,20 @@ export default function AttendanceImport({
     const [mappingEmployee, setMappingEmployee] = useState<
         Record<number, string>
     >({});
+    const [unmappedQuery, setUnmappedQuery] = useState('');
+    const debouncedUnmappedQuery = useDebouncedValue(unmappedQuery);
+    const filteredUnmapped = useMemo(() => {
+        const needle = debouncedUnmappedQuery.trim().toLowerCase();
+
+        return unmapped.filter((row) => {
+            if (!needle) return true;
+
+            return [row.raw_pin, row.scan_type, row.scan_time]
+                .filter(Boolean)
+                .some((value) => String(value).toLowerCase().includes(needle));
+        });
+    }, [unmapped, debouncedUnmappedQuery]);
+    const unmappedPagination = usePagination(filteredUnmapped);
 
     const form = useForm({
         file: null as File | null,
@@ -153,6 +183,28 @@ export default function AttendanceImport({
                     },
                 ]}
             />
+
+            <KpiGrid columns={3}>
+                <StatCard
+                    label="Profil mesin aktif"
+                    value={<CountUp value={profiles.length} />}
+                    icon={Monitor}
+                    tone="brand"
+                />
+                <StatCard
+                    label="Pegawai aktif"
+                    value={<CountUp value={employees.length} />}
+                    icon={Users}
+                    tone="info"
+                />
+                <StatCard
+                    label="PIN belum terpetakan"
+                    value={<CountUp value={unmapped_total} />}
+                    icon={FileSpreadsheet}
+                    tone={unmapped_total > 0 ? 'warn' : 'ok'}
+                    hint={`${unmapped.length} ditampilkan`}
+                />
+            </KpiGrid>
 
             <div className="grid max-w-5xl items-start gap-5 lg:grid-cols-12">
                 <form
@@ -442,10 +494,16 @@ export default function AttendanceImport({
                             PIN Memerlukan Pemetaan
                         </h2>
                         <p className="t-muted mt-0.5 text-xs">
-                            {unmapped.length} baris belum dikenali. Petakan ke
-                            pegawai agar masuk ke presensi.
+                            {filteredUnmapped.length} dari {unmapped_total}{' '}
+                            baris belum dikenali. Petakan ke pegawai agar masuk
+                            ke presensi.
                         </p>
                     </div>
+                    <TableSearch
+                        value={unmappedQuery}
+                        onChange={setUnmappedQuery}
+                        placeholder="Cari PIN, status, atau waktu scan…"
+                    />
                     <div className="table-wrap">
                         <table className="data">
                             <thead>
@@ -460,7 +518,7 @@ export default function AttendanceImport({
                                 </tr>
                             </thead>
                             <tbody>
-                                {unmapped.map((row) => (
+                                {unmappedPagination.paged.map((row) => (
                                     <tr key={row.id}>
                                         <td className="num font-semibold">
                                             {row.raw_pin}
@@ -530,6 +588,16 @@ export default function AttendanceImport({
                             </tbody>
                         </table>
                     </div>
+                    <TablePagination
+                        page={unmappedPagination.page}
+                        pageCount={unmappedPagination.pageCount}
+                        total={unmappedPagination.total}
+                        perPage={unmappedPagination.perPage}
+                        start={unmappedPagination.start}
+                        onPageChange={unmappedPagination.setPage}
+                        onPerPageChange={unmappedPagination.setPerPage}
+                        label="PIN"
+                    />
                 </section>
             )}
 

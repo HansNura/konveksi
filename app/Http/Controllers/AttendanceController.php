@@ -128,12 +128,17 @@ class AttendanceController extends Controller
         return back()->with('success', 'Kehadiran berhasil disimpan.');
     }
 
-    public function overtimeIndex(): Response
+    public function overtimeIndex(Request $request): Response
     {
-        $start = now()->startOfMonth();
-        $end = now()->endOfMonth();
+        $month = $request->string('month')->toString();
+        if (! preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $month)) {
+            $month = now()->format('Y-m');
+        }
+        $start = Carbon::createFromFormat('Y-m', $month)->startOfMonth();
+        $end = $start->copy()->endOfMonth();
 
         return Inertia::render('Attendance/Overtime', [
+            'month' => $month,
             'logs' => AttendanceLog::with('employee')
                 ->whereBetween('log_date', [$start->toDateString(), $end->toDateString()])
                 ->orderByDesc('log_date')

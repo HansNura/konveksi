@@ -1,6 +1,11 @@
+import ChartBars from '@/Components/ui/ChartBars';
 import CountUp from '@/Components/ui/CountUp';
 import EmptyState from '@/Components/ui/EmptyState';
 import Field from '@/Components/ui/Field';
+import FilterBar, {
+    FilterReset,
+    FilterSelect,
+} from '@/Components/ui/FilterBar';
 import FormDialog from '@/Components/ui/FormDialog';
 import PageHeader from '@/Components/ui/PageHeader';
 import PageTabs from '@/Components/ui/PageTabs';
@@ -27,6 +32,7 @@ type Employee = {
 
 type Log = {
     id: number;
+    employee_id: number;
     employee: string;
     nip: string;
     log_date: string;
@@ -93,7 +99,25 @@ export default function AttendanceIndex({
     logs: Log[];
 }) {
     const [query, setQuery] = useState('');
+    const [presenceFilter, setPresenceFilter] = useState('');
+    const [punctualityFilter, setPunctualityFilter] = useState('');
+    const [divisionFilter, setDivisionFilter] = useState('');
+    const [lateOnly, setLateOnly] = useState(false);
     const [manualOpen, setManualOpen] = useState(false);
+    const divisions = useMemo(
+        () =>
+            [...new Set(employees.map((employee) => employee.division))]
+                .filter((value): value is string => Boolean(value))
+                .sort(),
+        [employees],
+    );
+    const employeeDivision = useMemo(
+        () =>
+            new Map(
+                employees.map((employee) => [employee.id, employee.division]),
+            ),
+        [employees],
+    );
 
     const form = useForm({
         employee_id: String(employees[0]?.id ?? ''),
@@ -129,6 +153,9 @@ export default function AttendanceIndex({
                 (total, log) => total + Number(log.overtime_hours || 0),
                 0,
             ),
+            rate: logs.length
+                ? Math.round((hadir.length / logs.length) * 100)
+                : 0,
         };
     }, [logs]);
 
@@ -136,15 +163,84 @@ export default function AttendanceIndex({
 
     const filtered = useMemo(() => {
         const needle = debouncedQuery.trim().toLowerCase();
-        if (!needle) return logs;
-        return logs.filter((log) =>
-            [log.employee, log.nip, log.log_date, log.presence_status]
-                .filter(Boolean)
-                .some((value) => String(value).toLowerCase().includes(needle)),
-        );
-    }, [logs, debouncedQuery]);
+
+        return logs.filter((log) => {
+            if (
+                needle &&
+                ![log.employee, log.nip, log.log_date, log.presence_status]
+                    .filter(Boolean)
+                    .some((value) =>
+                        String(value).toLowerCase().includes(needle),
+                    )
+            ) {
+                return false;
+            }
+            if (presenceFilter && log.presence_status !== presenceFilter) {
+                return false;
+            }
+            if (
+                punctualityFilter &&
+                log.punctuality_status !== punctualityFilter
+            ) {
+                return false;
+            }
+            if (
+                divisionFilter &&
+                employeeDivision.get(log.employee_id) !== divisionFilter
+            ) {
+                return false;
+            }
+            if (lateOnly && log.late_minutes <= 0) return false;
+
+            return true;
+        });
+    }, [
+        logs,
+        debouncedQuery,
+        presenceFilter,
+        punctualityFilter,
+        divisionFilter,
+        lateOnly,
+        employeeDivision,
+    ]);
 
     const pagination = usePagination(filtered);
+    const dailyChart = Object.entries(
+        filtered.reduce<Record<string, { hadir: number; alpa: number }>>(
+            (groups, log) => {
+                const day = log.log_date.slice(0, 10);
+                groups[day] ??= { hadir: 0, alpa: 0 };
+                if (log.presence_status === 'HADIR') groups[day].hadir++;
+                if (log.presence_status === 'ALPA') groups[day].alpa++;
+                return groups;
+            },
+            {},
+        ),
+    )
+        .sort(([a], [b]) => a.localeCompare(b))
+        .slice(-7)
+        .map(([day, values]) => ({
+            label: day.slice(5),
+            values: [
+                { value: values.hadir, kind: 'brand' as const, name: 'Hadir' },
+                { value: values.alpa, kind: 'ink' as const, name: 'Alpa' },
+            ],
+        }));
+    const activeFilters = [
+        query.trim(),
+        presenceFilter,
+        punctualityFilter,
+        divisionFilter,
+        lateOnly ? 'late' : '',
+    ].filter(Boolean).length;
+
+    const resetFilters = () => {
+        setQuery('');
+        setPresenceFilter('');
+        setPunctualityFilter('');
+        setDivisionFilter('');
+        setLateOnly(false);
+    };
 
     const closeManual = () => {
         setManualOpen(false);
@@ -234,7 +330,7 @@ export default function AttendanceIndex({
                 ]}
             />
 
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
                 <Metric
                     label="Hadir"
                     value={<CountUp value={summary.hadir} />}
@@ -273,7 +369,27 @@ export default function AttendanceIndex({
                     hint="total jam periode"
                     className="col-span-2 lg:col-span-1"
                 />
+                <Metric
+                    label="Kehadiran"
+                    value={`${summary.rate}%`}
+                    tone="info"
+                    hint="dari seluruh baris"
+                />
             </div>
+
+            {dailyChart.length > 0 && (
+                <section className="card p-5 sm:p-6">
+                    <div className="mb-3">
+                        <h2 className="display t-strong text-base font-bold">
+                            Kehadiran Harian
+                        </h2>
+                        <p className="t-muted mt-0.5 text-xs">
+                            Tujuh tanggal pada filter aktif.
+                        </p>
+                    </div>
+                    <ChartBars data={dailyChart} height={170} />
+                </section>
+            )}
 
             <section className="card p-5 sm:p-6">
                 <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
@@ -285,7 +401,18 @@ export default function AttendanceIndex({
                             {filtered.length} dari {logs.length} baris · {month}
                         </p>
                     </div>
-                    <div className="relative w-full sm:w-56">
+                </div>
+
+                <FilterBar
+                    columns={5}
+                    action={
+                        <FilterReset
+                            onClick={resetFilters}
+                            activeCount={activeFilters}
+                        />
+                    }
+                >
+                    <div className="relative min-w-0">
                         <Search className="t-muted absolute left-3.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2" />
                         <input
                             className="input pl-9"
@@ -295,7 +422,56 @@ export default function AttendanceIndex({
                             aria-label="Cari presensi"
                         />
                     </div>
-                </div>
+                    <FilterSelect
+                        label="Filter kehadiran"
+                        value={presenceFilter}
+                        onChange={setPresenceFilter}
+                        allLabel="Semua kehadiran"
+                        options={[
+                            { value: 'HADIR', label: 'Hadir' },
+                            { value: 'IZIN', label: 'Izin' },
+                            { value: 'SAKIT_SURAT', label: 'Sakit (surat)' },
+                            {
+                                value: 'SAKIT_TANPA_SURAT',
+                                label: 'Sakit (tanpa surat)',
+                            },
+                            { value: 'DINAS_LUAR', label: 'Dinas Luar' },
+                            { value: 'ALPA', label: 'Alpa' },
+                        ]}
+                    />
+                    <FilterSelect
+                        label="Filter ketepatan waktu"
+                        value={punctualityFilter}
+                        onChange={setPunctualityFilter}
+                        allLabel="Semua ketepatan"
+                        options={[
+                            { value: 'TEPAT_WAKTU', label: 'Tepat waktu' },
+                            { value: 'TERLAMBAT_1', label: 'Telat 1' },
+                            { value: 'TERLAMBAT_2', label: 'Telat 2' },
+                            { value: 'PULANG_CEPAT', label: 'Pulang cepat' },
+                        ]}
+                    />
+                    <FilterSelect
+                        label="Filter divisi"
+                        value={divisionFilter}
+                        onChange={setDivisionFilter}
+                        allLabel="Semua divisi"
+                        options={divisions.map((division) => ({
+                            value: division,
+                            label: division,
+                        }))}
+                    />
+                    <label className="flex items-center gap-2 px-2 text-xs">
+                        <input
+                            type="checkbox"
+                            checked={lateOnly}
+                            onChange={(event) =>
+                                setLateOnly(event.target.checked)
+                            }
+                        />
+                        Hanya yang telat
+                    </label>
+                </FilterBar>
 
                 <p className="table-hint">
                     Geser ke samping untuk kolom lain →

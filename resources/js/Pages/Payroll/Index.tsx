@@ -1,11 +1,18 @@
+import ChartBars from '@/Components/ui/ChartBars';
 import CountUp from '@/Components/ui/CountUp';
 import EmptyState from '@/Components/ui/EmptyState';
 import Field from '@/Components/ui/Field';
+import FilterBar, {
+    FilterDate,
+    FilterReset,
+    FilterSelect,
+} from '@/Components/ui/FilterBar';
 import FormDialog from '@/Components/ui/FormDialog';
 import PageHeader from '@/Components/ui/PageHeader';
 import PageTabs from '@/Components/ui/PageTabs';
 import StatCard from '@/Components/ui/StatCard';
 import TablePagination from '@/Components/ui/TablePagination';
+import TableSearch, { useDebouncedValue } from '@/Components/ui/TableSearch';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { firstOfMonth, today } from '@/lib/date';
 import { compactRupiah, rupiah, shortDate } from '@/lib/format';
@@ -19,7 +26,7 @@ import {
     ShieldCheck,
     Wallet,
 } from 'lucide-react';
-import { FormEvent, useState } from 'react';
+import { FormEvent, useMemo, useState } from 'react';
 
 type Row = {
     id: number;
@@ -43,6 +50,10 @@ export default function PayrollIndex({
     canGenerate: boolean;
 }) {
     const [generateOpen, setGenerateOpen] = useState(false);
+    const [query, setQuery] = useState('');
+    const [statusFilter, setStatusFilter] = useState('');
+    const [dateFrom, setDateFrom] = useState('');
+    const [dateTo, setDateTo] = useState('');
 
     const form = useForm({
         period_start: firstOfMonth(),
@@ -71,7 +82,54 @@ export default function PayrollIndex({
     const drafts = payrolls.filter(
         (payroll) => payroll.status === 'DRAFT',
     ).length;
-    const pagination = usePagination(payrolls);
+    const debouncedQuery = useDebouncedValue(query);
+    const filtered = useMemo(() => {
+        const needle = debouncedQuery.trim().toLowerCase();
+
+        return payrolls.filter((payroll) => {
+            if (
+                needle &&
+                ![
+                    payroll.number,
+                    payroll.period_start,
+                    payroll.period_end,
+                ].some((value) => value.toLowerCase().includes(needle))
+            ) {
+                return false;
+            }
+            if (statusFilter && payroll.status !== statusFilter) return false;
+            if (dateFrom && payroll.period_end < dateFrom) return false;
+            if (dateTo && payroll.period_start > dateTo) return false;
+
+            return true;
+        });
+    }, [payrolls, debouncedQuery, statusFilter, dateFrom, dateTo]);
+    const pagination = usePagination(filtered);
+    const totalDeduction = payrolls.reduce(
+        (total, payroll) => total + payroll.deduction,
+        0,
+    );
+    const averageNet = payrolls.length
+        ? payrolls.reduce((total, payroll) => total + payroll.net, 0) /
+          payrolls.length
+        : 0;
+    const chartData = [...payrolls]
+        .slice(0, 6)
+        .reverse()
+        .map((payroll) => ({
+            label: shortDate(payroll.period_end),
+            values: [{ value: payroll.net, kind: 'brand' as const }],
+        }));
+    const activeFilters = [query.trim(), statusFilter, dateFrom, dateTo].filter(
+        Boolean,
+    ).length;
+
+    const resetFilters = () => {
+        setQuery('');
+        setStatusFilter('');
+        setDateFrom('');
+        setDateTo('');
+    };
 
     return (
         <AuthenticatedLayout>
@@ -195,6 +253,48 @@ export default function PayrollIndex({
                 />
             </div>
 
+            <div className="grid grid-cols-2 gap-3">
+                <StatCard
+                    label="Total potongan"
+                    value={
+                        <CountUp
+                            value={totalDeduction}
+                            format={compactRupiah}
+                        />
+                    }
+                    icon={FileText}
+                    tone="bad"
+                    compact
+                />
+                <StatCard
+                    label="Rata-rata net per periode"
+                    value={
+                        <CountUp value={averageNet} format={compactRupiah} />
+                    }
+                    icon={Wallet}
+                    tone="ok"
+                    compact
+                />
+            </div>
+
+            {chartData.length > 0 && (
+                <section className="card p-5 sm:p-6">
+                    <div className="mb-3">
+                        <h2 className="display t-strong text-base font-bold">
+                            Net per Periode
+                        </h2>
+                        <p className="t-muted mt-0.5 text-xs">
+                            Enam periode terakhir.
+                        </p>
+                    </div>
+                    <ChartBars
+                        data={chartData}
+                        height={180}
+                        format={compactRupiah}
+                    />
+                </section>
+            )}
+
             <section className="card p-5 sm:p-6">
                 <div className="mb-4 flex items-center justify-between">
                     <div>
@@ -202,10 +302,52 @@ export default function PayrollIndex({
                             Riwayat Payroll
                         </h2>
                         <p className="t-muted mt-0.5 text-xs">
-                            {payrolls.length} periode tercatat
+                            {filtered.length} dari {payrolls.length} periode
                         </p>
                     </div>
                 </div>
+
+                <FilterBar
+                    columns={5}
+                    action={
+                        <FilterReset
+                            onClick={resetFilters}
+                            activeCount={activeFilters}
+                        />
+                    }
+                >
+                    <TableSearch
+                        value={query}
+                        onChange={setQuery}
+                        placeholder="Cari nomor atau periode…"
+                    />
+                    <FilterSelect
+                        label="Filter status payroll"
+                        value={statusFilter}
+                        onChange={setStatusFilter}
+                        allLabel="Semua status"
+                        options={[
+                            { value: 'DRAFT', label: 'Draf' },
+                            {
+                                value: 'SUBMITTED_FOR_APPROVAL',
+                                label: 'Menunggu approval',
+                            },
+                            { value: 'APPROVED', label: 'Disetujui' },
+                            { value: 'REJECTED', label: 'Ditolak' },
+                            { value: 'PAID', label: 'Dibayar' },
+                        ]}
+                    />
+                    <FilterDate
+                        label="Periode mulai"
+                        value={dateFrom}
+                        onChange={setDateFrom}
+                    />
+                    <FilterDate
+                        label="Periode sampai"
+                        value={dateTo}
+                        onChange={setDateTo}
+                    />
+                </FilterBar>
 
                 <p className="table-hint">
                     Geser ke samping untuk kolom lain →
@@ -283,7 +425,7 @@ export default function PayrollIndex({
                                     </tr>
                                 );
                             })}
-                            {payrolls.length === 0 && (
+                            {filtered.length === 0 && (
                                 <tr>
                                     <td colSpan={8}>
                                         <EmptyState

@@ -1,12 +1,26 @@
+import ChartBars from '@/Components/ui/ChartBars';
+import CountUp from '@/Components/ui/CountUp';
 import EmptyState from '@/Components/ui/EmptyState';
 import Field from '@/Components/ui/Field';
+import { FilterReset } from '@/Components/ui/FilterBar';
+import KpiGrid from '@/Components/ui/KpiGrid';
 import PageHeader from '@/Components/ui/PageHeader';
 import SectionHeader from '@/Components/ui/SectionHeader';
+import StatCard from '@/Components/ui/StatCard';
+import TablePagination from '@/Components/ui/TablePagination';
+import { useDebouncedValue } from '@/Components/ui/TableSearch';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { dateTime } from '@/lib/format';
+import { usePagination } from '@/lib/usePagination';
 import { Head, router } from '@inertiajs/react';
-import { History, SlidersHorizontal } from 'lucide-react';
-import { FormEvent, useState } from 'react';
+import {
+    Activity,
+    History,
+    ShieldCheck,
+    SlidersHorizontal,
+    Users,
+} from 'lucide-react';
+import { FormEvent, useMemo, useState } from 'react';
 
 type Log = {
     id: number;
@@ -24,6 +38,9 @@ export default function AuditIndex({
     logs,
     filters,
     users,
+    total,
+    modules,
+    actions,
 }: {
     logs: Log[];
     filters: {
@@ -32,21 +49,70 @@ export default function AuditIndex({
         date_from?: string;
         date_to?: string;
         user_id?: string;
+        search?: string;
     };
     users: { id: number; name: string }[];
+    total: number;
+    modules: string[];
+    actions: string[];
 }) {
     const [module, setModule] = useState(filters.module ?? '');
     const [action, setAction] = useState(filters.action ?? '');
     const [dateFrom, setDateFrom] = useState(filters.date_from ?? '');
     const [dateTo, setDateTo] = useState(filters.date_to ?? '');
     const [userId, setUserId] = useState(filters.user_id ?? '');
+    const [search, setSearch] = useState(filters.search ?? '');
     const [filtersOpen, setFiltersOpen] = useState<boolean>(() =>
         typeof window === 'undefined' ? true : window.innerWidth >= 768,
     );
+    const debouncedSearch = useDebouncedValue(search);
+    const filteredLogs = useMemo(() => {
+        const needle = debouncedSearch.trim().toLowerCase();
+        if (!needle) return logs;
 
-    const activeFilters = [module, action, dateFrom, dateTo, userId].filter(
-        Boolean,
+        return logs.filter((log) =>
+            [log.record_id, log.ip_address, log.user]
+                .filter(Boolean)
+                .some((value) => String(value).toLowerCase().includes(needle)),
+        );
+    }, [logs, debouncedSearch]);
+    const pagination = usePagination(filteredLogs);
+    const activeFilters = [
+        module,
+        action,
+        dateFrom,
+        dateTo,
+        userId,
+        search.trim(),
+    ].filter(Boolean).length;
+    const uniqueUsers = new Set(logs.map((log) => log.user ?? 'system')).size;
+    const todayCount = logs.filter(
+        (log) =>
+            log.created_at.slice(0, 10) ===
+            new Date().toISOString().slice(0, 10),
     ).length;
+    const dateChart = Object.entries(
+        logs.reduce<Record<string, number>>((groups, log) => {
+            const day = log.created_at.slice(0, 10);
+            groups[day] = (groups[day] ?? 0) + 1;
+            return groups;
+        }, {}),
+    )
+        .sort(([a], [b]) => a.localeCompare(b))
+        .slice(-7)
+        .map(([day, count]) => ({
+            label: day.slice(5),
+            values: [{ value: count, kind: 'brand' as const }],
+        }));
+
+    const resetFilters = () => {
+        setModule('');
+        setAction('');
+        setDateFrom('');
+        setDateTo('');
+        setUserId('');
+        setSearch('');
+    };
 
     const submit = (event: FormEvent) => {
         event.preventDefault();
@@ -58,6 +124,7 @@ export default function AuditIndex({
                 date_from: dateFrom,
                 date_to: dateTo,
                 user_id: userId,
+                search,
             },
             { preserveState: true },
         );
@@ -69,6 +136,7 @@ export default function AuditIndex({
         date_from: dateFrom,
         date_to: dateTo,
         user_id: userId,
+        search,
     };
 
     return (
@@ -117,6 +185,44 @@ export default function AuditIndex({
                 }
             />
 
+            <KpiGrid>
+                <StatCard
+                    label="Baris sesuai filter"
+                    value={<CountUp value={total} />}
+                    icon={Activity}
+                    tone="brand"
+                />
+                <StatCard
+                    label="Ditampilkan"
+                    value={<CountUp value={logs.length} />}
+                    icon={History}
+                    tone="info"
+                    hint="Maksimal 200 baris terbaru"
+                />
+                <StatCard
+                    label="User unik"
+                    value={<CountUp value={uniqueUsers} />}
+                    icon={Users}
+                    tone="ok"
+                />
+                <StatCard
+                    label="Log hari ini"
+                    value={<CountUp value={todayCount} />}
+                    icon={ShieldCheck}
+                    tone="warn"
+                />
+            </KpiGrid>
+
+            {dateChart.length > 0 && (
+                <section className="card p-5 sm:p-6">
+                    <SectionHeader
+                        title="Log per Hari"
+                        description="Tujuh tanggal terakhir pada filter aktif."
+                    />
+                    <ChartBars data={dateChart} height={160} />
+                </section>
+            )}
+
             <form
                 id="audit-filters"
                 onSubmit={submit}
@@ -128,31 +234,47 @@ export default function AuditIndex({
                 />
 
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-                    <Field
-                        label="Modul"
-                        htmlFor="audit-module"
-                        hint="Contoh: PAYROLL"
-                    >
-                        <input
+                    <Field label="Modul" htmlFor="audit-module">
+                        <select
                             id="audit-module"
                             name="module"
-                            className="input"
+                            className="select"
                             value={module}
                             onChange={(e) => setModule(e.target.value)}
-                        />
+                        >
+                            <option value="">Semua modul</option>
+                            {modules.map((value) => (
+                                <option key={value} value={value}>
+                                    {value}
+                                </option>
+                            ))}
+                        </select>
                     </Field>
 
-                    <Field
-                        label="Aksi"
-                        htmlFor="audit-action"
-                        hint="Contoh: APPROVE"
-                    >
-                        <input
+                    <Field label="Aksi" htmlFor="audit-action">
+                        <select
                             id="audit-action"
                             name="action"
-                            className="input"
+                            className="select"
                             value={action}
                             onChange={(e) => setAction(e.target.value)}
+                        >
+                            <option value="">Semua aksi</option>
+                            {actions.map((value) => (
+                                <option key={value} value={value}>
+                                    {value}
+                                </option>
+                            ))}
+                        </select>
+                    </Field>
+
+                    <Field label="Cari record / IP" htmlFor="audit-search">
+                        <input
+                            id="audit-search"
+                            name="search"
+                            className="input"
+                            value={search}
+                            onChange={(e) => setSearch(e.target.value)}
                         />
                     </Field>
 
@@ -203,16 +325,20 @@ export default function AuditIndex({
                     >
                         Terapkan Filter
                     </button>
+                    <FilterReset
+                        onClick={resetFilters}
+                        activeCount={activeFilters}
+                    />
                 </div>
             </form>
 
             <section className="card p-5 sm:p-6">
                 <SectionHeader
                     title="Log Aktivitas"
-                    description={`${logs.length} baris terakhir sesuai filter`}
+                    description={`${filteredLogs.length} dari ${total} baris sesuai filter`}
                 />
 
-                {logs.length === 0 ? (
+                {filteredLogs.length === 0 ? (
                     <EmptyState
                         icon={History}
                         title="Belum ada log audit"
@@ -237,7 +363,7 @@ export default function AuditIndex({
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {logs.map((log) => (
+                                    {pagination.paged.map((log) => (
                                         <tr key={log.id}>
                                             <td
                                                 className="num t-muted whitespace-nowrap"
@@ -291,6 +417,16 @@ export default function AuditIndex({
                                 </tbody>
                             </table>
                         </div>
+                        <TablePagination
+                            page={pagination.page}
+                            pageCount={pagination.pageCount}
+                            total={pagination.total}
+                            perPage={pagination.perPage}
+                            start={pagination.start}
+                            onPageChange={pagination.setPage}
+                            onPerPageChange={pagination.setPerPage}
+                            label="log"
+                        />
                     </>
                 )}
             </section>

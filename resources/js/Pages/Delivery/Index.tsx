@@ -1,14 +1,26 @@
+import ChartBars from '@/Components/ui/ChartBars';
 import ConfirmDialog from '@/Components/ui/ConfirmDialog';
+import CountUp from '@/Components/ui/CountUp';
 import EmptyState from '@/Components/ui/EmptyState';
 import Field from '@/Components/ui/Field';
+import FilterBar, {
+    FilterDate,
+    FilterReset,
+    FilterSelect,
+} from '@/Components/ui/FilterBar';
 import FormDialog from '@/Components/ui/FormDialog';
+import KpiGrid from '@/Components/ui/KpiGrid';
 import PageHeader from '@/Components/ui/PageHeader';
 import SectionHeader from '@/Components/ui/SectionHeader';
+import StatCard from '@/Components/ui/StatCard';
+import TablePagination from '@/Components/ui/TablePagination';
+import TableSearch, { useDebouncedValue } from '@/Components/ui/TableSearch';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { today } from '@/lib/date';
+import { usePagination } from '@/lib/usePagination';
 import { Head, router, useForm } from '@inertiajs/react';
-import { FileText, Plus, Truck } from 'lucide-react';
-import { FormEvent, useState } from 'react';
+import { Check, FileText, Plus, Truck, Undo2 } from 'lucide-react';
+import { FormEvent, useMemo, useState } from 'react';
 
 type Customer = { id: number; name: string };
 type Warehouse = { id: number; name: string };
@@ -60,6 +72,88 @@ export default function DeliveryIndex({
 }) {
     const [cancelTarget, setCancelTarget] = useState<Delivery | null>(null);
     const [deliveryOpen, setDeliveryOpen] = useState(false);
+    const [query, setQuery] = useState('');
+    const [statusFilter, setStatusFilter] = useState('');
+    const [customerFilter, setCustomerFilter] = useState('');
+    const [dateFrom, setDateFrom] = useState('');
+    const [dateTo, setDateTo] = useState('');
+
+    const debouncedQuery = useDebouncedValue(query);
+    const filtered = useMemo(() => {
+        const needle = debouncedQuery.trim().toLowerCase();
+
+        return deliveries.filter((delivery) => {
+            if (
+                needle &&
+                ![delivery.number, delivery.customer, delivery.warehouse]
+                    .filter(Boolean)
+                    .some((value) =>
+                        String(value).toLowerCase().includes(needle),
+                    )
+            ) {
+                return false;
+            }
+            if (statusFilter && delivery.status !== statusFilter) return false;
+            if (customerFilter && delivery.customer !== customerFilter) {
+                return false;
+            }
+            if (dateFrom && delivery.date < dateFrom) return false;
+            if (dateTo && delivery.date > dateTo) return false;
+
+            return true;
+        });
+    }, [
+        deliveries,
+        debouncedQuery,
+        statusFilter,
+        customerFilter,
+        dateFrom,
+        dateTo,
+    ]);
+    const pagination = usePagination(filtered);
+    const totalShipped = deliveries.reduce(
+        (total, delivery) =>
+            total + delivery.items.reduce((sum, item) => sum + item.qty, 0),
+        0,
+    );
+    const delivered = deliveries.filter(
+        (delivery) => delivery.status === 'DELIVERED',
+    ).length;
+    const returned = deliveries.filter(
+        (delivery) => delivery.status === 'RETURNED',
+    ).length;
+    const uniqueCustomers = new Set(
+        deliveries.map((delivery) => delivery.customer),
+    ).size;
+    const chartData = Object.entries(deliveryStatus).map(([status, meta]) => ({
+        label: meta.label,
+        values: [
+            {
+                value: deliveries.filter(
+                    (delivery) => delivery.status === status,
+                ).length,
+                kind:
+                    status === 'DELIVERED'
+                        ? ('ink' as const)
+                        : ('brand' as const),
+            },
+        ],
+    }));
+    const activeFilters = [
+        query.trim(),
+        statusFilter,
+        customerFilter,
+        dateFrom,
+        dateTo,
+    ].filter(Boolean).length;
+
+    const resetFilters = () => {
+        setQuery('');
+        setStatusFilter('');
+        setCustomerFilter('');
+        setDateFrom('');
+        setDateTo('');
+    };
 
     const form = useForm({
         customer_id: String(customers[0]?.id ?? ''),
@@ -115,13 +209,99 @@ export default function DeliveryIndex({
                 }
             />
 
-            <div className="min-w-0 space-y-3">
-                <SectionHeader
-                    title="Daftar Surat Jalan"
-                    description={`${deliveries.length} surat jalan tercatat`}
-                />
+            <div className="flex min-w-0 flex-col gap-5">
+                <KpiGrid>
+                    <StatCard
+                        label="Total surat jalan"
+                        value={<CountUp value={deliveries.length} />}
+                        icon={Truck}
+                        tone="brand"
+                    />
+                    <StatCard
+                        label="Terkirim"
+                        value={<CountUp value={delivered} />}
+                        icon={Check}
+                        tone="ok"
+                        hint={`${returned} diretur`}
+                    />
+                    <StatCard
+                        label="Total qty kirim"
+                        value={<CountUp value={totalShipped} />}
+                        icon={Truck}
+                        tone="info"
+                    />
+                    <StatCard
+                        label="Pelanggan unik"
+                        value={<CountUp value={uniqueCustomers} />}
+                        icon={Undo2}
+                        tone="violet"
+                    />
+                </KpiGrid>
 
-                {deliveries.map((delivery) => {
+                <section className="card p-5 sm:p-6">
+                    <SectionHeader
+                        title="Surat Jalan per Status"
+                        description="Distribusi status logistik saat ini."
+                    />
+                    <ChartBars data={chartData} height={160} />
+                </section>
+
+                <section className="card p-5 sm:p-6">
+                    <SectionHeader
+                        title="Daftar Surat Jalan"
+                        description={`${filtered.length} dari ${deliveries.length} surat jalan tercatat`}
+                    />
+
+                    <FilterBar
+                        columns={5}
+                        action={
+                            <FilterReset
+                                onClick={resetFilters}
+                                activeCount={activeFilters}
+                            />
+                        }
+                    >
+                        <TableSearch
+                            value={query}
+                            onChange={setQuery}
+                            placeholder="Cari nomor atau pelanggan…"
+                        />
+                        <FilterSelect
+                            label="Filter status pengiriman"
+                            value={statusFilter}
+                            onChange={setStatusFilter}
+                            allLabel="Semua status"
+                            options={Object.entries(deliveryStatus).map(
+                                ([value, meta]) => ({
+                                    value,
+                                    label: meta.label,
+                                }),
+                            )}
+                        />
+                        <FilterSelect
+                            label="Filter pelanggan"
+                            value={customerFilter}
+                            onChange={setCustomerFilter}
+                            allLabel="Semua pelanggan"
+                            options={customers.map((customer) => ({
+                                value: customer.name,
+                                label: customer.name,
+                            }))}
+                        />
+                        <FilterDate
+                            label="Tanggal kirim mulai"
+                            value={dateFrom}
+                            onChange={setDateFrom}
+                        />
+                        <FilterDate
+                            label="Tanggal kirim sampai"
+                            value={dateTo}
+                            onChange={setDateTo}
+                        />
+                    </FilterBar>
+                </section>
+
+                {pagination.paged.map((delivery) => {
                     const status = deliveryStatus[delivery.status] ?? {
                         label: delivery.status,
                         className: 'chip chip-neutral',
@@ -211,7 +391,7 @@ export default function DeliveryIndex({
                     );
                 })}
 
-                {deliveries.length === 0 && (
+                {filtered.length === 0 && (
                     <section className="card p-5 sm:p-6">
                         <EmptyState
                             icon={Truck}
@@ -224,6 +404,17 @@ export default function DeliveryIndex({
                         />
                     </section>
                 )}
+
+                <TablePagination
+                    page={pagination.page}
+                    pageCount={pagination.pageCount}
+                    total={pagination.total}
+                    perPage={pagination.perPage}
+                    start={pagination.start}
+                    onPageChange={pagination.setPage}
+                    onPerPageChange={pagination.setPerPage}
+                    label="surat jalan"
+                />
             </div>
 
             {canCreate && (

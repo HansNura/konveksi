@@ -1,15 +1,26 @@
+import ChartBars from '@/Components/ui/ChartBars';
 import ConfirmDialog from '@/Components/ui/ConfirmDialog';
+import CountUp from '@/Components/ui/CountUp';
 import EmptyState from '@/Components/ui/EmptyState';
 import Field from '@/Components/ui/Field';
+import FilterBar, {
+    FilterReset,
+    FilterSelect,
+} from '@/Components/ui/FilterBar';
 import FormDialog from '@/Components/ui/FormDialog';
+import KpiGrid from '@/Components/ui/KpiGrid';
 import PageHeader from '@/Components/ui/PageHeader';
 import SectionHeader from '@/Components/ui/SectionHeader';
+import StatCard from '@/Components/ui/StatCard';
+import TablePagination from '@/Components/ui/TablePagination';
+import TableSearch, { useDebouncedValue } from '@/Components/ui/TableSearch';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { today } from '@/lib/date';
-import { rupiah } from '@/lib/format';
+import { compactRupiah, rupiah } from '@/lib/format';
+import { usePagination } from '@/lib/usePagination';
 import { Head, router, useForm } from '@inertiajs/react';
-import { Plus, Wallet } from 'lucide-react';
-import { FormEvent, useState } from 'react';
+import { BadgeDollarSign, Plus, Wallet } from 'lucide-react';
+import { FormEvent, useMemo, useState } from 'react';
 
 type Employee = { id: number; name: string; nip: string; base_salary: number };
 type Advance = {
@@ -63,6 +74,84 @@ export default function CashAdvancesIndex({
     const [cancelTarget, setCancelTarget] = useState<Advance | null>(null);
     const [cancelling, setCancelling] = useState(false);
     const [formOpen, setFormOpen] = useState(false);
+    const [query, setQuery] = useState('');
+    const [statusFilter, setStatusFilter] = useState('');
+    const [methodFilter, setMethodFilter] = useState('');
+    const [outstandingOnly, setOutstandingOnly] = useState(false);
+
+    const debouncedQuery = useDebouncedValue(query);
+    const filtered = useMemo(() => {
+        const needle = debouncedQuery.trim().toLowerCase();
+
+        return advances.filter((advance) => {
+            if (
+                needle &&
+                ![advance.employee, advance.nip].some((value) =>
+                    value.toLowerCase().includes(needle),
+                )
+            ) {
+                return false;
+            }
+            if (statusFilter && advance.status !== statusFilter) return false;
+            if (methodFilter && advance.method !== methodFilter) return false;
+            if (outstandingOnly && advance.outstanding <= 0) return false;
+
+            return true;
+        });
+    }, [advances, debouncedQuery, statusFilter, methodFilter, outstandingOnly]);
+    const pagination = usePagination(filtered);
+    const totalPrincipal = advances.reduce(
+        (total, advance) => total + advance.principal,
+        0,
+    );
+    const totalOutstanding = advances.reduce(
+        (total, advance) => total + advance.outstanding,
+        0,
+    );
+    const activeAdvances = advances.filter(
+        (advance) => advance.status === 'ACTIVE',
+    );
+    const paidAdvances = advances.filter(
+        (advance) => advance.status === 'PAID',
+    );
+    const chartData = ['ACTIVE', 'PAID', 'CANCELLED'].map((status) => {
+        const rows = advances.filter((advance) => advance.status === status);
+
+        return {
+            label: statusLabel(status),
+            values: [
+                {
+                    value: rows.reduce(
+                        (total, advance) => total + advance.principal,
+                        0,
+                    ),
+                    kind: 'brand' as const,
+                    name: 'Pokok',
+                },
+                {
+                    value: rows.reduce(
+                        (total, advance) => total + advance.outstanding,
+                        0,
+                    ),
+                    kind: 'ink' as const,
+                    name: 'Sisa',
+                },
+            ],
+        };
+    });
+    const activeFilters = [
+        query.trim(),
+        statusFilter,
+        methodFilter,
+        outstandingOnly ? 'outstanding' : '',
+    ].filter(Boolean).length;
+
+    const resetFilters = () => {
+        setQuery('');
+        setStatusFilter('');
+        setMethodFilter('');
+        setOutstandingOnly(false);
+    };
 
     const form = useForm({
         employee_id: String(employees[0]?.id ?? ''),
@@ -114,11 +203,108 @@ export default function CashAdvancesIndex({
             />
 
             <div className="flex flex-col gap-5">
+                <KpiGrid>
+                    <StatCard
+                        label="Total pokok"
+                        value={
+                            <CountUp
+                                value={totalPrincipal}
+                                format={compactRupiah}
+                            />
+                        }
+                        icon={Wallet}
+                        tone="brand"
+                    />
+                    <StatCard
+                        label="Sisa kasbon"
+                        value={
+                            <CountUp
+                                value={totalOutstanding}
+                                format={compactRupiah}
+                            />
+                        }
+                        icon={BadgeDollarSign}
+                        tone="warn"
+                    />
+                    <StatCard
+                        label="Kasbon aktif"
+                        value={<CountUp value={activeAdvances.length} />}
+                        icon={Wallet}
+                        tone="ok"
+                        hint={`${paidAdvances.length} lunas`}
+                    />
+                    <StatCard
+                        label="Kasbon tercatat"
+                        value={<CountUp value={advances.length} />}
+                        icon={Wallet}
+                        tone="info"
+                    />
+                </KpiGrid>
+
+                <section className="card min-w-0 p-5 sm:p-6">
+                    <SectionHeader
+                        title="Pokok vs Sisa per Status"
+                        description="Ringkasan nilai kasbon yang berjalan."
+                    />
+                    <ChartBars
+                        data={chartData}
+                        height={170}
+                        format={compactRupiah}
+                    />
+                </section>
+
                 <section className="card min-w-0 p-5 sm:p-6">
                     <SectionHeader
                         title="Daftar Kasbon"
-                        description={`${advances.length} kasbon tercatat`}
+                        description={`${filtered.length} dari ${advances.length} kasbon tercatat`}
                     />
+
+                    <FilterBar
+                        columns={4}
+                        action={
+                            <FilterReset
+                                onClick={resetFilters}
+                                activeCount={activeFilters}
+                            />
+                        }
+                    >
+                        <TableSearch
+                            value={query}
+                            onChange={setQuery}
+                            placeholder="Cari nama atau NIP…"
+                        />
+                        <FilterSelect
+                            label="Filter status kasbon"
+                            value={statusFilter}
+                            onChange={setStatusFilter}
+                            allLabel="Semua status"
+                            options={[
+                                { value: 'ACTIVE', label: 'Aktif' },
+                                { value: 'PAID', label: 'Lunas' },
+                                { value: 'CANCELLED', label: 'Dibatalkan' },
+                            ]}
+                        />
+                        <FilterSelect
+                            label="Filter metode"
+                            value={methodFilter}
+                            onChange={setMethodFilter}
+                            allLabel="Semua metode"
+                            options={[
+                                { value: 'CICIL', label: 'Cicil' },
+                                { value: 'LUNAS', label: 'Lunas' },
+                            ]}
+                        />
+                        <label className="flex items-center gap-2 px-2 text-xs">
+                            <input
+                                type="checkbox"
+                                checked={outstandingOnly}
+                                onChange={(event) =>
+                                    setOutstandingOnly(event.target.checked)
+                                }
+                            />
+                            Hanya yang masih bersisa
+                        </label>
+                    </FilterBar>
 
                     <p className="table-hint">
                         Geser ke samping untuk kolom lain →
@@ -146,7 +332,7 @@ export default function CashAdvancesIndex({
                                 </tr>
                             </thead>
                             <tbody>
-                                {advances.map((advance) => (
+                                {pagination.paged.map((advance) => (
                                     <tr key={advance.id}>
                                         <td>
                                             <p className="t-strong font-semibold">
@@ -202,7 +388,7 @@ export default function CashAdvancesIndex({
                                     </tr>
                                 ))}
 
-                                {advances.length === 0 && (
+                                {filtered.length === 0 && (
                                     <tr>
                                         <td colSpan={7}>
                                             <EmptyState
@@ -216,6 +402,16 @@ export default function CashAdvancesIndex({
                             </tbody>
                         </table>
                     </div>
+                    <TablePagination
+                        page={pagination.page}
+                        pageCount={pagination.pageCount}
+                        total={pagination.total}
+                        perPage={pagination.perPage}
+                        start={pagination.start}
+                        onPageChange={pagination.setPage}
+                        onPerPageChange={pagination.setPerPage}
+                        label="kasbon"
+                    />
                 </section>
             </div>
 

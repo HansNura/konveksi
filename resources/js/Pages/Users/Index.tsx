@@ -1,13 +1,23 @@
 import ConfirmDialog from '@/Components/ui/ConfirmDialog';
+import CountUp from '@/Components/ui/CountUp';
 import EmptyState from '@/Components/ui/EmptyState';
 import Field from '@/Components/ui/Field';
+import FilterBar, {
+    FilterReset,
+    FilterSelect,
+} from '@/Components/ui/FilterBar';
 import FormDialog from '@/Components/ui/FormDialog';
+import KpiGrid from '@/Components/ui/KpiGrid';
 import PageHeader from '@/Components/ui/PageHeader';
 import SectionHeader from '@/Components/ui/SectionHeader';
+import StatCard from '@/Components/ui/StatCard';
+import TablePagination from '@/Components/ui/TablePagination';
+import TableSearch, { useDebouncedValue } from '@/Components/ui/TableSearch';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
+import { usePagination } from '@/lib/usePagination';
 import { Head, router, useForm } from '@inertiajs/react';
-import { Plus, Users } from 'lucide-react';
-import { FormEvent, useState } from 'react';
+import { Plus, ShieldCheck, UserCheck, UserX, Users } from 'lucide-react';
+import { FormEvent, useMemo, useState } from 'react';
 
 type UserRow = {
     id: number;
@@ -34,6 +44,43 @@ export default function UsersIndex({
     const [resetTarget, setResetTarget] = useState<UserRow | null>(null);
     const [newPassword, setNewPassword] = useState('');
     const [resetting, setResetting] = useState(false);
+    const [query, setQuery] = useState('');
+    const [roleFilter, setRoleFilter] = useState('');
+    const [statusFilter, setStatusFilter] = useState('');
+    const debouncedQuery = useDebouncedValue(query);
+
+    const filtered = useMemo(() => {
+        const needle = debouncedQuery.trim().toLowerCase();
+
+        return users.filter((user) => {
+            if (
+                needle &&
+                ![user.name, user.username, user.email].some((value) =>
+                    value.toLowerCase().includes(needle),
+                )
+            ) {
+                return false;
+            }
+            if (roleFilter && !user.roles.includes(roleFilter)) return false;
+            if (statusFilter === '1' && !user.is_active) return false;
+            if (statusFilter === '0' && user.is_active) return false;
+
+            return true;
+        });
+    }, [users, debouncedQuery, roleFilter, statusFilter]);
+    const pagination = usePagination(filtered);
+    const activeCount = users.filter((user) => user.is_active).length;
+    const neverLogin = users.filter((user) => !user.last_login_at).length;
+    const activeFilters = [query.trim(), roleFilter, statusFilter].filter(
+        Boolean,
+    ).length;
+
+    const resetFilters = () => {
+        setQuery('');
+        setRoleFilter('');
+        setStatusFilter('');
+    };
+
     const form = useForm({
         name: '',
         username: '',
@@ -141,11 +188,87 @@ export default function UsersIndex({
             />
 
             <div className="flex flex-col gap-5">
+                <KpiGrid>
+                    <StatCard
+                        label="Total akun"
+                        value={<CountUp value={users.length} />}
+                        icon={Users}
+                        tone="brand"
+                    />
+                    <StatCard
+                        label="Aktif"
+                        value={<CountUp value={activeCount} />}
+                        icon={UserCheck}
+                        tone="ok"
+                        hint={`${users.length - activeCount} nonaktif`}
+                    />
+                    <StatCard
+                        label="Belum pernah login"
+                        value={<CountUp value={neverLogin} />}
+                        icon={UserX}
+                        tone="warn"
+                    />
+                    <StatCard
+                        label="Peran tersedia"
+                        value={<CountUp value={roles.length} />}
+                        icon={ShieldCheck}
+                        tone="info"
+                        footer={
+                            <div className="flex flex-wrap gap-1">
+                                {roles.slice(0, 3).map((role) => (
+                                    <span
+                                        key={role}
+                                        className="chip chip-neutral"
+                                    >
+                                        {role}
+                                    </span>
+                                ))}
+                            </div>
+                        }
+                    />
+                </KpiGrid>
+
                 <section className="card min-w-0 p-5 sm:p-6">
                     <SectionHeader
                         title="Daftar Pengguna"
-                        description={`${users.length} akun terdaftar`}
+                        description={`${filtered.length} dari ${users.length} akun`}
                     />
+
+                    <FilterBar
+                        columns={3}
+                        action={
+                            <FilterReset
+                                onClick={resetFilters}
+                                activeCount={activeFilters}
+                            />
+                        }
+                    >
+                        <TableSearch
+                            value={query}
+                            onChange={setQuery}
+                            placeholder="Cari nama, username, email…"
+                        />
+                        <FilterSelect
+                            label="Filter peran"
+                            value={roleFilter}
+                            onChange={setRoleFilter}
+                            allLabel="Semua peran"
+                            options={roles.map((role) => ({
+                                value: role,
+                                label: role,
+                            }))}
+                        />
+                        <FilterSelect
+                            label="Filter status akun"
+                            value={statusFilter}
+                            onChange={setStatusFilter}
+                            allLabel="Semua status"
+                            options={[
+                                { value: '1', label: 'Aktif' },
+                                { value: '0', label: 'Nonaktif' },
+                            ]}
+                        />
+                    </FilterBar>
 
                     <p className="table-hint">
                         Geser ke samping untuk kolom lain →
@@ -165,7 +288,7 @@ export default function UsersIndex({
                                 </tr>
                             </thead>
                             <tbody>
-                                {users.map((user) => (
+                                {pagination.paged.map((user) => (
                                     <tr key={user.id}>
                                         <td>
                                             <p className="t-strong font-semibold">
@@ -248,7 +371,7 @@ export default function UsersIndex({
                                     </tr>
                                 ))}
 
-                                {users.length === 0 && (
+                                {filtered.length === 0 && (
                                     <tr>
                                         <td colSpan={5}>
                                             <EmptyState
@@ -262,6 +385,16 @@ export default function UsersIndex({
                             </tbody>
                         </table>
                     </div>
+                    <TablePagination
+                        page={pagination.page}
+                        pageCount={pagination.pageCount}
+                        total={pagination.total}
+                        perPage={pagination.perPage}
+                        start={pagination.start}
+                        onPageChange={pagination.setPage}
+                        onPerPageChange={pagination.setPerPage}
+                        label="akun"
+                    />
                 </section>
             </div>
 

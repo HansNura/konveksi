@@ -1,16 +1,25 @@
+import ChartBars from '@/Components/ui/ChartBars';
 import ConfirmDialog from '@/Components/ui/ConfirmDialog';
+import CountUp from '@/Components/ui/CountUp';
 import EmptyState from '@/Components/ui/EmptyState';
 import Field from '@/Components/ui/Field';
+import FilterBar, {
+    FilterReset,
+    FilterSelect,
+} from '@/Components/ui/FilterBar';
 import FormDialog from '@/Components/ui/FormDialog';
+import KpiGrid from '@/Components/ui/KpiGrid';
 import PageHeader from '@/Components/ui/PageHeader';
 import PageTabs from '@/Components/ui/PageTabs';
+import StatCard from '@/Components/ui/StatCard';
 import TablePagination from '@/Components/ui/TablePagination';
+import TableSearch, { useDebouncedValue } from '@/Components/ui/TableSearch';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { shortDate } from '@/lib/format';
 import { usePagination } from '@/lib/usePagination';
 import { Head, router, useForm } from '@inertiajs/react';
-import { Clock, Plus } from 'lucide-react';
-import { FormEvent, useState } from 'react';
+import { Check, Clock, Plus, Users, X } from 'lucide-react';
+import { FormEvent, useMemo, useState } from 'react';
 
 type Log = {
     id: number;
@@ -49,14 +58,19 @@ const presensiTabs = () => [
 
 export default function AttendanceOvertime({
     logs,
+    month,
     canPropose,
     canApprove,
 }: {
     logs: Log[];
+    month: string;
     canPropose: boolean;
     canApprove: boolean;
 }) {
     const [selected, setSelected] = useState<Log | null>(null);
+    const [query, setQuery] = useState('');
+    const [statusFilter, setStatusFilter] = useState('');
+    const [overtimeOnly, setOvertimeOnly] = useState(false);
     const [confirm, setConfirm] = useState<{
         log: Log;
         decision: 'APPROVED' | 'REJECTED';
@@ -64,7 +78,71 @@ export default function AttendanceOvertime({
     const [deciding, setDeciding] = useState(false);
     const [overtimeOpen, setOvertimeOpen] = useState(false);
     const form = useForm({ overtime_hours: '', overtime_note: '' });
-    const pagination = usePagination(logs);
+    const debouncedQuery = useDebouncedValue(query);
+    const filtered = useMemo(() => {
+        const needle = debouncedQuery.trim().toLowerCase();
+
+        return logs.filter((log) => {
+            if (
+                needle &&
+                ![log.employee, log.nip]
+                    .filter(Boolean)
+                    .some((value) =>
+                        String(value).toLowerCase().includes(needle),
+                    )
+            ) {
+                return false;
+            }
+            if (statusFilter && log.overtime_status !== statusFilter) {
+                return false;
+            }
+            if (overtimeOnly && log.overtime_hours <= 0) return false;
+
+            return true;
+        });
+    }, [logs, debouncedQuery, statusFilter, overtimeOnly]);
+    const pagination = usePagination(filtered);
+    const totalProposed = logs
+        .filter((log) => log.overtime_status === 'PROPOSED')
+        .reduce((total, log) => total + log.overtime_hours, 0);
+    const totalApproved = logs
+        .filter((log) => log.overtime_status === 'APPROVED')
+        .reduce((total, log) => total + log.overtime_hours, 0);
+    const totalRejected = logs
+        .filter((log) => log.overtime_status === 'REJECTED')
+        .reduce((total, log) => total + log.overtime_hours, 0);
+    const uniqueEmployees = new Set(
+        logs
+            .filter((log) => log.overtime_hours > 0)
+            .map((log) => log.nip ?? log.employee),
+    ).size;
+    const chartData = [
+        ['PROPOSED', 'Menunggu', totalProposed],
+        ['APPROVED', 'Disetujui', totalApproved],
+        ['REJECTED', 'Ditolak', totalRejected],
+    ].map(([status, label, value]) => ({
+        label: String(label),
+        values: [
+            {
+                value: Number(value),
+                kind:
+                    status === 'APPROVED'
+                        ? ('ink' as const)
+                        : ('brand' as const),
+            },
+        ],
+    }));
+    const activeFilters = [
+        query.trim(),
+        statusFilter,
+        overtimeOnly ? 'overtime' : '',
+    ].filter(Boolean).length;
+
+    const resetFilters = () => {
+        setQuery('');
+        setStatusFilter('');
+        setOvertimeOnly(false);
+    };
 
     const closeOvertime = () => {
         setOvertimeOpen(false);
@@ -117,18 +195,106 @@ export default function AttendanceOvertime({
 
             <PageTabs ariaLabel="Tampilan presensi" tabs={presensiTabs()} />
 
+            <KpiGrid>
+                <StatCard
+                    label="Jam menunggu"
+                    value={<CountUp value={totalProposed} />}
+                    icon={Clock}
+                    tone="warn"
+                />
+                <StatCard
+                    label="Jam disetujui"
+                    value={<CountUp value={totalApproved} />}
+                    icon={Check}
+                    tone="ok"
+                />
+                <StatCard
+                    label="Jam ditolak"
+                    value={<CountUp value={totalRejected} />}
+                    icon={X}
+                    tone="bad"
+                />
+                <StatCard
+                    label="Pegawai lembur"
+                    value={<CountUp value={uniqueEmployees} />}
+                    icon={Users}
+                    tone="info"
+                />
+            </KpiGrid>
+
             <section className="card p-5 sm:p-6">
-                <div className="mb-4 flex items-center justify-between">
+                <div className="mb-3">
+                    <h2 className="display t-strong text-base font-bold">
+                        Jam Lembur per Status
+                    </h2>
+                    <p className="t-muted mt-0.5 text-xs">
+                        Akumulasi jam pada periode terpilih.
+                    </p>
+                </div>
+                <ChartBars data={chartData} height={170} />
+            </section>
+
+            <section className="card p-5 sm:p-6">
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                     <div>
                         <h2 className="display t-strong text-base font-bold">
                             Usulan Lembur
                         </h2>
                         <p className="t-muted mt-0.5 text-xs">
-                            {logs.length} baris pada periode ini
+                            {filtered.length} dari {logs.length} baris
                         </p>
                     </div>
-                    <span className="chip chip-violet">Bulan berjalan</span>
+                    <input
+                        className="input w-auto"
+                        type="month"
+                        aria-label="Pilih bulan lembur"
+                        value={month}
+                        onChange={(event) =>
+                            router.get(
+                                route('attendance.overtime.index'),
+                                { month: event.target.value },
+                                { preserveState: true, preserveScroll: true },
+                            )
+                        }
+                    />
                 </div>
+
+                <FilterBar
+                    columns={4}
+                    action={
+                        <FilterReset
+                            onClick={resetFilters}
+                            activeCount={activeFilters}
+                        />
+                    }
+                >
+                    <TableSearch
+                        value={query}
+                        onChange={setQuery}
+                        placeholder="Cari nama atau NIP…"
+                    />
+                    <FilterSelect
+                        label="Filter status lembur"
+                        value={statusFilter}
+                        onChange={setStatusFilter}
+                        allLabel="Semua status"
+                        options={[
+                            { value: 'PROPOSED', label: 'Menunggu' },
+                            { value: 'APPROVED', label: 'Disetujui' },
+                            { value: 'REJECTED', label: 'Ditolak' },
+                        ]}
+                    />
+                    <label className="flex items-center gap-2 px-2 text-xs">
+                        <input
+                            type="checkbox"
+                            checked={overtimeOnly}
+                            onChange={(event) =>
+                                setOvertimeOnly(event.target.checked)
+                            }
+                        />
+                        Hanya yang ada jam lembur
+                    </label>
+                </FilterBar>
 
                 <p className="table-hint">
                     Geser ke samping untuk kolom lain →
@@ -249,7 +415,7 @@ export default function AttendanceOvertime({
                                     </tr>
                                 );
                             })}
-                            {logs.length === 0 && (
+                            {filtered.length === 0 && (
                                 <tr>
                                     <td colSpan={5}>
                                         <EmptyState

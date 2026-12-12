@@ -1,14 +1,24 @@
+import CountUp from '@/Components/ui/CountUp';
 import EmptyState from '@/Components/ui/EmptyState';
 import Field from '@/Components/ui/Field';
+import FilterBar, {
+    FilterReset,
+    FilterSelect,
+} from '@/Components/ui/FilterBar';
 import FormDialog from '@/Components/ui/FormDialog';
+import KpiGrid from '@/Components/ui/KpiGrid';
 import PageHeader from '@/Components/ui/PageHeader';
 import SectionHeader from '@/Components/ui/SectionHeader';
+import StatCard from '@/Components/ui/StatCard';
+import TablePagination from '@/Components/ui/TablePagination';
+import TableSearch, { useDebouncedValue } from '@/Components/ui/TableSearch';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { today } from '@/lib/date';
-import { rupiah } from '@/lib/format';
+import { compactRupiah, rupiah } from '@/lib/format';
+import { usePagination } from '@/lib/usePagination';
 import { Head, useForm } from '@inertiajs/react';
-import { Layers, Plus, Scale } from 'lucide-react';
-import { FormEvent, useState } from 'react';
+import { Layers, Plus, Scale, Wallet } from 'lucide-react';
+import { FormEvent, useMemo, useState } from 'react';
 
 type Level = {
     id: number;
@@ -37,6 +47,9 @@ export default function SalaryLevelsIndex({
     canManage: boolean;
 }) {
     const [editing, setEditing] = useState<Level | null>(null);
+    const [query, setQuery] = useState('');
+    const [typeFilter, setTypeFilter] = useState('');
+    const [emptyOnly, setEmptyOnly] = useState(false);
     const [levelOpen, setLevelOpen] = useState(false);
     const [rateOpen, setRateOpen] = useState(false);
     const [editOpen, setEditOpen] = useState(false);
@@ -59,6 +72,70 @@ export default function SalaryLevelsIndex({
         effective_date: today(),
         notes: '',
     });
+
+    const debouncedQuery = useDebouncedValue(query);
+    const filteredLevels = useMemo(() => {
+        const needle = debouncedQuery.trim().toLowerCase();
+
+        return levels.filter((level) => {
+            if (
+                needle &&
+                ![level.code, level.name].some((value) =>
+                    value.toLowerCase().includes(needle),
+                )
+            ) {
+                return false;
+            }
+            if (typeFilter && level.level_type !== typeFilter) return false;
+
+            return true;
+        });
+    }, [levels, debouncedQuery, typeFilter]);
+    const filteredDivisions = useMemo(() => {
+        const needle = debouncedQuery.trim().toLowerCase();
+
+        return divisions.filter((division) => {
+            if (
+                needle &&
+                ![division.code, division.name].some((value) =>
+                    value.toLowerCase().includes(needle),
+                )
+            ) {
+                return false;
+            }
+            if (
+                emptyOnly &&
+                (division.rates.PJ_SPV?.amount ?? 0) > 0 &&
+                (division.rates.STAFF?.amount ?? 0) > 0
+            ) {
+                return false;
+            }
+
+            return true;
+        });
+    }, [divisions, debouncedQuery, emptyOnly]);
+    const levelPagination = usePagination(filteredLevels);
+    const divisionPagination = usePagination(filteredDivisions);
+    const totalMonthly = levels.reduce(
+        (total, level) => total + level.monthly_amount,
+        0,
+    );
+    const averageMonthly = levels.length ? totalMonthly / levels.length : 0;
+    const maxMonthly = levels.reduce(
+        (max, level) => Math.max(max, level.monthly_amount),
+        0,
+    );
+    const activeFilters = [
+        query.trim(),
+        typeFilter,
+        emptyOnly ? 'empty' : '',
+    ].filter(Boolean).length;
+
+    const resetFilters = () => {
+        setQuery('');
+        setTypeFilter('');
+        setEmptyOnly(false);
+    };
 
     const closeLevelForm = () => {
         setLevelOpen(false);
@@ -148,6 +225,54 @@ export default function SalaryLevelsIndex({
                 }
             />
 
+            <div className="mb-5 overflow-x-auto pb-1">
+                <KpiGrid>
+                    <StatCard
+                        label="Total jenjang"
+                        value={<CountUp value={levels.length} />}
+                        icon={Layers}
+                        tone="brand"
+                        hint={`${filteredLevels.length} setelah filter`}
+                    />
+                    <StatCard
+                        label="Grade aktif"
+                        value={
+                            <CountUp
+                                value={
+                                    levels.filter(
+                                        (level) => level.level_type === 'GRADE',
+                                    ).length
+                                }
+                            />
+                        }
+                        icon={Scale}
+                        tone="info"
+                    />
+                    <StatCard
+                        label="Rata-rata nominal"
+                        value={
+                            <CountUp
+                                value={averageMonthly}
+                                format={compactRupiah}
+                            />
+                        }
+                        icon={Wallet}
+                        tone="ok"
+                    />
+                    <StatCard
+                        label="Nominal tertinggi"
+                        value={
+                            <CountUp
+                                value={maxMonthly}
+                                format={compactRupiah}
+                            />
+                        }
+                        icon={Wallet}
+                        tone="violet"
+                    />
+                </KpiGrid>
+            </div>
+
             <div className="grid items-start gap-5 xl:grid-cols-2">
                 <section className="card min-w-0 p-5 sm:p-6">
                     <SectionHeader
@@ -172,7 +297,43 @@ export default function SalaryLevelsIndex({
                         }
                     />
 
-                    {levels.length === 0 ? (
+                    <FilterBar
+                        columns={3}
+                        action={
+                            <FilterReset
+                                onClick={resetFilters}
+                                activeCount={activeFilters}
+                            />
+                        }
+                    >
+                        <TableSearch
+                            value={query}
+                            onChange={setQuery}
+                            placeholder="Cari kode, nama jenjang/divisi…"
+                        />
+                        <FilterSelect
+                            label="Filter tipe jenjang"
+                            value={typeFilter}
+                            onChange={setTypeFilter}
+                            allLabel="Semua tipe"
+                            options={[
+                                { value: 'GRADE', label: 'Grade' },
+                                { value: 'STAGE', label: 'Stage' },
+                            ]}
+                        />
+                        <label className="flex items-center gap-2 px-2 text-xs">
+                            <input
+                                type="checkbox"
+                                checked={emptyOnly}
+                                onChange={(event) =>
+                                    setEmptyOnly(event.target.checked)
+                                }
+                            />
+                            Divisi dengan tarif kosong
+                        </label>
+                    </FilterBar>
+
+                    {filteredLevels.length === 0 ? (
                         <EmptyState
                             icon={Layers}
                             title="Belum ada jenjang"
@@ -195,7 +356,7 @@ export default function SalaryLevelsIndex({
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {levels.map((level) => (
+                                    {levelPagination.paged.map((level) => (
                                         <tr
                                             key={level.id}
                                             className={
@@ -236,6 +397,16 @@ export default function SalaryLevelsIndex({
                             </table>
                         </div>
                     )}
+                    <TablePagination
+                        page={levelPagination.page}
+                        pageCount={levelPagination.pageCount}
+                        total={levelPagination.total}
+                        perPage={levelPagination.perPage}
+                        start={levelPagination.start}
+                        onPageChange={levelPagination.setPage}
+                        onPerPageChange={levelPagination.setPerPage}
+                        label="jenjang"
+                    />
                 </section>
 
                 <div className="flex min-w-0 flex-col gap-5">
@@ -262,7 +433,7 @@ export default function SalaryLevelsIndex({
                             }
                         />
 
-                        {divisions.length === 0 ? (
+                        {filteredDivisions.length === 0 ? (
                             <EmptyState
                                 icon={Scale}
                                 title="Belum ada divisi"
@@ -279,29 +450,42 @@ export default function SalaryLevelsIndex({
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        {divisions.map((division) => (
-                                            <tr key={division.id}>
-                                                <td className="t-strong font-semibold">
-                                                    {division.name}
-                                                </td>
-                                                <td className="num whitespace-nowrap">
-                                                    {rupiah(
-                                                        division.rates.PJ_SPV
-                                                            ?.amount ?? 0,
-                                                    )}
-                                                </td>
-                                                <td className="num whitespace-nowrap">
-                                                    {rupiah(
-                                                        division.rates.STAFF
-                                                            ?.amount ?? 0,
-                                                    )}
-                                                </td>
-                                            </tr>
-                                        ))}
+                                        {divisionPagination.paged.map(
+                                            (division) => (
+                                                <tr key={division.id}>
+                                                    <td className="t-strong font-semibold">
+                                                        {division.name}
+                                                    </td>
+                                                    <td className="num whitespace-nowrap">
+                                                        {rupiah(
+                                                            division.rates
+                                                                .PJ_SPV
+                                                                ?.amount ?? 0,
+                                                        )}
+                                                    </td>
+                                                    <td className="num whitespace-nowrap">
+                                                        {rupiah(
+                                                            division.rates.STAFF
+                                                                ?.amount ?? 0,
+                                                        )}
+                                                    </td>
+                                                </tr>
+                                            ),
+                                        )}
                                     </tbody>
                                 </table>
                             </div>
                         )}
+                        <TablePagination
+                            page={divisionPagination.page}
+                            pageCount={divisionPagination.pageCount}
+                            total={divisionPagination.total}
+                            perPage={divisionPagination.perPage}
+                            start={divisionPagination.start}
+                            onPageChange={divisionPagination.setPage}
+                            onPerPageChange={divisionPagination.setPerPage}
+                            label="divisi"
+                        />
                     </section>
                 </div>
             </div>

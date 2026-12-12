@@ -1,9 +1,13 @@
+import ChartBars from '@/Components/ui/ChartBars';
 import ConfirmDialog from '@/Components/ui/ConfirmDialog';
+import CountUp from '@/Components/ui/CountUp';
 import EmptyState from '@/Components/ui/EmptyState';
 import Field from '@/Components/ui/Field';
 import FormDialog from '@/Components/ui/FormDialog';
+import KpiGrid from '@/Components/ui/KpiGrid';
 import PageHeader from '@/Components/ui/PageHeader';
 import SectionHeader from '@/Components/ui/SectionHeader';
+import StatCard from '@/Components/ui/StatCard';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { shortDate } from '@/lib/format';
 import { Head, router, useForm } from '@inertiajs/react';
@@ -106,6 +110,37 @@ export default function ProductionShow({
     const [materialOpen, setMaterialOpen] = useState(false);
     const [outputOpen, setOutputOpen] = useState(false);
     const [returnOpen, setReturnOpen] = useState(false);
+    const totalTarget = spk.items.reduce(
+        (total, item) => total + item.target,
+        0,
+    );
+    const totalGood = spk.items.reduce((total, item) => total + item.good, 0);
+    const totalReject = spk.items.reduce(
+        (total, item) => total + item.reject,
+        0,
+    );
+    const progress = totalTarget
+        ? Math.round((totalGood / totalTarget) * 100)
+        : 0;
+    const rejectRate =
+        totalGood + totalReject
+            ? Math.round((totalReject / (totalGood + totalReject)) * 100)
+            : 0;
+    const materialsTotal = spk.materials.reduce(
+        (total, material) => total + material.qty,
+        0,
+    );
+    const returnsTotal = spk.returns.reduce(
+        (total, material) => total + material.qty,
+        0,
+    );
+    const sizeChart = spk.items.map((item) => ({
+        label: item.size,
+        values: [
+            { value: item.good, kind: 'brand' as const, name: 'Good' },
+            { value: item.reject, kind: 'ink' as const, name: 'Reject' },
+        ],
+    }));
 
     const materialForm = useForm({
         item_id: String(items[0]?.id ?? ''),
@@ -269,6 +304,47 @@ export default function ProductionShow({
                     </>
                 }
             />
+
+            <KpiGrid>
+                <StatCard
+                    label="Target"
+                    value={<CountUp value={totalTarget} />}
+                    icon={Scissors}
+                    tone="brand"
+                    hint="Pcs seluruh ukuran"
+                />
+                <StatCard
+                    label="Good"
+                    value={<CountUp value={totalGood} />}
+                    icon={CheckCheck}
+                    tone="ok"
+                    hint={`${progress}% dari target`}
+                />
+                <StatCard
+                    label="Reject"
+                    value={<CountUp value={totalReject} />}
+                    icon={Ban}
+                    tone="bad"
+                    hint={`Reject rate ${rejectRate}%`}
+                />
+                <StatCard
+                    label="Kain keluar / retur"
+                    value={`${materialsTotal} / ${returnsTotal}`}
+                    icon={PackageMinus}
+                    tone="info"
+                    hint={`Net ${materialsTotal - returnsTotal}`}
+                />
+            </KpiGrid>
+
+            {sizeChart.length > 0 && (
+                <section className="card p-5 sm:p-6">
+                    <SectionHeader
+                        title="Good vs Reject per Ukuran"
+                        description="Hasil jahit pada SPK ini."
+                    />
+                    <ChartBars data={sizeChart} height={180} />
+                </section>
+            )}
 
             <div className="grid gap-5 lg:grid-cols-2">
                 <section className="card p-5 sm:p-6">

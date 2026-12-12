@@ -1,15 +1,25 @@
+import CountUp from '@/Components/ui/CountUp';
 import EmptyState from '@/Components/ui/EmptyState';
 import Field from '@/Components/ui/Field';
+import FilterBar, {
+    FilterReset,
+    FilterSelect,
+} from '@/Components/ui/FilterBar';
 import FormDialog from '@/Components/ui/FormDialog';
+import KpiGrid from '@/Components/ui/KpiGrid';
 import PageHeader from '@/Components/ui/PageHeader';
 import PageTabs from '@/Components/ui/PageTabs';
 import SectionHeader from '@/Components/ui/SectionHeader';
+import StatCard from '@/Components/ui/StatCard';
+import TablePagination from '@/Components/ui/TablePagination';
+import TableSearch, { useDebouncedValue } from '@/Components/ui/TableSearch';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { today } from '@/lib/date';
 import { number, rupiah } from '@/lib/format';
+import { usePagination } from '@/lib/usePagination';
 import { Head, useForm } from '@inertiajs/react';
 import { AlertTriangle, Plus, Sliders } from 'lucide-react';
-import { FormEvent, useState } from 'react';
+import { FormEvent, useMemo, useState } from 'react';
 
 type Config = {
     id: number;
@@ -26,6 +36,7 @@ type Penalty = {
     violation_name: string;
     applies_to: string;
     point_value: number;
+    affects_attendance_allowance: boolean;
     effective_date: string;
 };
 
@@ -47,6 +58,66 @@ export default function PayrollConfigIndex({
 }) {
     const [configOpen, setConfigOpen] = useState(false);
     const [penaltyOpen, setPenaltyOpen] = useState(false);
+    const [query, setQuery] = useState('');
+    const [typeFilter, setTypeFilter] = useState('');
+    const [affectsOnly, setAffectsOnly] = useState(false);
+
+    const debouncedQuery = useDebouncedValue(query);
+    const filteredConfigs = useMemo(() => {
+        const needle = debouncedQuery.trim().toLowerCase();
+
+        return configs.filter((config) => {
+            if (
+                needle &&
+                ![config.config_key, config.description]
+                    .filter(Boolean)
+                    .some((value) =>
+                        String(value).toLowerCase().includes(needle),
+                    )
+            ) {
+                return false;
+            }
+            if (typeFilter && config.value_type !== typeFilter) return false;
+
+            return true;
+        });
+    }, [configs, debouncedQuery, typeFilter]);
+    const filteredPenalties = useMemo(() => {
+        const needle = debouncedQuery.trim().toLowerCase();
+
+        return penalties.filter((penalty) => {
+            if (
+                needle &&
+                ![penalty.violation_code, penalty.violation_name].some(
+                    (value) => value.toLowerCase().includes(needle),
+                )
+            ) {
+                return false;
+            }
+            if (affectsOnly && !penalty.affects_attendance_allowance) {
+                return false;
+            }
+
+            return true;
+        });
+    }, [penalties, debouncedQuery, affectsOnly]);
+    const configPagination = usePagination(filteredConfigs);
+    const penaltyPagination = usePagination(filteredPenalties);
+    const affectsCount = penalties.filter(
+        (penalty) => penalty.affects_attendance_allowance,
+    ).length;
+    const activeFilters = [
+        query.trim(),
+        typeFilter,
+        affectsOnly ? 'affects' : '',
+    ].filter(Boolean).length;
+
+    const resetFilters = () => {
+        setQuery('');
+        setTypeFilter('');
+        setAffectsOnly(false);
+    };
+
     const configForm = useForm({
         config_key: 'attendance_allowance_daily',
         config_value: '',
@@ -144,6 +215,46 @@ export default function PayrollConfigIndex({
                 ]}
             />
 
+            <div className="mb-5 overflow-x-auto pb-1">
+                <KpiGrid>
+                    <StatCard
+                        label="Parameter"
+                        value={<CountUp value={configs.length} />}
+                        icon={Sliders}
+                        tone="brand"
+                    />
+                    <StatCard
+                        label="Aturan poin"
+                        value={<CountUp value={penalties.length} />}
+                        icon={AlertTriangle}
+                        tone="info"
+                    />
+                    <StatCard
+                        label="Memengaruhi tunjangan"
+                        value={<CountUp value={affectsCount} />}
+                        icon={AlertTriangle}
+                        tone="warn"
+                        hint={`${penalties.length - affectsCount} tidak memengaruhi`}
+                    />
+                    <StatCard
+                        label="Tipe nilai"
+                        value={
+                            <CountUp
+                                value={
+                                    new Set(
+                                        configs.map(
+                                            (config) => config.value_type,
+                                        ),
+                                    ).size
+                                }
+                            />
+                        }
+                        icon={Sliders}
+                        tone="violet"
+                    />
+                </KpiGrid>
+            </div>
+
             <div className="grid items-start gap-5 xl:grid-cols-2">
                 <section className="card min-w-0 p-5 sm:p-6">
                     <SectionHeader
@@ -166,7 +277,45 @@ export default function PayrollConfigIndex({
                         }
                     />
 
-                    {configs.length === 0 ? (
+                    <FilterBar
+                        columns={4}
+                        action={
+                            <FilterReset
+                                onClick={resetFilters}
+                                activeCount={activeFilters}
+                            />
+                        }
+                    >
+                        <TableSearch
+                            value={query}
+                            onChange={setQuery}
+                            placeholder="Cari kunci atau deskripsi…"
+                        />
+                        <FilterSelect
+                            label="Filter tipe nilai"
+                            value={typeFilter}
+                            onChange={setTypeFilter}
+                            allLabel="Semua tipe"
+                            options={[
+                                { value: 'MONEY', label: 'MONEY' },
+                                { value: 'PERCENT', label: 'PERCENT' },
+                                { value: 'INTEGER', label: 'INTEGER' },
+                                { value: 'DAYS', label: 'DAYS' },
+                            ]}
+                        />
+                        <label className="flex items-center gap-2 px-2 text-xs">
+                            <input
+                                type="checkbox"
+                                checked={affectsOnly}
+                                onChange={(event) =>
+                                    setAffectsOnly(event.target.checked)
+                                }
+                            />
+                            Hanya memengaruhi tunjangan
+                        </label>
+                    </FilterBar>
+
+                    {filteredConfigs.length === 0 ? (
                         <EmptyState
                             icon={Sliders}
                             title="Belum ada parameter"
@@ -186,7 +335,7 @@ export default function PayrollConfigIndex({
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {configs.map((config) => (
+                                    {configPagination.paged.map((config) => (
                                         <tr key={config.id}>
                                             <td className="num t-strong whitespace-nowrap font-semibold">
                                                 {config.config_key}
@@ -208,6 +357,16 @@ export default function PayrollConfigIndex({
                             </table>
                         </div>
                     )}
+                    <TablePagination
+                        page={configPagination.page}
+                        pageCount={configPagination.pageCount}
+                        total={configPagination.total}
+                        perPage={configPagination.perPage}
+                        start={configPagination.start}
+                        onPageChange={configPagination.setPage}
+                        onPerPageChange={configPagination.setPerPage}
+                        label="parameter"
+                    />
                 </section>
 
                 <section className="card min-w-0 p-5 sm:p-6">
@@ -231,7 +390,7 @@ export default function PayrollConfigIndex({
                         }
                     />
 
-                    {penalties.length === 0 ? (
+                    {filteredPenalties.length === 0 ? (
                         <EmptyState
                             icon={AlertTriangle}
                             title="Belum ada aturan poin"
@@ -250,7 +409,7 @@ export default function PayrollConfigIndex({
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {penalties.map((penalty) => (
+                                    {penaltyPagination.paged.map((penalty) => (
                                         <tr key={penalty.id}>
                                             <td className="num t-strong whitespace-nowrap font-semibold">
                                                 {penalty.violation_code}
@@ -275,6 +434,16 @@ export default function PayrollConfigIndex({
                             </table>
                         </div>
                     )}
+                    <TablePagination
+                        page={penaltyPagination.page}
+                        pageCount={penaltyPagination.pageCount}
+                        total={penaltyPagination.total}
+                        perPage={penaltyPagination.perPage}
+                        start={penaltyPagination.start}
+                        onPageChange={penaltyPagination.setPage}
+                        onPerPageChange={penaltyPagination.setPerPage}
+                        label="aturan"
+                    />
                 </section>
             </div>
 

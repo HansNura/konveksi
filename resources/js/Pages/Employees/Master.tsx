@@ -1,14 +1,24 @@
 import ConfirmDialog from '@/Components/ui/ConfirmDialog';
+import CountUp from '@/Components/ui/CountUp';
 import EmptyState from '@/Components/ui/EmptyState';
 import Field from '@/Components/ui/Field';
+import FilterBar, {
+    FilterReset,
+    FilterSelect,
+} from '@/Components/ui/FilterBar';
 import FormDialog from '@/Components/ui/FormDialog';
+import KpiGrid from '@/Components/ui/KpiGrid';
 import PageHeader from '@/Components/ui/PageHeader';
 import SectionHeader from '@/Components/ui/SectionHeader';
+import StatCard from '@/Components/ui/StatCard';
+import TablePagination from '@/Components/ui/TablePagination';
+import TableSearch, { useDebouncedValue } from '@/Components/ui/TableSearch';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { today } from '@/lib/date';
+import { usePagination } from '@/lib/usePagination';
 import { Head, router, useForm } from '@inertiajs/react';
 import { Briefcase, Building2, CalendarOff, Clock, Plus } from 'lucide-react';
-import { FormEvent, useState } from 'react';
+import { FormEvent, useMemo, useState } from 'react';
 
 type Division = { id: number; code: string; name: string; is_active: boolean };
 type JobRole = {
@@ -86,6 +96,95 @@ export default function EmployeeMaster({
     const [roleOpen, setRoleOpen] = useState(false);
     const [scheduleOpen, setScheduleOpen] = useState(false);
     const [calendarOpen, setCalendarOpen] = useState(false);
+    const [query, setQuery] = useState('');
+    const [activeFilter, setActiveFilter] = useState('');
+    const [dayTypeFilter, setDayTypeFilter] = useState('');
+
+    const debouncedQuery = useDebouncedValue(query);
+    const filteredDivisions = useMemo(() => {
+        const needle = debouncedQuery.trim().toLowerCase();
+
+        return divisions.filter((division) => {
+            if (
+                needle &&
+                ![division.code, division.name].some((value) =>
+                    value.toLowerCase().includes(needle),
+                )
+            ) {
+                return false;
+            }
+            if (activeFilter === '1' && !division.is_active) return false;
+            if (activeFilter === '0' && division.is_active) return false;
+
+            return true;
+        });
+    }, [divisions, debouncedQuery, activeFilter]);
+    const filteredRoles = useMemo(() => {
+        const needle = debouncedQuery.trim().toLowerCase();
+
+        return jobRoles.filter((role) => {
+            if (
+                needle &&
+                ![role.name, role.division?.name]
+                    .filter(Boolean)
+                    .some((value) =>
+                        String(value).toLowerCase().includes(needle),
+                    )
+            ) {
+                return false;
+            }
+            if (activeFilter === '1' && !role.is_active) return false;
+            if (activeFilter === '0' && role.is_active) return false;
+
+            return true;
+        });
+    }, [jobRoles, debouncedQuery, activeFilter]);
+    const filteredSchedules = useMemo(() => {
+        const needle = debouncedQuery.trim().toLowerCase();
+
+        return workSchedules.filter((schedule) => {
+            if (needle && !schedule.name.toLowerCase().includes(needle)) {
+                return false;
+            }
+            if (activeFilter === '1' && !schedule.is_active) return false;
+            if (activeFilter === '0' && schedule.is_active) return false;
+
+            return true;
+        });
+    }, [workSchedules, debouncedQuery, activeFilter]);
+    const filteredCalendars = useMemo(() => {
+        const needle = debouncedQuery.trim().toLowerCase();
+
+        return workCalendars.filter((calendar) => {
+            if (
+                needle &&
+                ![calendar.name, calendar.calendar_date].some((value) =>
+                    value.toLowerCase().includes(needle),
+                )
+            ) {
+                return false;
+            }
+            if (dayTypeFilter && calendar.day_type !== dayTypeFilter) {
+                return false;
+            }
+
+            return true;
+        });
+    }, [workCalendars, debouncedQuery, dayTypeFilter]);
+    const divisionPagination = usePagination(filteredDivisions);
+    const rolePagination = usePagination(filteredRoles);
+    const schedulePagination = usePagination(filteredSchedules);
+    const calendarPagination = usePagination(filteredCalendars);
+    const activeFilters = [query.trim(), activeFilter, dayTypeFilter].filter(
+        Boolean,
+    ).length;
+
+    const resetFilters = () => {
+        setQuery('');
+        setActiveFilter('');
+        setDayTypeFilter('');
+    };
+
     const divisionForm = useForm({ code: '', name: '', is_active: true });
     const roleForm = useForm({
         name: '',
@@ -315,6 +414,77 @@ export default function EmployeeMaster({
                 }
             />
 
+            <KpiGrid>
+                <StatCard
+                    label="Divisi"
+                    value={<CountUp value={divisions.length} />}
+                    icon={Building2}
+                    tone="brand"
+                    hint={`${divisions.filter((division) => division.is_active).length} aktif`}
+                />
+                <StatCard
+                    label="Jabatan"
+                    value={<CountUp value={jobRoles.length} />}
+                    icon={Briefcase}
+                    tone="info"
+                />
+                <StatCard
+                    label="Jadwal kerja"
+                    value={<CountUp value={workSchedules.length} />}
+                    icon={Clock}
+                    tone="ok"
+                    hint={`${workSchedules.filter((schedule) => schedule.is_active).length} aktif`}
+                />
+                <StatCard
+                    label="Kalender"
+                    value={<CountUp value={workCalendars.length} />}
+                    icon={CalendarOff}
+                    tone="violet"
+                />
+            </KpiGrid>
+
+            <section className="card p-5 sm:p-6">
+                <FilterBar
+                    columns={4}
+                    action={
+                        <FilterReset
+                            onClick={resetFilters}
+                            activeCount={activeFilters}
+                        />
+                    }
+                >
+                    <TableSearch
+                        value={query}
+                        onChange={setQuery}
+                        placeholder="Cari divisi, jabatan, jadwal, kalender…"
+                    />
+                    <FilterSelect
+                        label="Filter status entitas"
+                        value={activeFilter}
+                        onChange={setActiveFilter}
+                        allLabel="Semua status"
+                        options={[
+                            { value: '1', label: 'Aktif' },
+                            { value: '0', label: 'Nonaktif' },
+                        ]}
+                    />
+                    <FilterSelect
+                        label="Filter tipe kalender"
+                        value={dayTypeFilter}
+                        onChange={setDayTypeFilter}
+                        allLabel="Semua tipe kalender"
+                        options={[
+                            { value: 'LIBUR', label: 'Libur' },
+                            { value: 'CUTI', label: 'Cuti' },
+                            {
+                                value: 'MINGGU_LEMBUR',
+                                label: 'Minggu Lembur',
+                            },
+                        ]}
+                    />
+                </FilterBar>
+            </section>
+
             <div className="grid items-start gap-5 xl:grid-cols-2">
                 <section className="card min-w-0 p-5 sm:p-6">
                     <SectionHeader
@@ -337,7 +507,7 @@ export default function EmployeeMaster({
                         }
                     />
 
-                    {divisions.length === 0 ? (
+                    {filteredDivisions.length === 0 ? (
                         <EmptyState
                             icon={Building2}
                             title="Belum ada divisi"
@@ -357,45 +527,57 @@ export default function EmployeeMaster({
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {divisions.map((division) => (
-                                        <tr key={division.id}>
-                                            <td className="num t-strong whitespace-nowrap font-semibold">
-                                                {division.code}
-                                            </td>
-                                            <td>{division.name}</td>
-                                            <td>
-                                                <span
-                                                    className={
-                                                        division.is_active
-                                                            ? 'status status-ok'
-                                                            : 'status status-muted'
-                                                    }
-                                                >
-                                                    <span className="dot" />
-                                                    {division.is_active
-                                                        ? 'Aktif'
-                                                        : 'Nonaktif'}
-                                                </span>
-                                            </td>
-                                            <td className="text-right">
-                                                <button
-                                                    type="button"
-                                                    className="btn btn-ghost btn-xs"
-                                                    onClick={() =>
-                                                        startEditDivision(
-                                                            division,
-                                                        )
-                                                    }
-                                                >
-                                                    Ubah
-                                                </button>
-                                            </td>
-                                        </tr>
-                                    ))}
+                                    {divisionPagination.paged.map(
+                                        (division) => (
+                                            <tr key={division.id}>
+                                                <td className="num t-strong whitespace-nowrap font-semibold">
+                                                    {division.code}
+                                                </td>
+                                                <td>{division.name}</td>
+                                                <td>
+                                                    <span
+                                                        className={
+                                                            division.is_active
+                                                                ? 'status status-ok'
+                                                                : 'status status-muted'
+                                                        }
+                                                    >
+                                                        <span className="dot" />
+                                                        {division.is_active
+                                                            ? 'Aktif'
+                                                            : 'Nonaktif'}
+                                                    </span>
+                                                </td>
+                                                <td className="text-right">
+                                                    <button
+                                                        type="button"
+                                                        className="btn btn-ghost btn-xs"
+                                                        onClick={() =>
+                                                            startEditDivision(
+                                                                division,
+                                                            )
+                                                        }
+                                                    >
+                                                        Ubah
+                                                    </button>
+                                                </td>
+                                            </tr>
+                                        ),
+                                    )}
                                 </tbody>
                             </table>
                         </div>
                     )}
+                    <TablePagination
+                        page={divisionPagination.page}
+                        pageCount={divisionPagination.pageCount}
+                        total={divisionPagination.total}
+                        perPage={divisionPagination.perPage}
+                        start={divisionPagination.start}
+                        onPageChange={divisionPagination.setPage}
+                        onPerPageChange={divisionPagination.setPerPage}
+                        label="divisi"
+                    />
                 </section>
 
                 <section className="card min-w-0 p-5 sm:p-6">
@@ -419,7 +601,7 @@ export default function EmployeeMaster({
                         }
                     />
 
-                    {jobRoles.length === 0 ? (
+                    {filteredRoles.length === 0 ? (
                         <EmptyState
                             icon={Briefcase}
                             title="Belum ada jabatan"
@@ -440,7 +622,7 @@ export default function EmployeeMaster({
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {jobRoles.map((role) => (
+                                    {rolePagination.paged.map((role) => (
                                         <tr key={role.id}>
                                             <td className="t-strong font-semibold">
                                                 {role.name}
@@ -485,6 +667,16 @@ export default function EmployeeMaster({
                             </table>
                         </div>
                     )}
+                    <TablePagination
+                        page={rolePagination.page}
+                        pageCount={rolePagination.pageCount}
+                        total={rolePagination.total}
+                        perPage={rolePagination.perPage}
+                        start={rolePagination.start}
+                        onPageChange={rolePagination.setPage}
+                        onPerPageChange={rolePagination.setPerPage}
+                        label="jabatan"
+                    />
                 </section>
 
                 <section className="card min-w-0 p-5 sm:p-6">
@@ -508,7 +700,7 @@ export default function EmployeeMaster({
                         }
                     />
 
-                    {workSchedules.length === 0 ? (
+                    {filteredSchedules.length === 0 ? (
                         <EmptyState
                             icon={Clock}
                             title="Belum ada jadwal kerja"
@@ -529,64 +721,77 @@ export default function EmployeeMaster({
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {workSchedules.map((schedule) => (
-                                        <tr key={schedule.id}>
-                                            <td className="t-strong font-semibold">
-                                                {schedule.name}
-                                            </td>
-                                            <td className="num whitespace-nowrap">
-                                                {schedule.standard_in_time}–
-                                                {schedule.standard_out_time}
-                                            </td>
-                                            <td>
-                                                <span className="flex flex-wrap gap-1">
-                                                    {(
-                                                        schedule.active_days ??
-                                                        []
-                                                    ).map((day) => (
-                                                        <span
-                                                            key={`${schedule.id}-${day}`}
-                                                            className="chip chip-neutral"
-                                                        >
-                                                            {dayLabels[day] ??
-                                                                day}
-                                                        </span>
-                                                    ))}
-                                                </span>
-                                            </td>
-                                            <td>
-                                                <span
-                                                    className={
-                                                        schedule.is_active
-                                                            ? 'status status-ok'
-                                                            : 'status status-muted'
-                                                    }
-                                                >
-                                                    <span className="dot" />
-                                                    {schedule.is_active
-                                                        ? 'Aktif'
-                                                        : 'Nonaktif'}
-                                                </span>
-                                            </td>
-                                            <td className="text-right">
-                                                <button
-                                                    type="button"
-                                                    className="btn btn-ghost btn-xs"
-                                                    onClick={() =>
-                                                        startEditSchedule(
-                                                            schedule,
-                                                        )
-                                                    }
-                                                >
-                                                    Ubah
-                                                </button>
-                                            </td>
-                                        </tr>
-                                    ))}
+                                    {schedulePagination.paged.map(
+                                        (schedule) => (
+                                            <tr key={schedule.id}>
+                                                <td className="t-strong font-semibold">
+                                                    {schedule.name}
+                                                </td>
+                                                <td className="num whitespace-nowrap">
+                                                    {schedule.standard_in_time}–
+                                                    {schedule.standard_out_time}
+                                                </td>
+                                                <td>
+                                                    <span className="flex flex-wrap gap-1">
+                                                        {(
+                                                            schedule.active_days ??
+                                                            []
+                                                        ).map((day) => (
+                                                            <span
+                                                                key={`${schedule.id}-${day}`}
+                                                                className="chip chip-neutral"
+                                                            >
+                                                                {dayLabels[
+                                                                    day
+                                                                ] ?? day}
+                                                            </span>
+                                                        ))}
+                                                    </span>
+                                                </td>
+                                                <td>
+                                                    <span
+                                                        className={
+                                                            schedule.is_active
+                                                                ? 'status status-ok'
+                                                                : 'status status-muted'
+                                                        }
+                                                    >
+                                                        <span className="dot" />
+                                                        {schedule.is_active
+                                                            ? 'Aktif'
+                                                            : 'Nonaktif'}
+                                                    </span>
+                                                </td>
+                                                <td className="text-right">
+                                                    <button
+                                                        type="button"
+                                                        className="btn btn-ghost btn-xs"
+                                                        onClick={() =>
+                                                            startEditSchedule(
+                                                                schedule,
+                                                            )
+                                                        }
+                                                    >
+                                                        Ubah
+                                                    </button>
+                                                </td>
+                                            </tr>
+                                        ),
+                                    )}
                                 </tbody>
                             </table>
                         </div>
                     )}
+                    <TablePagination
+                        page={schedulePagination.page}
+                        pageCount={schedulePagination.pageCount}
+                        total={schedulePagination.total}
+                        perPage={schedulePagination.perPage}
+                        start={schedulePagination.start}
+                        onPageChange={schedulePagination.setPage}
+                        onPerPageChange={schedulePagination.setPerPage}
+                        label="jadwal"
+                    />
                 </section>
 
                 <section className="card min-w-0 p-5 sm:p-6">
@@ -610,7 +815,7 @@ export default function EmployeeMaster({
                         }
                     />
 
-                    {workCalendars.length === 0 ? (
+                    {filteredCalendars.length === 0 ? (
                         <EmptyState
                             icon={CalendarOff}
                             title="Belum ada kalender libur"
@@ -630,42 +835,54 @@ export default function EmployeeMaster({
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {workCalendars.map((calendar) => (
-                                        <tr key={calendar.id}>
-                                            <td className="num t-strong whitespace-nowrap font-semibold">
-                                                {calendar.calendar_date}
-                                            </td>
-                                            <td>{calendar.name}</td>
-                                            <td>
-                                                <span
-                                                    className={dayTypeChip(
-                                                        calendar.day_type,
-                                                    )}
-                                                >
-                                                    {dayTypeLabel(
-                                                        calendar.day_type,
-                                                    )}
-                                                </span>
-                                            </td>
-                                            <td className="text-right">
-                                                <button
-                                                    type="button"
-                                                    className="btn btn-danger btn-xs"
-                                                    onClick={() =>
-                                                        setCalendarToDelete(
-                                                            calendar,
-                                                        )
-                                                    }
-                                                >
-                                                    Hapus
-                                                </button>
-                                            </td>
-                                        </tr>
-                                    ))}
+                                    {calendarPagination.paged.map(
+                                        (calendar) => (
+                                            <tr key={calendar.id}>
+                                                <td className="num t-strong whitespace-nowrap font-semibold">
+                                                    {calendar.calendar_date}
+                                                </td>
+                                                <td>{calendar.name}</td>
+                                                <td>
+                                                    <span
+                                                        className={dayTypeChip(
+                                                            calendar.day_type,
+                                                        )}
+                                                    >
+                                                        {dayTypeLabel(
+                                                            calendar.day_type,
+                                                        )}
+                                                    </span>
+                                                </td>
+                                                <td className="text-right">
+                                                    <button
+                                                        type="button"
+                                                        className="btn btn-danger btn-xs"
+                                                        onClick={() =>
+                                                            setCalendarToDelete(
+                                                                calendar,
+                                                            )
+                                                        }
+                                                    >
+                                                        Hapus
+                                                    </button>
+                                                </td>
+                                            </tr>
+                                        ),
+                                    )}
                                 </tbody>
                             </table>
                         </div>
                     )}
+                    <TablePagination
+                        page={calendarPagination.page}
+                        pageCount={calendarPagination.pageCount}
+                        total={calendarPagination.total}
+                        perPage={calendarPagination.perPage}
+                        start={calendarPagination.start}
+                        onPageChange={calendarPagination.setPage}
+                        onPerPageChange={calendarPagination.setPerPage}
+                        label="kalender"
+                    />
                 </section>
             </div>
 

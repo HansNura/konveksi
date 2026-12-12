@@ -1,13 +1,24 @@
+import ChartBars from '@/Components/ui/ChartBars';
+import CountUp from '@/Components/ui/CountUp';
 import EmptyState from '@/Components/ui/EmptyState';
 import Field from '@/Components/ui/Field';
+import FilterBar, {
+    FilterReset,
+    FilterSelect,
+} from '@/Components/ui/FilterBar';
 import FormDialog from '@/Components/ui/FormDialog';
+import KpiGrid from '@/Components/ui/KpiGrid';
 import PageHeader from '@/Components/ui/PageHeader';
 import SectionHeader from '@/Components/ui/SectionHeader';
+import StatCard from '@/Components/ui/StatCard';
+import TablePagination from '@/Components/ui/TablePagination';
+import TableSearch, { useDebouncedValue } from '@/Components/ui/TableSearch';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { today } from '@/lib/date';
+import { usePagination } from '@/lib/usePagination';
 import { Head, Link, useForm } from '@inertiajs/react';
-import { Plus, Scissors } from 'lucide-react';
-import { FormEvent, useState } from 'react';
+import { Check, CirclePlay, Plus, Scissors, TriangleAlert } from 'lucide-react';
+import { FormEvent, useMemo, useState } from 'react';
 
 type Employee = { id: number; full_name: string };
 type Customer = { id: number; name: string };
@@ -59,6 +70,84 @@ export default function ProductionIndex({
     canCreate: boolean;
 }) {
     const [spkOpen, setSpkOpen] = useState(false);
+    const [query, setQuery] = useState('');
+    const [statusFilter, setStatusFilter] = useState('');
+    const [tailorFilter, setTailorFilter] = useState('');
+    const [varianceOnly, setVarianceOnly] = useState(false);
+
+    const debouncedQuery = useDebouncedValue(query);
+    const filtered = useMemo(() => {
+        const needle = debouncedQuery.trim().toLowerCase();
+
+        return spks.filter((spk) => {
+            if (
+                needle &&
+                ![spk.number, spk.model, spk.tailor, spk.customer]
+                    .filter(Boolean)
+                    .some((value) =>
+                        String(value).toLowerCase().includes(needle),
+                    )
+            ) {
+                return false;
+            }
+            if (statusFilter && spk.status !== statusFilter) return false;
+            if (tailorFilter && spk.tailor !== tailorFilter) return false;
+            if (varianceOnly && spk.variance === 0) return false;
+
+            return true;
+        });
+    }, [spks, debouncedQuery, statusFilter, tailorFilter, varianceOnly]);
+    const pagination = usePagination(filtered);
+    const runningCount = spks.filter((spk) =>
+        ['RELEASED', 'IN_PROGRESS'].includes(spk.status),
+    ).length;
+    const completedCount = spks.filter((spk) =>
+        ['COMPLETED', 'CLOSED'].includes(spk.status),
+    ).length;
+    const totalTarget = spks.reduce(
+        (total, spk) =>
+            total + spk.items.reduce((sum, item) => sum + item.target, 0),
+        0,
+    );
+    const totalGood = spks.reduce((total, spk) => total + spk.good_total, 0);
+    const totalReject = spks.reduce(
+        (total, spk) => total + spk.reject_total,
+        0,
+    );
+    const progress = totalTarget
+        ? Math.round((totalGood / totalTarget) * 100)
+        : 0;
+    const rejectRate =
+        totalGood + totalReject
+            ? Math.round((totalReject / (totalGood + totalReject)) * 100)
+            : 0;
+    const chartData = [...spks]
+        .slice(0, 6)
+        .reverse()
+        .map((spk) => ({
+            label: spk.number.split('/').pop() ?? spk.number,
+            values: [
+                { value: spk.good_total, kind: 'brand' as const, name: 'Good' },
+                {
+                    value: spk.reject_total,
+                    kind: 'ink' as const,
+                    name: 'Reject',
+                },
+            ],
+        }));
+    const activeFilters = [
+        query.trim(),
+        statusFilter,
+        tailorFilter,
+        varianceOnly ? 'variance' : '',
+    ].filter(Boolean).length;
+
+    const resetFilters = () => {
+        setQuery('');
+        setStatusFilter('');
+        setTailorFilter('');
+        setVarianceOnly(false);
+    };
 
     const form = useForm({
         model_name: '',
@@ -108,13 +197,101 @@ export default function ProductionIndex({
                 }
             />
 
-            <div className="min-w-0 space-y-3">
-                <SectionHeader
-                    title="Daftar SPK"
-                    description={`${spks.length} SPK tercatat · pilih kartu untuk membuka detail`}
-                />
+            <div className="flex min-w-0 flex-col gap-5">
+                <KpiGrid>
+                    <StatCard
+                        label="Total SPK"
+                        value={<CountUp value={spks.length} />}
+                        icon={Scissors}
+                        tone="brand"
+                    />
+                    <StatCard
+                        label="Berjalan"
+                        value={<CountUp value={runningCount} />}
+                        icon={CirclePlay}
+                        tone="warn"
+                    />
+                    <StatCard
+                        label="Selesai"
+                        value={<CountUp value={completedCount} />}
+                        icon={Check}
+                        tone="ok"
+                    />
+                    <StatCard
+                        label="Progress / reject"
+                        value={`${progress}%`}
+                        icon={TriangleAlert}
+                        tone="info"
+                        hint={`Reject rate ${rejectRate}%`}
+                    />
+                </KpiGrid>
 
-                {spks.map((spk) => {
+                {chartData.length > 0 && (
+                    <section className="card p-5 sm:p-6">
+                        <SectionHeader
+                            title="Good vs Reject"
+                            description="Enam SPK terbaru."
+                        />
+                        <ChartBars data={chartData} height={180} />
+                    </section>
+                )}
+
+                <section className="card p-5 sm:p-6">
+                    <SectionHeader
+                        title="Daftar SPK"
+                        description={`${filtered.length} dari ${spks.length} SPK · pilih kartu untuk membuka detail`}
+                    />
+
+                    <FilterBar
+                        columns={5}
+                        action={
+                            <FilterReset
+                                onClick={resetFilters}
+                                activeCount={activeFilters}
+                            />
+                        }
+                    >
+                        <TableSearch
+                            value={query}
+                            onChange={setQuery}
+                            placeholder="Cari nomor, model, mandor…"
+                        />
+                        <FilterSelect
+                            label="Filter status SPK"
+                            value={statusFilter}
+                            onChange={setStatusFilter}
+                            allLabel="Semua status"
+                            options={Object.entries(spkStatus).map(
+                                ([value, meta]) => ({
+                                    value,
+                                    label: meta.label,
+                                }),
+                            )}
+                        />
+                        <FilterSelect
+                            label="Filter penjahit"
+                            value={tailorFilter}
+                            onChange={setTailorFilter}
+                            allLabel="Semua penjahit"
+                            options={employees.map((employee) => ({
+                                value: employee.full_name,
+                                label: employee.full_name,
+                            }))}
+                        />
+                        <label className="flex items-center gap-2 px-2 text-xs">
+                            <input
+                                type="checkbox"
+                                checked={varianceOnly}
+                                onChange={(event) =>
+                                    setVarianceOnly(event.target.checked)
+                                }
+                            />
+                            Hanya variance
+                        </label>
+                    </FilterBar>
+                </section>
+
+                {pagination.paged.map((spk) => {
                     const status = spkStatus[spk.status] ?? {
                         label: spk.status,
                         className: 'chip chip-neutral',
@@ -172,7 +349,7 @@ export default function ProductionIndex({
                     );
                 })}
 
-                {spks.length === 0 && (
+                {filtered.length === 0 && (
                     <section className="card p-5 sm:p-6">
                         <EmptyState
                             icon={Scissors}
@@ -185,6 +362,17 @@ export default function ProductionIndex({
                         />
                     </section>
                 )}
+
+                <TablePagination
+                    page={pagination.page}
+                    pageCount={pagination.pageCount}
+                    total={pagination.total}
+                    perPage={pagination.perPage}
+                    start={pagination.start}
+                    onPageChange={pagination.setPage}
+                    onPerPageChange={pagination.setPerPage}
+                    label="SPK"
+                />
             </div>
 
             {canCreate && (

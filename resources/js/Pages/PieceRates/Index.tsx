@@ -1,13 +1,25 @@
+import ChartBars from '@/Components/ui/ChartBars';
+import CountUp from '@/Components/ui/CountUp';
 import EmptyState from '@/Components/ui/EmptyState';
 import Field from '@/Components/ui/Field';
+import FilterBar, {
+    FilterReset,
+    FilterSelect,
+} from '@/Components/ui/FilterBar';
 import FormDialog from '@/Components/ui/FormDialog';
+import KpiGrid from '@/Components/ui/KpiGrid';
 import PageHeader from '@/Components/ui/PageHeader';
 import SectionHeader from '@/Components/ui/SectionHeader';
+import StatCard from '@/Components/ui/StatCard';
+import TablePagination from '@/Components/ui/TablePagination';
+import TableSearch, { useDebouncedValue } from '@/Components/ui/TableSearch';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { today } from '@/lib/date';
+import { compactRupiah } from '@/lib/format';
+import { usePagination } from '@/lib/usePagination';
 import { Head, useForm } from '@inertiajs/react';
-import { Coins, Plus } from 'lucide-react';
-import { FormEvent, useState } from 'react';
+import { BarChart3, Coins, Plus } from 'lucide-react';
+import { FormEvent, useMemo, useState } from 'react';
 
 type Rate = {
     id: number;
@@ -35,6 +47,72 @@ export default function PieceRatesIndex({
 }) {
     const [editing, setEditing] = useState<Rate | null>(null);
     const [formOpen, setFormOpen] = useState(false);
+    const [query, setQuery] = useState('');
+    const [operationFilter, setOperationFilter] = useState('');
+    const [itemFilter, setItemFilter] = useState('');
+    const [activeFilter, setActiveFilter] = useState('');
+
+    const debouncedQuery = useDebouncedValue(query);
+    const filtered = useMemo(() => {
+        const needle = debouncedQuery.trim().toLowerCase();
+
+        return rates.filter((rate) => {
+            if (
+                needle &&
+                ![rate.name, rate.size]
+                    .filter(Boolean)
+                    .some((value) =>
+                        String(value).toLowerCase().includes(needle),
+                    )
+            ) {
+                return false;
+            }
+            if (operationFilter && rate.operation !== operationFilter) {
+                return false;
+            }
+            if (itemFilter && String(rate.item_id ?? '') !== itemFilter) {
+                return false;
+            }
+            if (activeFilter === '1' && !rate.is_active) return false;
+            if (activeFilter === '0' && rate.is_active) return false;
+
+            return true;
+        });
+    }, [rates, debouncedQuery, operationFilter, itemFilter, activeFilter]);
+    const pagination = usePagination(filtered);
+    const activeCount = rates.filter((rate) => rate.is_active).length;
+    const averageRate = rates.length
+        ? rates.reduce((total, rate) => total + rate.rate_per_pcs, 0) /
+          rates.length
+        : 0;
+    const chartData = operations.map((operation) => {
+        const rows = rates.filter(
+            (rate) => rate.operation === operation && rate.is_active,
+        );
+        const average = rows.length
+            ? rows.reduce((total, rate) => total + rate.rate_per_pcs, 0) /
+              rows.length
+            : 0;
+
+        return {
+            label: operation,
+            values: [{ value: average, kind: 'brand' as const }],
+        };
+    });
+    const activeFilters = [
+        query.trim(),
+        operationFilter,
+        itemFilter,
+        activeFilter,
+    ].filter(Boolean).length;
+
+    const resetFilters = () => {
+        setQuery('');
+        setOperationFilter('');
+        setItemFilter('');
+        setActiveFilter('');
+    };
+
     const form = useForm({
         name: '',
         operation: operations[0] ?? 'JAHIT',
@@ -116,11 +194,102 @@ export default function PieceRatesIndex({
             />
 
             <div className="flex flex-col gap-5">
+                <KpiGrid>
+                    <StatCard
+                        label="Total tarif"
+                        value={<CountUp value={rates.length} />}
+                        icon={Coins}
+                        tone="brand"
+                    />
+                    <StatCard
+                        label="Tarif aktif"
+                        value={<CountUp value={activeCount} />}
+                        icon={Coins}
+                        tone="ok"
+                        hint={`${rates.length - activeCount} nonaktif`}
+                    />
+                    <StatCard
+                        label="Rata-rata tarif"
+                        value={
+                            <CountUp
+                                value={averageRate}
+                                format={compactRupiah}
+                            />
+                        }
+                        icon={Coins}
+                        tone="info"
+                    />
+                    <StatCard
+                        label="Operasi"
+                        value={<CountUp value={operations.length} />}
+                        icon={BarChart3}
+                        tone="violet"
+                    />
+                </KpiGrid>
+
+                <section className="card min-w-0 p-5 sm:p-6">
+                    <SectionHeader
+                        title="Rata-rata Tarif per Operasi"
+                        description="Tarif aktif yang dipakai payroll borongan."
+                    />
+                    <ChartBars
+                        data={chartData}
+                        height={160}
+                        format={compactRupiah}
+                    />
+                </section>
+
                 <section className="card min-w-0 p-5 sm:p-6">
                     <SectionHeader
                         title="Daftar Tarif"
-                        description={`${rates.length} tarif borongan`}
+                        description={`${filtered.length} dari ${rates.length} tarif borongan`}
                     />
+
+                    <FilterBar
+                        columns={4}
+                        action={
+                            <FilterReset
+                                onClick={resetFilters}
+                                activeCount={activeFilters}
+                            />
+                        }
+                    >
+                        <TableSearch
+                            value={query}
+                            onChange={setQuery}
+                            placeholder="Cari nama tarif / ukuran…"
+                        />
+                        <FilterSelect
+                            label="Filter operasi"
+                            value={operationFilter}
+                            onChange={setOperationFilter}
+                            allLabel="Semua operasi"
+                            options={operations.map((operation) => ({
+                                value: operation,
+                                label: operation,
+                            }))}
+                        />
+                        <FilterSelect
+                            label="Filter model"
+                            value={itemFilter}
+                            onChange={setItemFilter}
+                            allLabel="Semua model"
+                            options={items.map((item) => ({
+                                value: String(item.id),
+                                label: `${item.sku} · ${item.name}`,
+                            }))}
+                        />
+                        <FilterSelect
+                            label="Filter status tarif"
+                            value={activeFilter}
+                            onChange={setActiveFilter}
+                            allLabel="Semua status"
+                            options={[
+                                { value: '1', label: 'Aktif' },
+                                { value: '0', label: 'Nonaktif' },
+                            ]}
+                        />
+                    </FilterBar>
 
                     <p className="table-hint">
                         Geser ke samping untuk kolom lain →
@@ -145,7 +314,7 @@ export default function PieceRatesIndex({
                                 </tr>
                             </thead>
                             <tbody>
-                                {rates.map((rate) => (
+                                {pagination.paged.map((rate) => (
                                     <tr key={rate.id}>
                                         <td>
                                             <p className="t-strong font-semibold">
@@ -196,7 +365,7 @@ export default function PieceRatesIndex({
                                     </tr>
                                 ))}
 
-                                {rates.length === 0 && (
+                                {filtered.length === 0 && (
                                     <tr>
                                         <td colSpan={6}>
                                             <EmptyState
@@ -210,6 +379,16 @@ export default function PieceRatesIndex({
                             </tbody>
                         </table>
                     </div>
+                    <TablePagination
+                        page={pagination.page}
+                        pageCount={pagination.pageCount}
+                        total={pagination.total}
+                        perPage={pagination.perPage}
+                        start={pagination.start}
+                        onPageChange={pagination.setPage}
+                        onPerPageChange={pagination.setPerPage}
+                        label="tarif"
+                    />
                 </section>
             </div>
 

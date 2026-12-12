@@ -1,9 +1,13 @@
 import ConfirmDialog from '@/Components/ui/ConfirmDialog';
+import CountUp from '@/Components/ui/CountUp';
 import EmptyState from '@/Components/ui/EmptyState';
 import Field from '@/Components/ui/Field';
+import { FilterReset, FilterSelect } from '@/Components/ui/FilterBar';
 import FormDialog from '@/Components/ui/FormDialog';
+import KpiGrid from '@/Components/ui/KpiGrid';
 import PageHeader from '@/Components/ui/PageHeader';
 import SectionHeader from '@/Components/ui/SectionHeader';
+import StatCard from '@/Components/ui/StatCard';
 import TablePagination from '@/Components/ui/TablePagination';
 import TableSearch, { useDebouncedValue } from '@/Components/ui/TableSearch';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
@@ -116,6 +120,7 @@ export default function PurchasingIndex({
     const [query, setQuery] = useState('');
     const [statusFilter, setStatusFilter] = useState('');
     const [vendorFilter, setVendorFilter] = useState('');
+    const [warehouseFilter, setWarehouseFilter] = useState('');
     const [dateFrom, setDateFrom] = useState('');
     const [dateTo, setDateTo] = useState('');
 
@@ -136,12 +141,23 @@ export default function PurchasingIndex({
             }
             if (statusFilter && order.status !== statusFilter) return false;
             if (vendorFilter && order.vendor !== vendorFilter) return false;
+            if (warehouseFilter && order.warehouse !== warehouseFilter) {
+                return false;
+            }
             if (dateFrom && order.order_date < dateFrom) return false;
             if (dateTo && order.order_date > dateTo) return false;
 
             return true;
         });
-    }, [orders, debouncedQuery, statusFilter, vendorFilter, dateFrom, dateTo]);
+    }, [
+        orders,
+        debouncedQuery,
+        statusFilter,
+        vendorFilter,
+        warehouseFilter,
+        dateFrom,
+        dateTo,
+    ]);
     const pagination = usePagination(filteredOrders);
     const [receiveOrder, setReceiveOrder] = useState<Order | null>(null);
     const [rejectOrder, setRejectOrder] = useState<Order | null>(null);
@@ -336,6 +352,41 @@ export default function PurchasingIndex({
                 'REJECTED',
             ].includes(order.status),
     );
+    const filteredValue = filteredOrders.reduce(
+        (total, order) => total + order.total_amount,
+        0,
+    );
+    const orderedQty = filteredOrders.reduce(
+        (total, order) =>
+            total +
+            order.items.reduce((sum, item) => sum + item.ordered_qty, 0),
+        0,
+    );
+    const receivedQty = filteredOrders.reduce(
+        (total, order) =>
+            total +
+            order.items.reduce((sum, item) => sum + item.received_qty, 0),
+        0,
+    );
+    const completion = orderedQty
+        ? Math.round((receivedQty / orderedQty) * 100)
+        : 0;
+    const activeFilters = [
+        query.trim(),
+        statusFilter,
+        vendorFilter,
+        warehouseFilter,
+        dateFrom,
+        dateTo,
+    ].filter(Boolean).length;
+    const resetFilters = () => {
+        setQuery('');
+        setStatusFilter('');
+        setVendorFilter('');
+        setWarehouseFilter('');
+        setDateFrom('');
+        setDateTo('');
+    };
 
     return (
         <AuthenticatedLayout>
@@ -422,13 +473,43 @@ export default function PurchasingIndex({
                     </section>
                 )}
 
+                <KpiGrid>
+                    <StatCard
+                        label="Nilai PO terfilter"
+                        value={
+                            <CountUp value={filteredValue} format={rupiah} />
+                        }
+                        icon={ClipboardList}
+                        tone="brand"
+                    />
+                    <StatCard
+                        label="Menunggu approval"
+                        value={<CountUp value={pendingApproval.length} />}
+                        icon={ClipboardList}
+                        tone="warn"
+                    />
+                    <StatCard
+                        label="Belum diterima"
+                        value={<CountUp value={receivable.length} />}
+                        icon={PackageSearch}
+                        tone="info"
+                    />
+                    <StatCard
+                        label="Completion"
+                        value={`${completion}%`}
+                        icon={PackageCheck}
+                        tone="ok"
+                        hint={`${receivedQty} / ${orderedQty} qty`}
+                    />
+                </KpiGrid>
+
                 <section className="card p-5 sm:p-6">
                     <SectionHeader
                         title="Daftar Purchase Order"
                         description={`${filteredOrders.length} dari ${orders.length} PO tercatat · progres penerimaan per item.`}
                     />
 
-                    <div className="mb-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+                    <div className="mb-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-6">
                         <TableSearch
                             value={query}
                             onChange={setQuery}
@@ -480,7 +561,21 @@ export default function PurchasingIndex({
                             value={dateTo}
                             onChange={(event) => setDateTo(event.target.value)}
                         />
+                        <FilterSelect
+                            label="Filter gudang"
+                            value={warehouseFilter}
+                            onChange={setWarehouseFilter}
+                            allLabel="Semua gudang"
+                            options={warehouses.map((warehouse) => ({
+                                value: warehouse.name,
+                                label: warehouse.name,
+                            }))}
+                        />
                     </div>
+                    <FilterReset
+                        onClick={resetFilters}
+                        activeCount={activeFilters}
+                    />
 
                     <p className="table-hint">
                         Geser ke samping untuk kolom lain →

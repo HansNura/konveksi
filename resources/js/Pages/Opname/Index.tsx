@@ -1,14 +1,33 @@
+import ChartBars from '@/Components/ui/ChartBars';
 import ConfirmDialog from '@/Components/ui/ConfirmDialog';
+import CountUp from '@/Components/ui/CountUp';
 import EmptyState from '@/Components/ui/EmptyState';
 import Field from '@/Components/ui/Field';
+import FilterBar, {
+    FilterDate,
+    FilterReset,
+    FilterSelect,
+} from '@/Components/ui/FilterBar';
 import FormDialog from '@/Components/ui/FormDialog';
+import KpiGrid from '@/Components/ui/KpiGrid';
 import PageHeader from '@/Components/ui/PageHeader';
 import SectionHeader from '@/Components/ui/SectionHeader';
+import StatCard from '@/Components/ui/StatCard';
+import TablePagination from '@/Components/ui/TablePagination';
+import TableSearch, { useDebouncedValue } from '@/Components/ui/TableSearch';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { today } from '@/lib/date';
+import { compactRupiah } from '@/lib/format';
+import { usePagination } from '@/lib/usePagination';
 import { Head, router } from '@inertiajs/react';
-import { ClipboardList, Plus } from 'lucide-react';
-import { FormEvent, useState } from 'react';
+import {
+    ClipboardList,
+    ClipboardX,
+    Plus,
+    Scale,
+    ShieldCheck,
+} from 'lucide-react';
+import { FormEvent, useMemo, useState } from 'react';
 
 type Warehouse = { id: number; name: string };
 type Item = {
@@ -72,6 +91,86 @@ export default function OpnameIndex({
     const [rejectionNotes, setRejectionNotes] = useState('');
     const [rejectError, setRejectError] = useState(false);
     const [approveTarget, setApproveTarget] = useState<Opname | null>(null);
+    const [query, setQuery] = useState('');
+    const [statusFilter, setStatusFilter] = useState('');
+    const [warehouseFilter, setWarehouseFilter] = useState('');
+    const [dateFrom, setDateFrom] = useState('');
+    const [dateTo, setDateTo] = useState('');
+
+    const debouncedQuery = useDebouncedValue(query);
+    const filteredOpnames = useMemo(() => {
+        const needle = debouncedQuery.trim().toLowerCase();
+
+        return opnames.filter((opname) => {
+            if (
+                needle &&
+                ![opname.number, opname.warehouse]
+                    .filter(Boolean)
+                    .some((value) =>
+                        String(value).toLowerCase().includes(needle),
+                    )
+            ) {
+                return false;
+            }
+            if (statusFilter && opname.status !== statusFilter) return false;
+            if (warehouseFilter && opname.warehouse !== warehouseFilter) {
+                return false;
+            }
+            if (dateFrom && opname.date < dateFrom) return false;
+            if (dateTo && opname.date > dateTo) return false;
+
+            return true;
+        });
+    }, [
+        opnames,
+        debouncedQuery,
+        statusFilter,
+        warehouseFilter,
+        dateFrom,
+        dateTo,
+    ]);
+    const pagination = usePagination(filteredOpnames);
+    const waitingCount = opnames.filter(
+        (opname) => opname.status === 'WAITING_APPROVAL',
+    ).length;
+    const approvedCount = opnames.filter(
+        (opname) => opname.status === 'APPROVED',
+    ).length;
+    const totalValuation = opnames.reduce(
+        (total, opname) => total + opname.valuation,
+        0,
+    );
+    const totalDifference = opnames.reduce(
+        (total, opname) =>
+            total +
+            opname.items.reduce(
+                (sum, item) => sum + Math.abs(item.difference),
+                0,
+            ),
+        0,
+    );
+    const chartData = [...opnames]
+        .slice(0, 8)
+        .reverse()
+        .map((opname) => ({
+            label: opname.number.split('/').pop() ?? opname.date,
+            values: [{ value: opname.valuation, kind: 'brand' as const }],
+        }));
+    const activeFilters = [
+        query.trim(),
+        statusFilter,
+        warehouseFilter,
+        dateFrom,
+        dateTo,
+    ].filter(Boolean).length;
+
+    const resetFilters = () => {
+        setQuery('');
+        setStatusFilter('');
+        setWarehouseFilter('');
+        setDateFrom('');
+        setDateTo('');
+    };
 
     const stockFor = (item: Item) =>
         item.stocks.find((stock) => stock.warehouse_id === Number(warehouseId))
@@ -165,13 +264,108 @@ export default function OpnameIndex({
                 }
             />
 
+            <KpiGrid>
+                <StatCard
+                    label="Total sesi"
+                    value={<CountUp value={opnames.length} />}
+                    icon={ClipboardList}
+                    tone="brand"
+                />
+                <StatCard
+                    label="Menunggu approval"
+                    value={<CountUp value={waitingCount} />}
+                    icon={ShieldCheck}
+                    tone="warn"
+                    hint={`${approvedCount} disetujui`}
+                />
+                <StatCard
+                    label="Total valuasi selisih"
+                    value={
+                        <CountUp
+                            value={totalValuation}
+                            format={compactRupiah}
+                        />
+                    }
+                    icon={Scale}
+                    tone="bad"
+                />
+                <StatCard
+                    label="Total qty selisih"
+                    value={<CountUp value={totalDifference} />}
+                    icon={ClipboardX}
+                    tone="info"
+                />
+            </KpiGrid>
+
+            {chartData.length > 0 && (
+                <section className="card p-5 sm:p-6">
+                    <SectionHeader
+                        title="Valuasi Selisih per Sesi"
+                        description="Delapan sesi terbaru."
+                    />
+                    <ChartBars
+                        data={chartData}
+                        height={170}
+                        format={compactRupiah}
+                    />
+                </section>
+            )}
+
             <section className="card p-5 sm:p-6">
                 <SectionHeader
                     title="Sesi Opname"
-                    description={`${opnames.length} sesi tercatat · approval Direksi menerapkan selisih`}
+                    description={`${filteredOpnames.length} dari ${opnames.length} sesi tercatat · approval Direksi menerapkan selisih`}
                 />
 
-                {opnames.length === 0 ? (
+                <FilterBar
+                    columns={5}
+                    action={
+                        <FilterReset
+                            onClick={resetFilters}
+                            activeCount={activeFilters}
+                        />
+                    }
+                >
+                    <TableSearch
+                        value={query}
+                        onChange={setQuery}
+                        placeholder="Cari nomor atau gudang…"
+                    />
+                    <FilterSelect
+                        label="Filter status opname"
+                        value={statusFilter}
+                        onChange={setStatusFilter}
+                        allLabel="Semua status"
+                        options={Object.entries(opnameStatus).map(
+                            ([value, meta]) => ({
+                                value,
+                                label: meta.label,
+                            }),
+                        )}
+                    />
+                    <FilterSelect
+                        label="Filter gudang"
+                        value={warehouseFilter}
+                        onChange={setWarehouseFilter}
+                        allLabel="Semua gudang"
+                        options={warehouses.map((warehouse) => ({
+                            value: warehouse.name,
+                            label: warehouse.name,
+                        }))}
+                    />
+                    <FilterDate
+                        label="Tanggal opname mulai"
+                        value={dateFrom}
+                        onChange={setDateFrom}
+                    />
+                    <FilterDate
+                        label="Tanggal opname sampai"
+                        value={dateTo}
+                        onChange={setDateTo}
+                    />
+                </FilterBar>
+
+                {filteredOpnames.length === 0 ? (
                     <EmptyState
                         icon={ClipboardList}
                         title="Belum ada sesi opname"
@@ -183,7 +377,7 @@ export default function OpnameIndex({
                     />
                 ) : (
                     <div className="space-y-3">
-                        {opnames.map((opname) => {
+                        {pagination.paged.map((opname) => {
                             const status = opnameStatus[opname.status] ?? {
                                 label: opname.status,
                                 className: 'chip chip-neutral',
@@ -265,6 +459,16 @@ export default function OpnameIndex({
                         })}
                     </div>
                 )}
+                <TablePagination
+                    page={pagination.page}
+                    pageCount={pagination.pageCount}
+                    total={pagination.total}
+                    perPage={pagination.perPage}
+                    start={pagination.start}
+                    onPageChange={pagination.setPage}
+                    onPerPageChange={pagination.setPerPage}
+                    label="sesi"
+                />
             </section>
 
             {canCreate && (

@@ -17,8 +17,12 @@ class AuditController extends Controller
     public function index(Request $request): Response
     {
         $query = $this->query($request);
+        $total = $query->count();
 
         return Inertia::render('Audit/Index', [
+            'total' => $total,
+            'modules' => AuditTrailLog::query()->select('module')->distinct()->orderBy('module')->pluck('module'),
+            'actions' => AuditTrailLog::query()->select('action')->distinct()->orderBy('action')->pluck('action'),
             'logs' => $query->take(200)->get()->map(fn (AuditTrailLog $log) => [
                 'id' => $log->id,
                 'created_at' => $log->created_at,
@@ -30,7 +34,7 @@ class AuditController extends Controller
                 'old_values' => $log->old_values,
                 'new_values' => $log->new_values,
             ]),
-            'filters' => $request->only(['module', 'action', 'date_from', 'date_to', 'user_id']),
+            'filters' => $request->only(['module', 'action', 'date_from', 'date_to', 'user_id', 'search']),
             'users' => User::orderBy('name')->get(['id', 'name']),
         ]);
     }
@@ -93,6 +97,13 @@ class AuditController extends Controller
         }
         if ($request->filled('user_id')) {
             $query->where('user_id', $request->integer('user_id'));
+        }
+        if ($request->filled('search')) {
+            $search = $request->string('search')->toString();
+            $query->where(function ($builder) use ($search) {
+                $builder->where('record_id', 'like', '%'.$search.'%')
+                    ->orWhere('ip_address', 'like', '%'.$search.'%');
+            });
         }
 
         return $query;

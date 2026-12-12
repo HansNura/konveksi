@@ -1,20 +1,31 @@
 import ConfirmDialog from '@/Components/ui/ConfirmDialog';
+import CountUp from '@/Components/ui/CountUp';
 import EmptyState from '@/Components/ui/EmptyState';
 import Field from '@/Components/ui/Field';
+import FilterBar, {
+    FilterReset,
+    FilterSelect,
+} from '@/Components/ui/FilterBar';
 import FormDialog from '@/Components/ui/FormDialog';
+import KpiGrid from '@/Components/ui/KpiGrid';
 import PageHeader from '@/Components/ui/PageHeader';
 import SectionHeader from '@/Components/ui/SectionHeader';
+import StatCard from '@/Components/ui/StatCard';
+import TablePagination from '@/Components/ui/TablePagination';
+import TableSearch, { useDebouncedValue } from '@/Components/ui/TableSearch';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { rupiah } from '@/lib/format';
+import { usePagination } from '@/lib/usePagination';
 import { Head, router, useForm } from '@inertiajs/react';
 import {
     Boxes,
+    Layers,
     Plus,
     Ruler,
     Tags,
     Warehouse as WarehouseIcon,
 } from 'lucide-react';
-import { FormEvent, useState } from 'react';
+import { FormEvent, useMemo, useState } from 'react';
 
 type Category = { id: number; code: string; name: string };
 type Warehouse = {
@@ -85,6 +96,62 @@ export default function InventoryMaster({
     const [warehouseOpen, setWarehouseOpen] = useState(false);
     const [unitOpen, setUnitOpen] = useState(false);
     const [itemOpen, setItemOpen] = useState(false);
+    const [query, setQuery] = useState('');
+    const [categoryFilter, setCategoryFilter] = useState('');
+    const [activeFilter, setActiveFilter] = useState('');
+    const [variantOnly, setVariantOnly] = useState(false);
+
+    const debouncedQuery = useDebouncedValue(query);
+    const filteredItems = useMemo(() => {
+        const needle = debouncedQuery.trim().toLowerCase();
+
+        return items.filter((item) => {
+            if (
+                needle &&
+                ![item.sku, item.name].some((value) =>
+                    value.toLowerCase().includes(needle),
+                )
+            ) {
+                return false;
+            }
+            if (categoryFilter && item.category?.name !== categoryFilter) {
+                return false;
+            }
+            if (activeFilter === '1' && !item.is_active) return false;
+            if (activeFilter === '0' && item.is_active) return false;
+            if (variantOnly && item.parent_item_id === null) return false;
+
+            return true;
+        });
+    }, [items, debouncedQuery, categoryFilter, activeFilter, variantOnly]);
+    const itemPagination = usePagination(filteredItems);
+    const unitRows = filteredItems.flatMap((item) =>
+        item.units.map((unit) => ({ item, unit })),
+    );
+    const unitPagination = usePagination(unitRows);
+    const filteredUnitCount = filteredItems.reduce(
+        (total, item) => total + item.units.length,
+        0,
+    );
+    const activeItemCount = items.filter((item) => item.is_active).length;
+    const variantCount = items.filter(
+        (item) => item.parent_item_id !== null,
+    ).length;
+    const noUnitCount = items.filter((item) => item.units.length === 0).length;
+    const activeFilters = [
+        query.trim(),
+        categoryFilter,
+        activeFilter,
+        variantOnly ? 'variant' : '',
+    ].filter(Boolean).length;
+
+    const resetFilters = () => {
+        setQuery('');
+        setCategoryFilter('');
+        setActiveFilter('');
+        setVariantOnly(false);
+    };
+
     const categoryForm = useForm({ code: '', name: '', description: '' });
     const warehouseForm = useForm({
         code: '',
@@ -111,11 +178,6 @@ export default function InventoryMaster({
         valuation_method: 'MOVING_AVERAGE',
         is_active: true,
     });
-
-    const unitCount = items.reduce(
-        (total, item) => total + item.units.length,
-        0,
-    );
 
     const closeCategoryForm = () => {
         setCategoryOpen(false);
@@ -336,6 +398,83 @@ export default function InventoryMaster({
                 }
             />
 
+            <KpiGrid>
+                <StatCard
+                    label="Total barang"
+                    value={<CountUp value={items.length} />}
+                    icon={Boxes}
+                    tone="brand"
+                    hint={`${activeItemCount} aktif`}
+                />
+                <StatCard
+                    label="Varian"
+                    value={<CountUp value={variantCount} />}
+                    icon={Layers}
+                    tone="info"
+                />
+                <StatCard
+                    label="Tanpa satuan tambahan"
+                    value={<CountUp value={noUnitCount} />}
+                    icon={Ruler}
+                    tone="warn"
+                />
+                <StatCard
+                    label="Kategori"
+                    value={<CountUp value={categories.length} />}
+                    icon={Tags}
+                    tone="violet"
+                    hint={`${warehouses.length} gudang`}
+                />
+            </KpiGrid>
+
+            <section className="card p-5 sm:p-6">
+                <FilterBar
+                    columns={4}
+                    action={
+                        <FilterReset
+                            onClick={resetFilters}
+                            activeCount={activeFilters}
+                        />
+                    }
+                >
+                    <TableSearch
+                        value={query}
+                        onChange={setQuery}
+                        placeholder="Cari SKU atau nama barang…"
+                    />
+                    <FilterSelect
+                        label="Filter kategori barang"
+                        value={categoryFilter}
+                        onChange={setCategoryFilter}
+                        allLabel="Semua kategori"
+                        options={categories.map((category) => ({
+                            value: category.name,
+                            label: category.name,
+                        }))}
+                    />
+                    <FilterSelect
+                        label="Filter status barang"
+                        value={activeFilter}
+                        onChange={setActiveFilter}
+                        allLabel="Semua status"
+                        options={[
+                            { value: '1', label: 'Aktif' },
+                            { value: '0', label: 'Nonaktif' },
+                        ]}
+                    />
+                    <label className="flex items-center gap-2 px-2 text-xs">
+                        <input
+                            type="checkbox"
+                            checked={variantOnly}
+                            onChange={(event) =>
+                                setVariantOnly(event.target.checked)
+                            }
+                        />
+                        Hanya varian
+                    </label>
+                </FilterBar>
+            </section>
+
             <div className="grid items-start gap-5 xl:grid-cols-2">
                 <section className="card min-w-0 p-5 sm:p-6">
                     <SectionHeader
@@ -516,7 +655,7 @@ export default function InventoryMaster({
                         action={
                             <>
                                 <span className="chip chip-neutral">
-                                    {unitCount} satuan
+                                    {filteredUnitCount} satuan
                                 </span>
                                 {items.length > 0 && (
                                     <button
@@ -532,13 +671,13 @@ export default function InventoryMaster({
                         }
                     />
 
-                    {items.length === 0 ? (
+                    {filteredItems.length === 0 ? (
                         <EmptyState
                             icon={Ruler}
                             title="Belum ada barang"
                             description="Satuan hanya bisa ditambahkan setelah ada data barang."
                         />
-                    ) : unitCount === 0 ? (
+                    ) : filteredUnitCount === 0 ? (
                         <EmptyState
                             icon={Ruler}
                             title="Belum ada satuan tambahan"
@@ -560,8 +699,8 @@ export default function InventoryMaster({
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {items.flatMap((item) =>
-                                        item.units.map((unit) => (
+                                    {unitPagination.paged.map(
+                                        ({ item, unit }) => (
                                             <tr key={`${item.id}-${unit.id}`}>
                                                 <td className="t-strong font-medium">
                                                     {item.sku} · {item.name}
@@ -607,26 +746,36 @@ export default function InventoryMaster({
                                                     </div>
                                                 </td>
                                             </tr>
-                                        )),
+                                        ),
                                     )}
                                 </tbody>
                             </table>
                         </div>
                     )}
+                    <TablePagination
+                        page={unitPagination.page}
+                        pageCount={unitPagination.pageCount}
+                        total={unitPagination.total}
+                        perPage={unitPagination.perPage}
+                        start={unitPagination.start}
+                        onPageChange={unitPagination.setPage}
+                        onPerPageChange={unitPagination.setPerPage}
+                        label="satuan"
+                    />
                 </section>
 
                 <section className="card min-w-0 p-5 sm:p-6">
                     <SectionHeader
                         title="Data Barang"
-                        description="Daftar barang beserta satuan dan harga acuan."
+                        description={`${filteredItems.length} dari ${items.length} barang beserta satuan dan harga acuan.`}
                         action={
                             <span className="chip chip-neutral">
-                                {items.length} barang
+                                {filteredItems.length} barang
                             </span>
                         }
                     />
 
-                    {items.length === 0 ? (
+                    {filteredItems.length === 0 ? (
                         <EmptyState
                             icon={Boxes}
                             title="Belum ada barang"
@@ -651,7 +800,7 @@ export default function InventoryMaster({
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {items.map((item) => (
+                                    {itemPagination.paged.map((item) => (
                                         <tr
                                             key={item.id}
                                             className={
@@ -729,6 +878,16 @@ export default function InventoryMaster({
                             </table>
                         </div>
                     )}
+                    <TablePagination
+                        page={itemPagination.page}
+                        pageCount={itemPagination.pageCount}
+                        total={itemPagination.total}
+                        perPage={itemPagination.perPage}
+                        start={itemPagination.start}
+                        onPageChange={itemPagination.setPage}
+                        onPerPageChange={itemPagination.setPerPage}
+                        label="barang"
+                    />
                 </section>
             </div>
 

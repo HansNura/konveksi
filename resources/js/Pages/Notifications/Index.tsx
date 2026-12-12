@@ -1,10 +1,22 @@
+import CountUp from '@/Components/ui/CountUp';
 import EmptyState from '@/Components/ui/EmptyState';
+import KpiGrid from '@/Components/ui/KpiGrid';
 import PageHeader from '@/Components/ui/PageHeader';
+import StatCard from '@/Components/ui/StatCard';
+import TablePagination from '@/Components/ui/TablePagination';
+import TableSearch, { useDebouncedValue } from '@/Components/ui/TableSearch';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { dateTime } from '@/lib/format';
+import { usePagination } from '@/lib/usePagination';
 import { Head, router } from '@inertiajs/react';
-import { Bell, CheckCheck, ExternalLink } from 'lucide-react';
-import { useState } from 'react';
+import {
+    Bell,
+    BellRing,
+    CheckCheck,
+    ExternalLink,
+    MailOpen,
+} from 'lucide-react';
+import { useMemo, useState } from 'react';
 
 type NotificationRow = {
     id: number;
@@ -23,13 +35,34 @@ export default function NotificationsIndex({
     const [markingAll, setMarkingAll] = useState(false);
     const [markingId, setMarkingId] = useState<number | null>(null);
     const [filter, setFilter] = useState<'all' | 'unread'>('all');
+    const [query, setQuery] = useState('');
     const unread = notifications.filter(
         (notification) => !notification.is_read,
     ).length;
-    const list =
-        filter === 'unread'
-            ? notifications.filter((notification) => !notification.is_read)
-            : notifications;
+    const debouncedQuery = useDebouncedValue(query);
+    const filtered = useMemo(() => {
+        const needle = debouncedQuery.trim().toLowerCase();
+
+        return notifications.filter((notification) => {
+            if (filter === 'unread' && notification.is_read) return false;
+            if (
+                needle &&
+                ![notification.title, notification.message].some((value) =>
+                    value.toLowerCase().includes(needle),
+                )
+            ) {
+                return false;
+            }
+
+            return true;
+        });
+    }, [notifications, filter, debouncedQuery]);
+    const pagination = usePagination(filtered);
+    const todayCount = notifications.filter(
+        (notification) =>
+            notification.created_at.slice(0, 10) ===
+            new Date().toISOString().slice(0, 10),
+    ).length;
 
     const markAll = () => {
         router.post(
@@ -94,35 +127,71 @@ export default function NotificationsIndex({
                 }
             />
 
-            <div
-                className="pill inline-flex gap-1 p-1.5"
-                role="tablist"
-                aria-label="Filter notifikasi"
-            >
-                <button
-                    type="button"
-                    role="tab"
-                    aria-selected={filter === 'all'}
-                    className={`tab ${filter === 'all' ? 'active' : ''}`}
-                    onClick={() => setFilter('all')}
+            <KpiGrid>
+                <StatCard
+                    label="Total notifikasi"
+                    value={<CountUp value={notifications.length} />}
+                    icon={Bell}
+                    tone="brand"
+                />
+                <StatCard
+                    label="Belum dibaca"
+                    value={<CountUp value={unread} />}
+                    icon={BellRing}
+                    tone="warn"
+                />
+                <StatCard
+                    label="Sudah dibaca"
+                    value={<CountUp value={notifications.length - unread} />}
+                    icon={MailOpen}
+                    tone="ok"
+                />
+                <StatCard
+                    label="Hari ini"
+                    value={<CountUp value={todayCount} />}
+                    icon={Bell}
+                    tone="info"
+                />
+            </KpiGrid>
+
+            <div className="flex flex-wrap items-center gap-2">
+                <TableSearch
+                    value={query}
+                    onChange={setQuery}
+                    placeholder="Cari judul atau pesan…"
+                />
+                <div
+                    className="pill inline-flex gap-1 p-1.5"
+                    role="tablist"
+                    aria-label="Filter notifikasi"
                 >
-                    Semua
-                </button>
-                <button
-                    type="button"
-                    role="tab"
-                    aria-selected={filter === 'unread'}
-                    className={`tab ${filter === 'unread' ? 'active' : ''}`}
-                    onClick={() => setFilter('unread')}
-                >
-                    Belum dibaca
-                    {unread > 0 && (
-                        <span className="chip chip-info ms-1.5">{unread}</span>
-                    )}
-                </button>
+                    <button
+                        type="button"
+                        role="tab"
+                        aria-selected={filter === 'all'}
+                        className={`tab ${filter === 'all' ? 'active' : ''}`}
+                        onClick={() => setFilter('all')}
+                    >
+                        Semua
+                    </button>
+                    <button
+                        type="button"
+                        role="tab"
+                        aria-selected={filter === 'unread'}
+                        className={`tab ${filter === 'unread' ? 'active' : ''}`}
+                        onClick={() => setFilter('unread')}
+                    >
+                        Belum dibaca
+                        {unread > 0 && (
+                            <span className="chip chip-info ms-1.5">
+                                {unread}
+                            </span>
+                        )}
+                    </button>
+                </div>
             </div>
 
-            {list.length === 0 ? (
+            {filtered.length === 0 ? (
                 <section className="card p-5 sm:p-6">
                     <EmptyState
                         icon={Bell}
@@ -136,7 +205,7 @@ export default function NotificationsIndex({
                 </section>
             ) : (
                 <div className="flex flex-col gap-3">
-                    {list.map((notification) => (
+                    {pagination.paged.map((notification) => (
                         <article
                             key={notification.id}
                             className={
@@ -212,6 +281,16 @@ export default function NotificationsIndex({
                             </div>
                         </article>
                     ))}
+                    <TablePagination
+                        page={pagination.page}
+                        pageCount={pagination.pageCount}
+                        total={pagination.total}
+                        perPage={pagination.perPage}
+                        start={pagination.start}
+                        onPageChange={pagination.setPage}
+                        onPerPageChange={pagination.setPerPage}
+                        label="notifikasi"
+                    />
                 </div>
             )}
         </AuthenticatedLayout>
