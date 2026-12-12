@@ -50,6 +50,9 @@ class HandleInertiaRequests extends Middleware
             'notifications_unread' => fn () => $user
                 ? Notification::where('user_id', $user->id)->where('is_read', false)->count()
                 : 0,
+            'session_expires_at' => fn () => $user
+                ? now()->addMinutes($user->hasAnyRole(['GUDANG', 'MANDOR']) ? 480 : 120)->timestamp
+                : null,
         ];
     }
 }

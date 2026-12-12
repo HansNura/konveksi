@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="light dark">
+    <title>Pengiriman · Konveksi ERP</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <script src="assets/theme.js"></script>
+    <link rel="stylesheet" href="assets/shell.css">
+</head>
+<body class="font-sans antialiased" data-page="pengiriman">
+    <a href="#content" class="sr-only focus:not-sr-only focus:absolute focus:z-[100] focus:top-3 focus:left-3 focus:btn focus:btn-ink">Lewati ke konten</a>
+
+    <div class="min-h-screen max-w-[1440px] mx-auto p-3 sm:p-5 lg:p-6 flex flex-col gap-5 sm:gap-6">
+        <header id="topbar" class="flex flex-wrap items-center gap-2.5 justify-between"></header>
+
+        <div class="flex flex-col md:flex-row gap-5 sm:gap-6 items-start">
+            <aside id="rail" class="w-full md:w-auto flex md:flex-col justify-between items-center gap-3 shrink-0"></aside>
+
+            <main id="content" class="flex-1 w-full min-w-0 flex flex-col gap-5 sm:gap-6 fade-up">
+
+                <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+                    <div>
+                        <div class="flex items-center gap-2 text-xs t-muted mb-2">
+                            <i data-lucide="truck" class="w-3.5 h-3.5"></i>
+                            <span>Produksi</span><span>/</span><span class="t-body">Pengiriman</span>
+                        </div>
+                        <h1 class="display text-2xl sm:text-3xl font-bold t-strong">Pengiriman</h1>
+                        <p class="text-sm t-muted mt-1">Surat Jalan terhubung Master Pelanggan · cetak PDF</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="button" class="btn btn-soft btn-sm" data-toast="Rekap pengiriman diekspor">
+                            <i data-lucide="download" class="w-3.5 h-3.5"></i> Ekspor
+                        </button>
+                        <button type="button" class="btn btn-ink btn-sm" data-open-modal="sjModal">
+                            <i data-lucide="plus" class="w-3.5 h-3.5"></i> Buat Surat Jalan
+                        </button>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                    <div class="card p-4 sm:p-5">
+                        <div class="flex items-center justify-between"><span class="text-xs font-medium t-body">Hari Ini</span><span class="w-7 h-7 rounded-full grid place-items-center" style="background:var(--info-bg);color:var(--info)"><i data-lucide="truck" class="w-3.5 h-3.5"></i></span></div>
+                        <p class="display text-2xl font-bold t-strong num mt-3">8</p>
+                        <p class="text-[11px] t-muted mt-1">surat jalan diterbitkan</p>
+                    </div>
+                    <div class="card p-4 sm:p-5">
+                        <div class="flex items-center justify-between"><span class="text-xs font-medium t-body">Dalam Perjalanan</span><span class="w-7 h-7 rounded-full grid place-items-center" style="background:var(--warn-bg);color:var(--warn)"><i data-lucide="map-pin" class="w-3.5 h-3.5"></i></span></div>
+                        <p class="display text-2xl font-bold t-strong num mt-3">5</p>
+                        <p class="text-[11px] t-muted mt-1">menunggu konfirmasi terima</p>
+                    </div>
+                    <div class="card p-4 sm:p-5">
+                        <div class="flex items-center justify-between"><span class="text-xs font-medium t-body">Selesai Bulan Ini</span><span class="w-7 h-7 rounded-full grid place-items-center" style="background:var(--ok-bg);color:var(--ok)"><i data-lucide="check" class="w-3.5 h-3.5"></i></span></div>
+                        <p class="display text-2xl font-bold t-strong num mt-3">142</p>
+                        <p class="text-[11px] t-muted mt-1">9.840 pcs terkirim</p>
+                    </div>
+                    <div class="card p-4 sm:p-5">
+                        <div class="flex items-center justify-between"><span class="text-xs font-medium t-body">Retur</span><span class="w-7 h-7 rounded-full grid place-items-center" style="background:var(--bad-bg);color:var(--bad)"><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i></span></div>
+                        <p class="display text-2xl font-bold t-strong num mt-3">2</p>
+                        <p class="text-[11px] t-muted mt-1">perlu ditindaklanjuti</p>
+                    </div>
+                </div>
+
+                <div class="pill p-1.5 inline-flex gap-1 overflow-x-auto no-scrollbar max-w-full self-start" data-tabs="pengiriman" role="tablist" aria-label="Tampilan pengiriman">
+                    <button type="button" class="tab active" data-tab="sj" role="tab" aria-selected="true">Surat Jalan</button>
+                    <button type="button" class="tab" data-tab="pelanggan" role="tab" aria-selected="false">Pelanggan</button>
+                </div>
+
+                <!-- Panel: Surat Jalan -->
+                <section data-panel="pengiriman:sj" class="flex flex-col gap-4">
+                    <div class="card p-5 sm:p-6">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                            <div>
+                                <h2 class="display text-base font-bold t-strong">Daftar Surat Jalan</h2>
+                                <p class="text-xs t-muted mt-0.5">Terhubung ke Master Pelanggan dan stok barang jadi</p>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <div class="relative flex-1 sm:w-52">
+                                    <i data-lucide="search" class="w-3.5 h-3.5 t-muted absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                                    <input type="text" class="input pl-9" placeholder="Cari SJ / pelanggan…" data-filter="#sjTable" aria-label="Cari surat jalan">
+                                </div>
+                                <select class="select w-auto" aria-label="Filter status pengiriman"><option>Semua status</option><option>Dalam perjalanan</option><option>Terkirim</option><option>Retur</option></select>
+                            </div>
+                        </div>
+                        <div class="table-wrap">
+                            <table class="data" id="sjTable">
+                                <thead><tr><th>No. SJ</th><th>Pelanggan</th><th>Muatan</th><th>Ekspedisi</th><th>Status</th><th>Tanggal</th><th class="text-right">Dokumen</th></tr></thead>
+                                <tbody>
+                                    <tr>
+                                        <td class="cell-strong num whitespace-nowrap">SJ-2026-0312</td>
+                                        <td class="whitespace-nowrap">CV Berkah Jaya</td>
+                                        <td class="whitespace-nowrap"><span class="font-semibold t-strong">Kemeja PDH</span> <span class="t-muted">· 620 pcs</span></td>
+                                        <td class="whitespace-nowrap">JNE Trucking</td>
+                                        <td><span class="status status-ok"><span class="dot"></span>Terkirim</span></td>
+                                        <td class="t-muted whitespace-nowrap">10 Des 2026</td>
+                                        <td class="text-right"><button type="button" class="btn btn-soft btn-xs" data-print><i data-lucide="printer" class="w-3.5 h-3.5"></i> Cetak</button></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="cell-strong num whitespace-nowrap">SJ-2026-0311</td>
+                                        <td class="whitespace-nowrap">PT Maju Bersama</td>
+                                        <td class="whitespace-nowrap"><span class="font-semibold t-strong">Seragam Lapangan</span> <span class="t-muted">· 480 pcs</span></td>
+                                        <td class="whitespace-nowrap">Armada internal</td>
+                                        <td><span class="status status-info"><span class="dot"></span>Dalam perjalanan</span></td>
+                                        <td class="t-muted whitespace-nowrap">10 Des 2026</td>
+                                        <td class="text-right"><button type="button" class="btn btn-soft btn-xs" data-print><i data-lucide="printer" class="w-3.5 h-3.5"></i> Cetak</button></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="cell-strong num whitespace-nowrap">SJ-2026-0310</td>
+                                        <td class="whitespace-nowrap">Koperasi Desa Sindangmukti</td>
+                                        <td class="whitespace-nowrap"><span class="font-semibold t-strong">Kaos Polo</span> <span class="t-muted">· 240 pcs</span></td>
+                                        <td class="whitespace-nowrap">J&amp;T Express</td>
+                                        <td><span class="status status-ok"><span class="dot"></span>Terkirim</span></td>
+                                        <td class="t-muted whitespace-nowrap">09 Des 2026</td>
+                                        <td class="text-right"><button type="button" class="btn btn-soft btn-xs" data-print><i data-lucide="printer" class="w-3.5 h-3.5"></i> Cetak</button></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="cell-strong num whitespace-nowrap">SJ-2026-0309</td>
+                                        <td class="whitespace-nowrap">CV Berkah Jaya</td>
+                                        <td class="whitespace-nowrap"><span class="font-semibold t-strong">Celana Chino</span> <span class="t-muted">· 320 pcs</span></td>
+                                        <td class="whitespace-nowrap">JNE Trucking</td>
+                                        <td><span class="status status-info"><span class="dot"></span>Dalam perjalanan</span></td>
+                                        <td class="t-muted whitespace-nowrap">09 Des 2026</td>
+                                        <td class="text-right"><button type="button" class="btn btn-soft btn-xs" data-print><i data-lucide="printer" class="w-3.5 h-3.5"></i> Cetak</button></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="cell-strong num whitespace-nowrap">SJ-2026-0308</td>
+                                        <td class="whitespace-nowrap">PT Maju Bersama</td>
+                                        <td class="whitespace-nowrap"><span class="font-semibold t-strong">Kemeja PDH</span> <span class="t-muted">· 600 pcs</span></td>
+                                        <td class="whitespace-nowrap">Armada internal</td>
+                                        <td><span class="status status-ok"><span class="dot"></span>Terkirim</span></td>
+                                        <td class="t-muted whitespace-nowrap">08 Des 2026</td>
+                                        <td class="text-right"><button type="button" class="btn btn-soft btn-xs" data-print><i data-lucide="printer" class="w-3.5 h-3.5"></i> Cetak</button></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="cell-strong num whitespace-nowrap">SJ-2026-0307</td>
+                                        <td class="whitespace-nowrap">Toko Sentosa</td>
+                                        <td class="whitespace-nowrap"><span class="font-semibold t-strong">Kaos Polo</span> <span class="t-muted">· 120 pcs</span></td>
+                                        <td class="whitespace-nowrap">SiCepat</td>
+                                        <td><span class="status status-bad"><span class="dot"></span>Retur</span></td>
+                                        <td class="t-muted whitespace-nowrap">07 Des 2026</td>
+                                        <td class="text-right"><button type="button" class="btn btn-soft btn-xs" data-toast="Membuka detail retur SJ-2026-0307"><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Retur</button></td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                        <div class="card p-5">
+                            <h3 class="text-sm font-bold t-strong mb-3">Pengiriman per Ekspedisi</h3>
+                            <div class="space-y-3">
+                                <div><div class="flex items-center justify-between text-[11px] mb-1"><span class="t-body">JNE Trucking</span><span class="font-semibold t-strong num">2.860 pcs</span></div><div class="progress progress-thin"><i style="width:38%"></i></div></div>
+                                <div><div class="flex items-center justify-between text-[11px] mb-1"><span class="t-body">Armada internal</span><span class="font-semibold t-strong num">3.120 pcs</span></div><div class="progress progress-thin"><i style="width:42%"></i></div></div>
+                                <div><div class="flex items-center justify-between text-[11px] mb-1"><span class="t-body">J&amp;T Express</span><span class="font-semibold t-strong num">980 pcs</span></div><div class="progress progress-thin"><i style="width:13%"></i></div></div>
+                                <div><div class="flex items-center justify-between text-[11px] mb-1"><span class="t-body">SiCepat</span><span class="font-semibold t-strong num">520 pcs</span></div><div class="progress progress-thin"><i style="width:7%"></i></div></div>
+                            </div>
+                        </div>
+                        <div class="card p-5">
+                            <h3 class="text-sm font-bold t-strong mb-3">Top Pelanggan Bulan Ini</h3>
+                            <div class="flex flex-col">
+                                <div class="flex items-center justify-between py-2.5 border-t" style="border-color:var(--border)"><div class="flex items-center gap-2.5"><span class="avatar avatar-brand w-7 h-7">CB</span><span class="text-[12px] font-semibold t-strong">CV Berkah Jaya</span></div><span class="text-[12px] font-bold t-strong num">3.840 pcs</span></div>
+                                <div class="flex items-center justify-between py-2.5 border-t" style="border-color:var(--border)"><div class="flex items-center gap-2.5"><span class="avatar avatar-info w-7 h-7">MB</span><span class="text-[12px] font-semibold t-strong">PT Maju Bersama</span></div><span class="text-[12px] font-bold t-strong num">2.960 pcs</span></div>
+                                <div class="flex items-center justify-between py-2.5 border-t" style="border-color:var(--border)"><div class="flex items-center gap-2.5"><span class="avatar avatar-violet w-7 h-7">KD</span><span class="text-[12px] font-semibold t-strong">Koperasi Desa Sindangmukti</span></div><span class="text-[12px] font-bold t-strong num">1.240 pcs</span></div>
+                                <div class="flex items-center justify-between py-2.5 border-t" style="border-color:var(--border)"><div class="flex items-center gap-2.5"><span class="avatar avatar-warn w-7 h-7">TS</span><span class="text-[12px] font-semibold t-strong">Toko Sentosa</span></div><span class="text-[12px] font-bold t-strong num">640 pcs</span></div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Panel: Pelanggan -->
+                <section data-panel="pengiriman:pelanggan" hidden>
+                    <div class="card p-5 sm:p-6">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                            <div>
+                                <h2 class="display text-base font-bold t-strong">Master Pelanggan</h2>
+                                <p class="text-xs t-muted mt-0.5">CRUD pelanggan · dipakai saat membuat surat jalan</p>
+                            </div>
+                            <button type="button" class="btn btn-soft btn-sm" data-toast="Membuka form pelanggan baru"><i data-lucide="plus" class="w-3.5 h-3.5"></i> Pelanggan</button>
+                        </div>
+                        <div class="table-wrap">
+                            <table class="data">
+                                <thead><tr><th>Pelanggan</th><th>Tipe</th><th>Kontak</th><th>Alamat</th><th>SJ aktif</th><th class="text-right">Total pcs</th></tr></thead>
+                                <tbody>
+                                    <tr><td class="cell-strong whitespace-nowrap">CV Berkah Jaya</td><td><span class="chip chip-neutral">Perusahaan</span></td><td class="t-muted">0812-3456-7890</td><td class="t-muted">Bandung</td><td class="num">2</td><td class="text-right num font-semibold t-strong">3.840</td></tr>
+                                    <tr><td class="cell-strong whitespace-nowrap">PT Maju Bersama</td><td><span class="chip chip-neutral">Perusahaan</span></td><td class="t-muted">0813-2211-3344</td><td class="t-muted">Jakarta</td><td class="num">2</td><td class="text-right num font-semibold t-strong">2.960</td></tr>
+                                    <tr><td class="cell-strong whitespace-nowrap">Koperasi Desa Sindangmukti</td><td><span class="chip chip-info">Koperasi</span></td><td class="t-muted">0821-9988-7766</td><td class="t-muted">Sumedang</td><td class="num">1</td><td class="text-right num font-semibold t-strong">1.240</td></tr>
+                                    <tr><td class="cell-strong whitespace-nowrap">Toko Sentosa</td><td><span class="chip chip-neutral">Retail</span></td><td class="t-muted">0857-1122-3344</td><td class="t-muted">Cimahi</td><td class="num">0</td><td class="text-right num font-semibold t-strong">640</td></tr>
+                                    <tr><td class="cell-strong whitespace-nowrap">CV Sandang Nusantara</td><td><span class="chip chip-neutral">Perusahaan</span></td><td class="t-muted">022-555-0199</td><td class="t-muted">Bandung</td><td class="num">0</td><td class="text-right num font-semibold t-strong">1.160</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+            </main>
+        </div>
+    </div>
+
+    <!-- Modal buat surat jalan -->
+    <div id="sjModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="sjTitle">
+        <div class="modal-panel modal-panel-lg">
+            <div class="flex items-start justify-between gap-4 mb-4">
+                <div>
+                    <h3 id="sjTitle" class="display text-lg font-bold t-strong">Buat Surat Jalan</h3>
+                    <p class="text-xs t-muted mt-0.5">Stok barang jadi berkurang saat surat jalan diterbitkan.</p>
+                </div>
+                <button type="button" class="icon-btn" data-close-modal aria-label="Tutup"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <form class="space-y-4" onsubmit="event.preventDefault(); closeModal('sjModal'); showToast('Surat jalan diterbitkan · stok barang jadi diperbarui', 'ok');">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div><label class="label" for="sjCustomer">Pelanggan</label><select id="sjCustomer" class="select"><option>CV Berkah Jaya</option><option>PT Maju Bersama</option><option>Koperasi Desa Sindangmukti</option><option>Toko Sentosa</option></select></div>
+                    <div><label class="label" for="sjDate">Tanggal</label><input id="sjDate" type="date" class="input" value="2026-12-11"></div>
+                    <div><label class="label" for="sjExp">Ekspedisi</label><select id="sjExp" class="select"><option>JNE Trucking</option><option>Armada internal</option><option>J&amp;T Express</option><option>SiCepat</option></select></div>
+                    <div><label class="label" for="sjNo">No. SJ</label><input id="sjNo" class="input num" value="SJ-2026-0313" readonly></div>
+                </div>
+                <div><label class="label" for="sjAddress">Alamat kirim</label><input id="sjAddress" class="input" value="Jl. Soekarno-Hatta No. 145, Bandung"></div>
+
+                <div class="subcard p-3">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-xs font-semibold t-strong">Muatan</span>
+                        <button type="button" class="btn btn-soft btn-xs" data-toast="Menambah baris muatan"><i data-lucide="plus" class="w-3 h-3"></i> Baris</button>
+                    </div>
+                    <div class="table-wrap">
+                        <table class="data">
+                            <thead><tr><th>Model</th><th>Ukuran</th><th>Qty</th></tr></thead>
+                            <tbody>
+                                <tr><td class="cell-strong">Kemeja PDH</td><td>M / L / XL</td><td class="num">620 pcs</td></tr>
+                                <tr><td class="cell-strong">Celana Chino</td><td>32 / 34</td><td class="num">180 pcs</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-between">
+                    <span class="text-[11px] t-muted">Total muatan</span>
+                    <span class="display text-xl font-bold t-strong num">800 pcs</span>
+                </div>
+
+                <div class="flex items-center justify-end gap-2">
+                    <button type="button" class="btn btn-soft btn-sm" data-close-modal>Batal</button>
+                    <button type="submit" class="btn btn-ink btn-sm"><i data-lucide="truck" class="w-3.5 h-3.5"></i> Terbitkan &amp; Cetak</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="assets/shell.js"></script>
+</body>
+</html>

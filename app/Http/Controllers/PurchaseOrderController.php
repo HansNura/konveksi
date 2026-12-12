@@ -6,6 +6,8 @@ use App\Models\GoodsReceipt;
 use App\Models\InventoryItem;
 use App\Models\InventoryLedger;
 use App\Models\InventoryStock;
+use App\Models\ItemLot;
+use App\Models\ItemVendorHistory;
 use App\Models\PurchaseOrder;
 use App\Models\Vendor;
 use App\Models\Warehouse;
@@ -15,6 +17,7 @@ use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -35,6 +38,7 @@ class PurchaseOrderController extends Controller
                     'order_date' => $po->order_date,
                     'status' => $po->status,
                     'total_amount' => (float) $po->total_amount,
+                    'pdf_url' => URL::temporarySignedRoute('purchasing.pdf', now()->addMinutes(60), ['purchaseOrder' => $po->id]),
                     'items' => $po->items->map(fn ($item) => [
                         'id' => $item->id,
                         'name' => $item->item?->name,
@@ -53,6 +57,7 @@ class PurchaseOrderController extends Controller
             'canCreate' => request()->user()?->hasAnyRole(['ADMIN', 'ADMIN_GUDANG']) ?? false,
             'canApprove' => request()->user()?->hasRole('DIREKSI') ?? false,
             'canReceive' => request()->user()?->hasAnyRole(['ADMIN', 'ADMIN_GUDANG', 'GUDANG']) ?? false,
+            'canOverrideTolerance' => request()->user()?->hasRole('ADMIN') ?? false,
         ]);
     }
 
@@ -158,6 +163,21 @@ class PurchaseOrderController extends Controller
         return back()->with('success', 'PO ditolak.');
     }
 
+    public function cancel(Request $request, PurchaseOrder $purchaseOrder): RedirectResponse
+    {
+        if ($purchaseOrder->status === 'COMPLETED' || $purchaseOrder->receipts()->exists()) {
+            return back()->withErrors(['status' => 'PO yang sudah memiliki penerimaan tidak dapat dibatalkan.']);
+        }
+
+        if ($purchaseOrder->status === 'CANCELLED') {
+            return back()->with('success', 'PO sudah dibatalkan.');
+        }
+
+        $purchaseOrder->update(['status' => 'CANCELLED']);
+
+        return back()->with('success', 'PO dibatalkan.');
+    }
+
     public function receive(Request $request, PurchaseOrder $purchaseOrder, DocumentNumberService $numbers): RedirectResponse
     {
         if (in_array($purchaseOrder->status, ['COMPLETED', 'CANCELLED', 'PENDING_APPROVAL', 'REJECTED'], true)) {
@@ -171,6 +191,13 @@ class PurchaseOrderController extends Controller
             'items.*.po_item_id' => ['required_with:items', 'exists:purchase_order_items,id'],
             'items.*.received_qty' => ['required_with:items', 'numeric', 'min:0'],
             'items.*.defect_qty' => ['nullable', 'numeric', 'min:0'],
+            'items.*.lot_number' => ['nullable', 'string', 'max:50'],
+            'items.*.color_lot' => ['nullable', 'string', 'max:50'],
+            'items.*.roll_serial' => ['nullable', 'string', 'max:50'],
+            'items.*.actual_length' => ['nullable', 'numeric', 'min:0'],
+            'items.*.actual_unit_price' => ['nullable', 'numeric', 'min:0'],
+            'override_tolerance' => ['boolean'],
+            'override_reason' => ['nullable', 'string', 'max:255'],
         ]);
 
         DB::transaction(function () use ($purchaseOrder, $data, $request, $numbers) {
@@ -213,43 +240,72 @@ class PurchaseOrderController extends Controller
                     continue;
                 }
                 if ($received > $remaining * (1 + $tolerance)) {
-                    throw ValidationException::withMessages([
-                        'items' => 'Qty diterima melebihi toleransi 5% dari sisa PO.',
-                    ]);
+                    $override = $request->user()->hasRole('ADMIN') && $request->boolean('override_tolerance');
+                    if (! $override) {
+                        throw ValidationException::withMessages([
+                            'items' => 'Qty diterima melebihi toleransi 5% dari sisa PO. Admin dapat memakai override.',
+                        ]);
+                    }
                 }
 
                 $positive++;
                 $good = max(0, $received - $defect);
                 $baseQty = $good * (float) $poItem->conversion_ratio;
+                $unitPrice = (float) ($row['actual_unit_price'] ?? $poItem->unit_price);
 
-                $receipt->items()->create([
+                $receiptItem = $receipt->items()->create([
                     'po_item_id' => $poItem->id,
                     'item_id' => $poItem->item_id,
                     'unit_name' => $poItem->unit_name,
                     'received_qty' => $received,
                     'conversion_ratio' => $poItem->conversion_ratio,
                     'base_qty' => $baseQty,
-                    'unit_price' => $poItem->unit_price,
+                    'unit_price' => $unitPrice,
+                    'actual_unit_price' => $unitPrice,
                     'defect_qty' => $defect,
+                ]);
+
+                $lot = ItemLot::create([
+                    'item_id' => $poItem->item_id,
+                    'warehouse_id' => $data['warehouse_id'],
+                    'goods_receipt_item_id' => $receiptItem->id,
+                    'lot_number' => $row['lot_number'] ?? null,
+                    'color_lot' => $row['color_lot'] ?? null,
+                    'roll_serial' => $row['roll_serial'] ?? null,
+                    'actual_length' => $row['actual_length'] ?? null,
+                    'remaining_qty' => $baseQty,
+                ]);
+
+                ItemVendorHistory::create([
+                    'item_id' => $poItem->item_id,
+                    'vendor_id' => $purchaseOrder->vendor_id,
+                    'purchase_order_id' => $purchaseOrder->id,
+                    'unit_price' => $unitPrice,
+                    'price_date' => $data['receipt_date'],
                 ]);
 
                 $stock = InventoryStock::firstOrCreate(
                     ['warehouse_id' => $data['warehouse_id'], 'item_id' => $poItem->item_id],
-                    ['qty' => 0, 'avg_cost' => $poItem->unit_price]
+                    ['qty' => 0, 'avg_cost' => $unitPrice]
                 );
 
                 $oldQty = (float) $stock->qty;
                 $oldCost = (float) $stock->avg_cost;
                 $newQty = $oldQty + $baseQty;
                 $newCost = $newQty > 0
-                    ? (($oldQty * $oldCost) + ($baseQty * (float) $poItem->unit_price)) / $newQty
-                    : (float) $poItem->unit_price;
+                    ? (($oldQty * $oldCost) + ($baseQty * $unitPrice)) / $newQty
+                    : $unitPrice;
 
                 $stock->update(['qty' => $newQty, 'avg_cost' => round($newCost, 2)]);
+                $poItem->item?->update([
+                    'last_purchase_price' => $unitPrice,
+                    'avg_cost' => round($newCost, 2),
+                ]);
 
                 InventoryLedger::create([
                     'item_id' => $poItem->item_id,
                     'warehouse_id' => $data['warehouse_id'],
+                    'lot_id' => $lot->id,
                     'transaction_type' => 'GOODS_RECEIPT',
                     'reference_type' => 'goods_receipts',
                     'reference_id' => $receipt->id,
@@ -257,7 +313,7 @@ class PurchaseOrderController extends Controller
                     'qty_in' => $baseQty,
                     'qty_out' => 0,
                     'balance_after' => $newQty,
-                    'unit_cost' => (float) $poItem->unit_price,
+                    'unit_cost' => $unitPrice,
                     'created_by' => $request->user()->id,
                 ]);
 

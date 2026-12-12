@@ -14,7 +14,7 @@ use Inertia\Response;
 
 class UserController extends Controller
 {
-    private const ROLES = ['ADMIN', 'ADMIN_GUDANG', 'ADMIN_ABSENSI', 'GUDANG', 'MANDOR'];
+    private const ROLES = ['SUPER_ADMIN', 'ADMIN', 'ADMIN_GUDANG', 'ADMIN_ABSENSI', 'GUDANG', 'MANDOR'];
 
     public function index(): Response
     {
@@ -58,7 +58,16 @@ class UserController extends Controller
         Gate::authorize('update', $user);
         $data = $this->validated($request, $user, true);
 
-        if ($request->user()->id === $user->id && $data['role'] !== 'ADMIN' && $user->hasRole('ADMIN')) {
+        if ($request->user()->id === $user->id
+            && $user->isSuperAdmin()
+            && ($data['role'] !== 'SUPER_ADMIN' || ! ($data['is_active'] ?? true))) {
+            return back()->withErrors(['role' => 'Super Admin tidak dapat menurunkan atau menonaktifkan dirinya sendiri.']);
+        }
+
+        if ($request->user()->id === $user->id
+            && $data['role'] !== 'ADMIN'
+            && ! $user->isSuperAdmin()
+            && $user->hasRole('ADMIN')) {
             return back()->withErrors(['role' => 'Admin tidak dapat menurunkan perannya sendiri.']);
         }
 
@@ -77,7 +86,7 @@ class UserController extends Controller
     {
         Gate::authorize('update', $user);
         $data = $request->validate([
-            'password' => ['required', 'confirmed', Password::defaults()],
+            'password' => ['required', 'confirmed', Password::min(8)->mixedCase()->numbers()],
         ]);
 
         $user->update([
@@ -108,7 +117,7 @@ class UserController extends Controller
         ];
 
         if (! $user) {
-            $rules['password'] = ['required', 'confirmed', Password::defaults()];
+            $rules['password'] = ['required', 'confirmed', Password::min(8)->mixedCase()->numbers()];
         }
         if ($withStatus) {
             $rules['is_active'] = ['boolean'];
@@ -117,6 +126,9 @@ class UserController extends Controller
         $data = $request->validate($rules);
         if (! in_array($data['role'], self::ROLES, true)) {
             abort(403, 'Peran tidak diizinkan.');
+        }
+        if ($data['role'] === 'SUPER_ADMIN' && ! $request->user()->isSuperAdmin()) {
+            abort(403, 'Hanya Super Admin dapat memberikan peran Super Admin.');
         }
 
         return $data;

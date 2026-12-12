@@ -1,3 +1,4 @@
+import PageHeader from '@/Components/ui/PageHeader';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { PageProps } from '@/types';
 import { Head } from '@inertiajs/react';
@@ -10,32 +11,31 @@ export default function Edit({
     status,
 }: PageProps<{ mustVerifyEmail: boolean; status?: string }>) {
     return (
-        <AuthenticatedLayout
-            header={
-                <h2 className="text-xl font-semibold leading-tight text-gray-800">
-                    Profile
-                </h2>
-            }
-        >
-            <Head title="Profile" />
+        <AuthenticatedLayout>
+            <Head title="Profil & Pengaturan" />
 
-            <div className="py-12">
-                <div className="mx-auto max-w-7xl space-y-6 sm:px-6 lg:px-8">
-                    <div className="bg-white p-4 shadow sm:rounded-lg sm:p-8">
-                        <UpdateProfileInformationForm
-                            mustVerifyEmail={mustVerifyEmail}
-                            status={status}
-                            className="max-w-xl"
-                        />
-                    </div>
+            <PageHeader
+                breadcrumb={[{ label: 'Sistem' }, { label: 'Profil' }]}
+                title="Profil & pengaturan"
+                subtitle="Kelola informasi akun, kata sandi, dan keamanan."
+            />
 
-                    <div className="bg-white p-4 shadow sm:rounded-lg sm:p-8">
-                        <UpdatePasswordForm className="max-w-xl" />
-                    </div>
+            <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
+                <section className="card p-5 sm:p-6">
+                    <UpdateProfileInformationForm
+                        mustVerifyEmail={mustVerifyEmail}
+                        status={status}
+                    />
+                </section>
 
-                    <div className="bg-white p-4 shadow sm:rounded-lg sm:p-8">
-                        <DeleteUserForm className="max-w-xl" />
-                    </div>
+                <div className="space-y-5">
+                    <section className="card p-5 sm:p-6">
+                        <UpdatePasswordForm />
+                    </section>
+
+                    <section className="card p-5 sm:p-6">
+                        <DeleteUserForm />
+                    </section>
                 </div>
             </div>
         </AuthenticatedLayout>

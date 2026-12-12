@@ -9,6 +9,7 @@ use App\Services\PayrollCalculator;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\URL;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -42,6 +43,45 @@ class PayrollController extends Controller
     {
         $this->logSalaryView((string) $payroll->id);
         $payroll->load(['items.employee.jobRole.division', 'items.employee.salaryLevel']);
+        $previous = Payroll::with('items')
+            ->whereIn('status', ['APPROVED', 'PAID'])
+            ->where('period_end', '<', $payroll->period_start)
+            ->latest('period_end')
+            ->first();
+        $previousItems = $previous?->items->keyBy('employee_id') ?? collect();
+        $currentIds = $payroll->items->pluck('employee_id');
+        $previousIds = $previousItems->keys();
+        $gradeChanges = 0;
+        $previousPositionAllowance = 0;
+        $previousAbsenceDeduction = 0;
+
+        foreach ($payroll->items as $item) {
+            $previousItem = $previousItems->get($item->employee_id);
+
+            if ($previousItem && (
+                $previousItem->salary_level_code_snapshot !== $item->salary_level_code_snapshot
+                || (float) $previousItem->base_salary !== (float) $item->base_salary
+            )) {
+                $gradeChanges++;
+            }
+
+            $previousPositionAllowance += (float) ($previousItem?->position_allowance_amount ?? 0);
+            $previousAbsenceDeduction += (float) ($previousItem?->absence_deduction_amount ?? 0);
+        }
+
+        $variance = [
+            'previous_number' => $previous?->payroll_number,
+            'previous_period' => $previous ? $previous->period_start.' s/d '.$previous->period_end : null,
+            'new_employees' => $currentIds->diff($previousIds)->count(),
+            'left_employees' => $previousIds->diff($currentIds)->count(),
+            'grade_changes' => $gradeChanges,
+            'position_allowance_delta' => round((float) $payroll->items->sum('position_allowance_amount') - $previousPositionAllowance, 2),
+            'absence_deduction_delta' => round((float) $payroll->items->sum('absence_deduction_amount') - $previousAbsenceDeduction, 2),
+            'net_delta' => $previous ? (float) $payroll->total_net_amount - (float) $previous->total_net_amount : 0,
+            'net_delta_percent' => $previous && (float) $previous->total_net_amount > 0
+                ? round((((float) $payroll->total_net_amount - (float) $previous->total_net_amount) / (float) $previous->total_net_amount) * 100, 2)
+                : 0,
+        ];
 
         return Inertia::render('Payroll/Show', [
             'payroll' => [
@@ -72,9 +112,16 @@ class PayrollController extends Controller
                     'net_salary' => (float) $item->net_salary,
                     'take_home_pay' => (float) $item->take_home_pay,
                     'carry_forward_debt' => (float) $item->carry_forward_debt,
+                    'slip_url' => URL::temporarySignedRoute(
+                        'payroll.slip',
+                        now()->addMinutes(60),
+                        ['payroll' => $payroll->id, 'item' => $item->id]
+                    ),
                 ]),
             ],
             'canApprove' => request()->user()?->hasRole('DIREKSI') ?? false,
+            'canMarkPaid' => request()->user()?->hasAnyRole(['ADMIN', 'DIREKSI']) ?? false,
+            'variance' => $variance,
         ]);
     }
 
@@ -120,6 +167,17 @@ class PayrollController extends Controller
 
         $calculator->approve($payroll, $request->user());
 
+        AuditTrailLog::create([
+            'user_id' => $request->user()->id,
+            'action' => 'APPROVE',
+            'module' => 'PAYROLL',
+            'record_id' => (string) $payroll->id,
+            'old_values' => ['status' => 'SUBMITTED_FOR_APPROVAL'],
+            'new_values' => ['status' => 'APPROVED'],
+            'ip_address' => $request->ip(),
+            'user_agent' => substr((string) $request->userAgent(), 0, 500),
+        ]);
+
         app(NotificationService::class)->sendToRoles(
             ['ADMIN'],
             'Payroll disetujui',
@@ -136,8 +194,28 @@ class PayrollController extends Controller
             abort(403);
         }
 
+        if ($payroll->status !== 'SUBMITTED_FOR_APPROVAL') {
+            return back()->withErrors([
+                'status' => 'Hanya payroll yang diajukan yang dapat ditolak.',
+            ]);
+        }
+
         $data = $request->validate(['rejection_notes' => ['required', 'string']]);
         $payroll->update(['status' => 'DRAFT', 'rejection_notes' => $data['rejection_notes']]);
+
+        AuditTrailLog::create([
+            'user_id' => $request->user()->id,
+            'action' => 'REJECT',
+            'module' => 'PAYROLL',
+            'record_id' => (string) $payroll->id,
+            'old_values' => ['status' => 'SUBMITTED_FOR_APPROVAL'],
+            'new_values' => [
+                'status' => 'DRAFT',
+                'rejection_notes' => $data['rejection_notes'],
+            ],
+            'ip_address' => $request->ip(),
+            'user_agent' => substr((string) $request->userAgent(), 0, 500),
+        ]);
 
         app(NotificationService::class)->sendToRoles(
             ['ADMIN'],
@@ -147,6 +225,49 @@ class PayrollController extends Controller
         );
 
         return back()->with('success', 'Draf dikembalikan ke Admin.');
+    }
+
+    public function markPaid(Request $request, Payroll $payroll): RedirectResponse
+    {
+        if (! $request->user()->hasAnyRole(['ADMIN', 'DIREKSI'])) {
+            abort(403);
+        }
+
+        if ($payroll->status !== 'APPROVED') {
+            return back()->withErrors(['status' => 'Hanya payroll APPROVED yang dapat ditandai dibayar.']);
+        }
+
+        $data = $request->validate([
+            'payment_proof' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
+        ]);
+
+        $proofPath = $request->file('payment_proof')?->store('payment-proofs', 'local');
+
+        $payroll->update([
+            'status' => 'PAID',
+            'paid_at' => now(),
+            'payment_proof_path' => $proofPath ?? $payroll->payment_proof_path,
+        ]);
+
+        AuditTrailLog::create([
+            'user_id' => $request->user()->id,
+            'action' => 'UPDATE',
+            'module' => 'PAYROLL',
+            'record_id' => (string) $payroll->id,
+            'old_values' => ['status' => 'APPROVED'],
+            'new_values' => ['status' => 'PAID', 'paid_at' => now()->toDateTimeString()],
+            'ip_address' => $request->ip(),
+            'user_agent' => substr((string) $request->userAgent(), 0, 500),
+        ]);
+
+        app(NotificationService::class)->sendToRoles(
+            ['ADMIN', 'DIREKSI'],
+            'Payroll dibayar',
+            $payroll->payroll_number.' ditandai PAID.',
+            route('payroll.show', $payroll)
+        );
+
+        return back()->with('success', 'Payroll ditandai sudah dibayar.');
     }
 
     private function logSalaryView(string $recordId): void

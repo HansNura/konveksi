@@ -12,6 +12,7 @@ class DatabaseSeeder extends Seeder
             InitialSetupSeeder::class,
             DemoAttendanceSeeder::class,
             DemoOperationsSeeder::class,
+            WildShellDemoSeeder::class,
         ]);
     }
 }

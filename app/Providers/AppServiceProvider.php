@@ -7,6 +7,7 @@ use App\Policies\UserPolicy;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Validation\Rules\Password;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -24,6 +25,10 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Gate::policy(User::class, UserPolicy::class);
+        Gate::before(fn (?User $user) => $user?->isSuperAdmin() ? true : null);
+        Password::defaults(
+            fn () => Password::min(8)->mixedCase()->numbers(),
+        );
         Vite::prefetch(concurrency: 3);
     }
 }

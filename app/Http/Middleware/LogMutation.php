@@ -4,7 +4,9 @@ namespace App\Http\Middleware;
 
 use App\Models\AuditTrailLog;
 use Closure;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Symfony\Component\HttpFoundation\Response;
 
 class LogMutation
@@ -21,11 +23,17 @@ class LogMutation
             ->map(fn ($value) => is_array($value) ? '[array]' : $value)
             ->all();
 
+        $model = collect($request->route()?->parameters() ?? [])
+            ->first(fn ($value) => $value instanceof Model);
+
         AuditTrailLog::create([
             'user_id' => $request->user()->id,
             'action' => $request->method(),
             'module' => strtoupper((string) str($request->path())->before('/')),
             'record_id' => (string) ($request->route()?->parameters() ? collect($request->route()->parameters())->last() : ''),
+            'old_values' => $model
+                ? Arr::except($model->getOriginal(), ['password', 'remember_token'])
+                : null,
             'new_values' => $payload,
             'ip_address' => $request->ip(),
             'user_agent' => substr((string) $request->userAgent(), 0, 500),

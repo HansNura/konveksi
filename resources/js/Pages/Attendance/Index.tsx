@@ -1,7 +1,22 @@
+import CountUp from '@/Components/ui/CountUp';
+import EmptyState from '@/Components/ui/EmptyState';
+import Field from '@/Components/ui/Field';
+import FormDialog from '@/Components/ui/FormDialog';
+import PageHeader from '@/Components/ui/PageHeader';
+import PageTabs from '@/Components/ui/PageTabs';
+import TablePagination from '@/Components/ui/TablePagination';
+import { useDebouncedValue } from '@/Components/ui/TableSearch';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { today } from '@/lib/date';
-import { Head, router, useForm } from '@inertiajs/react';
-import { FormEvent } from 'react';
+import { shortDate } from '@/lib/format';
+import { usePagination } from '@/lib/usePagination';
+import { Head, Link, router, useForm } from '@inertiajs/react';
+import { CalendarCheck, Clock, Search, Upload, UserRound } from 'lucide-react';
+import { FormEvent, ReactNode, useMemo, useState } from 'react';
+
+const overtimeHours = new Intl.NumberFormat('id-ID', {
+    maximumFractionDigits: 1,
+});
 
 type Employee = {
     id: number;
@@ -9,6 +24,7 @@ type Employee = {
     full_name: string;
     division?: string;
 };
+
 type Log = {
     id: number;
     employee: string;
@@ -27,13 +43,45 @@ type Log = {
     is_locked: boolean;
 };
 
-const statusColor: Record<string, string> = {
-    HADIR: 'bg-emerald-50 text-emerald-700',
-    IZIN: 'bg-amber-50 text-amber-700',
-    SAKIT: 'bg-sky-50 text-sky-700',
-    ALPA: 'bg-red-50 text-red-700',
-    DINAS_LUAR: 'bg-indigo-50 text-indigo-700',
+const presence: Record<string, { label: string; className: string }> = {
+    HADIR: { label: 'Hadir', className: 'chip chip-ok' },
+    IZIN: { label: 'Izin', className: 'chip chip-info' },
+    SAKIT: { label: 'Sakit', className: 'chip chip-violet' },
+    SAKIT_SURAT: {
+        label: 'Sakit (surat)',
+        className: 'chip chip-violet',
+    },
+    SAKIT_TANPA_SURAT: {
+        label: 'Sakit (tanpa surat)',
+        className: 'chip chip-violet',
+    },
+    DINAS_LUAR: { label: 'Dinas Luar', className: 'chip chip-brand' },
+    ALPA: { label: 'Alpa', className: 'chip chip-bad' },
 };
+
+const punctuality: Record<string, { label: string; className: string }> = {
+    TEPAT_WAKTU: { label: 'Tepat', className: 'status status-ok' },
+    TERLAMBAT_1: { label: 'Telat 1', className: 'status status-warn' },
+    TERLAMBAT_2: { label: 'Telat 2', className: 'status status-warn' },
+    PULANG_CEPAT: { label: 'Pulang cepat', className: 'status status-bad' },
+};
+
+const avatarTones = [
+    'avatar-ok',
+    'avatar-info',
+    'avatar-violet',
+    'avatar-warn',
+    'avatar-brand',
+];
+
+function initials(name: string): string {
+    return name
+        .split(' ')
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((part) => part[0]?.toUpperCase() ?? '')
+        .join('');
+}
 
 export default function AttendanceIndex({
     month,
@@ -44,6 +92,9 @@ export default function AttendanceIndex({
     employees: Employee[];
     logs: Log[];
 }) {
+    const [query, setQuery] = useState('');
+    const [manualOpen, setManualOpen] = useState(false);
+
     const form = useForm({
         employee_id: String(employees[0]?.id ?? ''),
         log_date: today(),
@@ -58,163 +109,392 @@ export default function AttendanceIndex({
         correction_reason: '',
     });
 
+    const summary = useMemo(() => {
+        const hadir = logs.filter((log) => log.presence_status === 'HADIR');
+        return {
+            hadir: hadir.length,
+            telat: logs.filter(
+                (log) =>
+                    log.late_minutes > 0 ||
+                    log.punctuality_status === 'TERLAMBAT_1' ||
+                    log.punctuality_status === 'TERLAMBAT_2',
+            ).length,
+            izin: logs.filter(
+                (log) =>
+                    ['IZIN', 'DINAS_LUAR'].includes(log.presence_status) ||
+                    log.presence_status.startsWith('SAKIT'),
+            ).length,
+            alpa: logs.filter((log) => log.presence_status === 'ALPA').length,
+            lembur: logs.reduce(
+                (total, log) => total + Number(log.overtime_hours || 0),
+                0,
+            ),
+        };
+    }, [logs]);
+
+    const debouncedQuery = useDebouncedValue(query);
+
+    const filtered = useMemo(() => {
+        const needle = debouncedQuery.trim().toLowerCase();
+        if (!needle) return logs;
+        return logs.filter((log) =>
+            [log.employee, log.nip, log.log_date, log.presence_status]
+                .filter(Boolean)
+                .some((value) => String(value).toLowerCase().includes(needle)),
+        );
+    }, [logs, debouncedQuery]);
+
+    const pagination = usePagination(filtered);
+
+    const closeManual = () => {
+        setManualOpen(false);
+        form.reset();
+    };
+
     const submit = (event: FormEvent) => {
         event.preventDefault();
-        form.post(route('attendance.store'), { preserveScroll: true });
+        form.post(route('attendance.store'), {
+            preserveScroll: true,
+            onSuccess: () => {
+                setManualOpen(false);
+                form.reset();
+            },
+        });
     };
 
     return (
-        <AuthenticatedLayout
-            header={
-                <div>
-                    <h2 className="text-xl font-semibold text-slate-800">
-                        Presensi
-                    </h2>
-                    <p className="mt-1 text-sm text-slate-500">
-                        Koreksi kehadiran, lembur, dan custom point.
-                    </p>
-                </div>
-            }
-        >
+        <AuthenticatedLayout>
             <Head title="Presensi" />
 
-            <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
-                <label className="text-sm font-medium text-slate-600">
-                    Periode
-                </label>
-                <input
-                    type="month"
-                    className="input max-w-[180px]"
-                    value={month}
-                    onChange={(e) =>
-                        router.get(
-                            route('attendance.index'),
-                            { month: e.target.value },
-                            { preserveState: true },
-                        )
-                    }
+            <PageHeader
+                title="Presensi"
+                subtitle="Kehadiran, ketepatan waktu, lembur, dan poin kedisiplinan."
+                breadcrumb={[{ label: 'SDM' }, { label: 'Presensi' }]}
+                actions={
+                    <>
+                        <Field
+                            label="Periode"
+                            htmlFor="attendance-period"
+                            className="flex items-center gap-2"
+                        >
+                            <input
+                                id="attendance-period"
+                                type="month"
+                                className="input w-auto"
+                                value={month}
+                                onChange={(event) =>
+                                    router.get(
+                                        route('attendance.index'),
+                                        { month: event.target.value },
+                                        {
+                                            preserveState: true,
+                                            preserveScroll: true,
+                                        },
+                                    )
+                                }
+                            />
+                        </Field>
+                        <button
+                            type="button"
+                            className="btn btn-soft btn-sm"
+                            onClick={() => setManualOpen(true)}
+                        >
+                            <UserRound className="h-3.5 w-3.5" />
+                            Tambah Manual
+                        </button>
+                        <Link
+                            href={route('attendance.import')}
+                            className="btn btn-ink btn-sm"
+                        >
+                            <Upload className="h-3.5 w-3.5" />
+                            Impor Berkas
+                        </Link>
+                    </>
+                }
+            />
+
+            <PageTabs
+                ariaLabel="Tampilan presensi"
+                tabs={[
+                    {
+                        label: 'Harian',
+                        href: route('attendance.index'),
+                        active: !!route().current('attendance.index'),
+                    },
+                    {
+                        label: 'Impor',
+                        href: route('attendance.import'),
+                        active: !!route().current('attendance.import'),
+                    },
+                    {
+                        label: 'Lembur',
+                        href: route('attendance.overtime.index'),
+                        active: !!route().current('attendance.overtime.*'),
+                    },
+                ]}
+            />
+
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+                <Metric
+                    label="Hadir"
+                    value={<CountUp value={summary.hadir} />}
+                    tone="ok"
+                    hint="pegawai hadir"
                 />
-                <span className="text-sm text-slate-500">
-                    {logs.length} baris
-                </span>
-                <a
-                    href={route('attendance.import')}
-                    className="btn-primary ms-auto"
-                >
-                    Impor CSV/XLSX
-                </a>
+                <Metric
+                    label="Terlambat"
+                    value={<CountUp value={summary.telat} />}
+                    tone="warn"
+                    hint="tetap dapat tunjangan"
+                />
+                <Metric
+                    label="Izin / Sakit"
+                    value={<CountUp value={summary.izin} />}
+                    tone="info"
+                    hint="izin, sakit, dinas"
+                />
+                <Metric
+                    label="Alpa"
+                    value={<CountUp value={summary.alpa} />}
+                    tone="bad"
+                    hint="perlu konfirmasi"
+                />
+                <Metric
+                    label="Lembur"
+                    value={
+                        <CountUp
+                            value={summary.lembur}
+                            format={(current) =>
+                                `${overtimeHours.format(current)} j`
+                            }
+                        />
+                    }
+                    tone="violet"
+                    hint="total jam periode"
+                    className="col-span-2 lg:col-span-1"
+                />
             </div>
 
-            <div className="grid gap-6 xl:grid-cols-[1fr_360px]">
-                <div className="overflow-x-auto rounded-xl bg-white shadow-sm ring-1 ring-slate-200">
-                    <table className="min-w-full text-sm">
-                        <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
+            <section className="card p-5 sm:p-6">
+                <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                    <div>
+                        <h2 className="display t-strong text-base font-bold">
+                            Presensi Harian
+                        </h2>
+                        <p className="t-muted mt-0.5 text-xs">
+                            {filtered.length} dari {logs.length} baris · {month}
+                        </p>
+                    </div>
+                    <div className="relative w-full sm:w-56">
+                        <Search className="t-muted absolute left-3.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2" />
+                        <input
+                            className="input pl-9"
+                            placeholder="Cari pegawai / NIP…"
+                            value={query}
+                            onChange={(event) => setQuery(event.target.value)}
+                            aria-label="Cari presensi"
+                        />
+                    </div>
+                </div>
+
+                <p className="table-hint">
+                    Geser ke samping untuk kolom lain →
+                </p>
+                <div className="table-wrap">
+                    <table className="data">
+                        <thead>
                             <tr>
-                                <th className="px-4 py-3">Tanggal</th>
-                                <th className="px-4 py-3">Pegawai</th>
-                                <th className="px-4 py-3">Status</th>
-                                <th className="px-4 py-3">Telat</th>
-                                <th className="px-4 py-3">Lembur</th>
-                                <th className="px-4 py-3">Poin</th>
-                                <th className="px-4 py-3 text-right">Aksi</th>
+                                <th scope="col">Pegawai</th>
+                                <th scope="col">Tanggal</th>
+                                <th scope="col">Kehadiran</th>
+                                <th scope="col">Ketepatan</th>
+                                <th scope="col">Telat</th>
+                                <th scope="col">Lembur</th>
+                                <th scope="col">Poin</th>
+                                <th scope="col" className="text-right">
+                                    Aksi
+                                </th>
                             </tr>
                         </thead>
-                        <tbody className="divide-y divide-slate-100">
-                            {logs.map((log) => (
-                                <tr key={log.id} className="hover:bg-slate-50">
-                                    <td className="px-4 py-3 font-mono text-xs">
-                                        {log.log_date}
-                                    </td>
-                                    <td className="px-4 py-3">
-                                        <p className="font-medium text-slate-800">
-                                            {log.employee}
-                                        </p>
-                                        <p className="text-xs text-slate-500">
-                                            {log.nip}
-                                        </p>
-                                    </td>
-                                    <td className="px-4 py-3">
-                                        <span
-                                            className={`rounded-full px-2 py-1 text-xs font-medium ${statusColor[log.presence_status] ?? 'bg-slate-100 text-slate-600'}`}
-                                        >
-                                            {log.presence_status}
-                                        </span>
-                                        {log.punctuality_status && (
-                                            <span className="ms-2 text-xs text-slate-500">
-                                                {log.punctuality_status}
-                                            </span>
-                                        )}
-                                    </td>
-                                    <td className="px-4 py-3">
-                                        {log.late_minutes} m
-                                    </td>
-                                    <td className="px-4 py-3">
-                                        {log.overtime_hours} j
-                                    </td>
-                                    <td className="px-4 py-3">
-                                        {log.penalty_points}
-                                        {log.custom_point_override !== null &&
-                                            log.custom_point_override !==
-                                                undefined && (
-                                                <span className="ms-1 text-xs text-indigo-600">
-                                                    (override{' '}
-                                                    {log.custom_point_override})
+                        <tbody>
+                            {pagination.paged.map((log) => {
+                                const status = presence[
+                                    log.presence_status
+                                ] ?? {
+                                    label: log.presence_status,
+                                    className: 'chip chip-neutral',
+                                };
+                                const punctual = log.punctuality_status
+                                    ? punctuality[log.punctuality_status]
+                                    : null;
+                                const tone =
+                                    avatarTones[
+                                        (log.employee?.charCodeAt(0) ?? 0) %
+                                            avatarTones.length
+                                    ];
+
+                                return (
+                                    <tr key={log.id}>
+                                        <td className="whitespace-nowrap">
+                                            <div className="flex items-center gap-2.5">
+                                                <span
+                                                    className={`avatar ${tone} h-8 w-8`}
+                                                >
+                                                    {initials(
+                                                        log.employee ?? '?',
+                                                    )}
+                                                </span>
+                                                <span>
+                                                    <span className="t-strong block font-semibold">
+                                                        {log.employee}
+                                                    </span>
+                                                    <span className="t-muted num block text-[11px]">
+                                                        {log.nip}
+                                                    </span>
+                                                </span>
+                                            </div>
+                                        </td>
+                                        <td className="num t-muted whitespace-nowrap">
+                                            {shortDate(log.log_date)}
+                                        </td>
+                                        <td>
+                                            <div className="flex flex-col gap-1">
+                                                <span
+                                                    className={status.className}
+                                                >
+                                                    {status.label}
+                                                </span>
+                                                {Boolean(log.is_locked) && (
+                                                    <span className="chip chip-neutral">
+                                                        Terkunci
+                                                    </span>
+                                                )}
+                                            </div>
+                                        </td>
+                                        <td className="whitespace-nowrap">
+                                            {log.late_minutes > 0 ? (
+                                                <span className="status status-warn">
+                                                    <span className="dot" />
+                                                    Telat {log.late_minutes} mnt
+                                                </span>
+                                            ) : punctual ? (
+                                                <span
+                                                    className={
+                                                        punctual.className
+                                                    }
+                                                >
+                                                    <span className="dot" />
+                                                    {punctual.label}
+                                                </span>
+                                            ) : (
+                                                <span className="t-muted">
+                                                    —
                                                 </span>
                                             )}
-                                    </td>
-                                    <td className="px-4 py-3 text-right">
-                                        <button
-                                            onClick={() => {
-                                                form.setData({
-                                                    ...form.data,
-                                                    employee_id: String(
-                                                        employees.find(
-                                                            (e) =>
-                                                                e.nip ===
-                                                                log.nip,
-                                                        )?.id ?? '',
-                                                    ),
-                                                    log_date: log.log_date,
-                                                    presence_status:
-                                                        log.presence_status,
-                                                    punctuality_status:
-                                                        log.punctuality_status ??
-                                                        '',
-                                                    overtime_hours: String(
-                                                        log.overtime_hours,
-                                                    ),
-                                                    late_minutes: String(
-                                                        log.late_minutes,
-                                                    ),
-                                                });
-                                            }}
-                                            className="text-sm font-medium text-indigo-600 hover:text-indigo-800"
-                                        >
-                                            Koreksi
-                                        </button>
+                                        </td>
+                                        <td className="num whitespace-nowrap">
+                                            {log.late_minutes} m
+                                        </td>
+                                        <td className="num whitespace-nowrap">
+                                            {log.overtime_hours} j
+                                        </td>
+                                        <td className="num whitespace-nowrap">
+                                            {log.penalty_points}
+                                            {log.custom_point_override !==
+                                                null &&
+                                                log.custom_point_override !==
+                                                    undefined && (
+                                                    <span className="t-muted ml-1 text-[10px]">
+                                                        (override{' '}
+                                                        {
+                                                            log.custom_point_override
+                                                        }
+                                                        )
+                                                    </span>
+                                                )}
+                                        </td>
+                                        <td className="text-right">
+                                            <button
+                                                type="button"
+                                                className="btn btn-soft btn-xs"
+                                                onClick={() => {
+                                                    form.setData({
+                                                        ...form.data,
+                                                        employee_id: String(
+                                                            employees.find(
+                                                                (employee) =>
+                                                                    employee.nip ===
+                                                                    log.nip,
+                                                            )?.id ?? '',
+                                                        ),
+                                                        log_date: log.log_date,
+                                                        presence_status:
+                                                            log.presence_status,
+                                                        punctuality_status:
+                                                            log.punctuality_status ??
+                                                            '',
+                                                        overtime_hours: String(
+                                                            log.overtime_hours,
+                                                        ),
+                                                        late_minutes: String(
+                                                            log.late_minutes,
+                                                        ),
+                                                    });
+                                                    setManualOpen(true);
+                                                }}
+                                            >
+                                                Koreksi
+                                            </button>
+                                        </td>
+                                    </tr>
+                                );
+                            })}
+                            {filtered.length === 0 && (
+                                <tr>
+                                    <td colSpan={8}>
+                                        <EmptyState
+                                            icon={CalendarCheck}
+                                            title="Tidak ada baris presensi"
+                                            description="Ubah kata kunci pencarian atau pilih periode lain."
+                                        />
                                     </td>
                                 </tr>
-                            ))}
+                            )}
                         </tbody>
                     </table>
                 </div>
+                <TablePagination
+                    page={pagination.page}
+                    pageCount={pagination.pageCount}
+                    total={pagination.total}
+                    perPage={pagination.perPage}
+                    start={pagination.start}
+                    onPageChange={pagination.setPage}
+                    onPerPageChange={pagination.setPerPage}
+                />
+            </section>
 
-                <form
-                    onSubmit={submit}
-                    className="space-y-3 rounded-xl bg-white p-5 shadow-sm ring-1 ring-slate-200"
-                >
-                    <h3 className="font-semibold text-slate-800">
-                        Input / Koreksi
-                    </h3>
-                    <label className="block text-sm">
-                        <span className="mb-1 block font-medium text-slate-600">
-                            Pegawai
-                        </span>
+            <FormDialog
+                open={manualOpen}
+                title="Input / Koreksi Presensi"
+                description="Simpan kehadiran atau koreksi baris."
+                submitLabel="Simpan Kehadiran"
+                processing={form.processing}
+                onClose={closeManual}
+                onSubmit={submit}
+            >
+                <div className="space-y-3">
+                    <Field
+                        label="Pegawai"
+                        htmlFor="attendance-employee"
+                        error={form.errors.employee_id}
+                    >
                         <select
-                            className="input"
+                            id="attendance-employee"
+                            className="select"
                             value={form.data.employee_id}
-                            onChange={(e) =>
-                                form.setData('employee_id', e.target.value)
+                            onChange={(event) =>
+                                form.setData('employee_id', event.target.value)
                             }
                         >
                             {employees.map((employee) => (
@@ -223,53 +503,67 @@ export default function AttendanceIndex({
                                 </option>
                             ))}
                         </select>
-                    </label>
-                    <label className="block text-sm">
-                        <span className="mb-1 block font-medium text-slate-600">
-                            Tanggal
-                        </span>
+                    </Field>
+
+                    <Field
+                        label="Tanggal"
+                        htmlFor="attendance-date"
+                        error={form.errors.log_date}
+                    >
                         <input
+                            id="attendance-date"
                             type="date"
                             className="input"
                             value={form.data.log_date}
-                            onChange={(e) =>
-                                form.setData('log_date', e.target.value)
+                            onChange={(event) =>
+                                form.setData('log_date', event.target.value)
                             }
                         />
-                    </label>
+                    </Field>
+
                     <div className="grid grid-cols-2 gap-3">
-                        <label className="block text-sm">
-                            <span className="mb-1 block font-medium text-slate-600">
-                                Kehadiran
-                            </span>
+                        <Field
+                            label="Kehadiran"
+                            htmlFor="attendance-presence"
+                            error={form.errors.presence_status}
+                        >
                             <select
-                                className="input"
+                                id="attendance-presence"
+                                className="select"
                                 value={form.data.presence_status}
-                                onChange={(e) =>
+                                onChange={(event) =>
                                     form.setData(
                                         'presence_status',
-                                        e.target.value,
+                                        event.target.value,
                                     )
                                 }
                             >
                                 <option value="HADIR">Hadir</option>
                                 <option value="IZIN">Izin</option>
-                                <option value="SAKIT">Sakit</option>
+                                <option value="SAKIT_SURAT">
+                                    Sakit (Surat Dokter)
+                                </option>
+                                <option value="SAKIT_TANPA_SURAT">
+                                    Sakit (Tanpa Surat)
+                                </option>
+                                <option value="SAKIT">Sakit (data lama)</option>
                                 <option value="DINAS_LUAR">Dinas Luar</option>
                                 <option value="ALPA">Alpa</option>
                             </select>
-                        </label>
-                        <label className="block text-sm">
-                            <span className="mb-1 block font-medium text-slate-600">
-                                Ketepatan
-                            </span>
+                        </Field>
+                        <Field
+                            label="Ketepatan"
+                            htmlFor="attendance-punctuality"
+                            error={form.errors.punctuality_status}
+                        >
                             <select
-                                className="input"
+                                id="attendance-punctuality"
+                                className="select"
                                 value={form.data.punctuality_status}
-                                onChange={(e) =>
+                                onChange={(event) =>
                                     form.setData(
                                         'punctuality_status',
-                                        e.target.value,
+                                        event.target.value,
                                     )
                                 }
                             >
@@ -280,85 +574,137 @@ export default function AttendanceIndex({
                                     Pulang cepat
                                 </option>
                             </select>
-                        </label>
+                        </Field>
                     </div>
+
                     <div className="grid grid-cols-2 gap-3">
-                        <label className="block text-sm">
-                            <span className="mb-1 block font-medium text-slate-600">
-                                Jam Lembur
-                            </span>
+                        <Field
+                            label="Jam Lembur"
+                            htmlFor="attendance-overtime"
+                            error={form.errors.overtime_hours}
+                        >
                             <input
+                                id="attendance-overtime"
                                 type="number"
                                 step="0.5"
                                 className="input"
                                 value={form.data.overtime_hours}
-                                onChange={(e) =>
+                                onChange={(event) =>
                                     form.setData(
                                         'overtime_hours',
-                                        e.target.value,
+                                        event.target.value,
                                     )
                                 }
                             />
-                        </label>
-                        <label className="block text-sm">
-                            <span className="mb-1 block font-medium text-slate-600">
-                                Menit Telat
-                            </span>
+                        </Field>
+                        <Field
+                            label="Menit Telat"
+                            htmlFor="attendance-late"
+                            error={form.errors.late_minutes}
+                        >
                             <input
+                                id="attendance-late"
                                 type="number"
                                 className="input"
                                 value={form.data.late_minutes}
-                                onChange={(e) =>
-                                    form.setData('late_minutes', e.target.value)
+                                onChange={(event) =>
+                                    form.setData(
+                                        'late_minutes',
+                                        event.target.value,
+                                    )
                                 }
                             />
-                        </label>
+                        </Field>
                     </div>
-                    <label className="block text-sm">
-                        <span className="mb-1 block font-medium text-slate-600">
-                            Custom Point (opsional)
-                        </span>
+
+                    <Field
+                        label="Custom Point (opsional)"
+                        htmlFor="attendance-custom-point"
+                        error={form.errors.custom_point_override}
+                    >
                         <input
+                            id="attendance-custom-point"
                             type="number"
                             step="0.1"
                             className="input"
                             value={form.data.custom_point_override}
-                            onChange={(e) =>
+                            onChange={(event) =>
                                 form.setData(
                                     'custom_point_override',
-                                    e.target.value,
+                                    event.target.value,
                                 )
                             }
                         />
-                    </label>
-                    <label className="block text-sm">
-                        <span className="mb-1 block font-medium text-slate-600">
-                            Catatan Override
-                        </span>
+                    </Field>
+
+                    <Field
+                        label="Catatan Override"
+                        htmlFor="attendance-custom-note"
+                        error={form.errors.custom_point_note}
+                    >
                         <input
+                            id="attendance-custom-note"
                             className="input"
                             value={form.data.custom_point_note}
-                            onChange={(e) =>
+                            onChange={(event) =>
                                 form.setData(
                                     'custom_point_note',
-                                    e.target.value,
+                                    event.target.value,
                                 )
                             }
                         />
-                    </label>
-                    <button
-                        className="btn-primary w-full"
-                        disabled={form.processing}
+                    </Field>
+                </div>
+
+                <div className="t-muted mt-3 flex items-start gap-2 text-[11px]">
+                    <Clock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    Poin dan potongan dihitung server berdasarkan tabel
+                    keputusan yang berlaku.
+                </div>
+
+                {Object.entries(form.errors).map(([key, error]) => (
+                    <p
+                        key={key}
+                        className="mt-1 text-xs"
+                        style={{ color: 'var(--bad)' }}
+                        role="alert"
                     >
-                        Simpan Kehadiran
-                    </button>
-                    {Object.values(form.errors).map((error) => (
-                        <p key={error} className="text-xs text-red-600">
-                            {error}
-                        </p>
-                    ))}
-                </form>
-            </div>
+                        {error}
+                    </p>
+                ))}
+            </FormDialog>
         </AuthenticatedLayout>
+    );
+}
+
+function Metric({
+    label,
+    value,
+    tone,
+    hint,
+    className,
+}: {
+    label: string;
+    value: ReactNode;
+    tone: 'ok' | 'warn' | 'info' | 'bad' | 'violet';
+    hint: string;
+    className?: string;
+}) {
+    return (
+        <div className={`card p-4 ${className ?? ''}`}>
+            <div className="flex items-center justify-between">
+                <span className="t-muted text-[11px] font-semibold uppercase tracking-wide">
+                    {label}
+                </span>
+                <span
+                    className="h-1.5 w-1.5 rounded-full"
+                    style={{ background: `var(--${tone})` }}
+                />
+            </div>
+            <p className="display t-strong num mt-2 text-2xl font-bold">
+                {value}
+            </p>
+            <p className="t-muted mt-0.5 text-[11px]">{hint}</p>
+        </div>
     );
 }

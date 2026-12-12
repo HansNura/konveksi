@@ -304,7 +304,7 @@ DB_HOST=db
 DB_PORT=5432
 DB_DATABASE=konveksi_db
 DB_USERNAME=konveksi_user
-DB_PASSWORD=GANTI_DENGAN_PASSWORD_DATABASE_KUAT_2026!
+DB_PASSWORD=<isi-dari-secret-manager>
 
 # ==============================================================================
 # CACHE, SESSION & QUEUE (REDIS)

@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="light dark">
+    <title>Payroll · Konveksi ERP</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <script src="assets/theme.js"></script>
+    <link rel="stylesheet" href="assets/shell.css">
+</head>
+<body class="font-sans antialiased" data-page="payroll">
+    <a href="#content" class="sr-only focus:not-sr-only focus:absolute focus:z-[100] focus:top-3 focus:left-3 focus:btn focus:btn-ink">Lewati ke konten</a>
+
+    <div class="min-h-screen max-w-[1440px] mx-auto p-3 sm:p-5 lg:p-6 flex flex-col gap-5 sm:gap-6">
+        <header id="topbar" class="flex flex-wrap items-center gap-2.5 justify-between"></header>
+
+        <div class="flex flex-col md:flex-row gap-5 sm:gap-6 items-start">
+            <aside id="rail" class="w-full md:w-auto flex md:flex-col justify-between items-center gap-3 shrink-0"></aside>
+
+            <main id="content" class="flex-1 w-full min-w-0 flex flex-col gap-5 sm:gap-6 fade-up">
+
+                <!-- Page header -->
+                <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+                    <div>
+                        <div class="flex items-center gap-2 text-xs t-muted mb-2">
+                            <i data-lucide="wallet" class="w-3.5 h-3.5"></i>
+                            <span>SDM</span><span>/</span><span class="t-body">Payroll</span>
+                        </div>
+                        <h1 class="display text-2xl sm:text-3xl font-bold t-strong">Payroll</h1>
+                        <p class="text-sm t-muted mt-1">Periode Desember 2026 · 26 hari kerja · cutoff 25 Des</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <div class="pill flex w-full sm:w-auto items-center gap-2 px-3.5 py-2">
+                            <i data-lucide="calendar" class="w-3.5 h-3.5 t-muted"></i>
+                            <select class="bg-transparent border-0 outline-none text-[13px] font-medium t-body pr-1 cursor-pointer" aria-label="Pilih periode payroll">
+                                <option>Desember 2026</option>
+                                <option>November 2026</option>
+                                <option>Oktober 2026</option>
+                            </select>
+                        </div>
+                        <button type="button" class="btn btn-soft btn-sm" data-toast="Perhitungan ulang draf dijalankan">
+                            <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Hitung Ulang
+                        </button>
+                        <button type="button" class="btn btn-ink btn-sm" data-open-modal="approveModal">
+                            <i data-lucide="send" class="w-3.5 h-3.5"></i> Ajukan ke Direksi
+                        </button>
+                    </div>
+                </div>
+
+                <!-- KPI -->
+                <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                    <div class="card p-4 sm:p-5">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-medium t-body">Total Gaji</span>
+                            <span class="w-7 h-7 rounded-full grid place-items-center" style="background:var(--surface-2);color:var(--text-2)"><i data-lucide="wallet" class="w-3.5 h-3.5"></i></span>
+                        </div>
+                        <p class="display text-2xl font-bold t-strong num mt-3" data-count="128,4" data-prefix="Rp " data-suffix=" jt">Rp 128,4 jt</p>
+                        <div class="flex items-center gap-1.5 mt-2"><span class="chip chip-ok">↑ 3,1%</span><span class="text-[11px] t-muted">vs Nov</span></div>
+                    </div>
+                    <div class="card p-4 sm:p-5">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-medium t-body">Potongan</span>
+                            <span class="w-7 h-7 rounded-full grid place-items-center" style="background:var(--bad-bg);color:var(--bad)"><i data-lucide="trending-down" class="w-3.5 h-3.5"></i></span>
+                        </div>
+                        <p class="display text-2xl font-bold t-strong num mt-3" data-count="6,2" data-prefix="Rp " data-suffix=" jt">Rp 6,2 jt</p>
+                        <div class="flex items-center gap-1.5 mt-2"><span class="chip chip-bad">↑ 2,3%</span><span class="text-[11px] t-muted">denda &amp; alpa</span></div>
+                    </div>
+                    <div class="card p-4 sm:p-5">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-medium t-body">Kasbon Berjalan</span>
+                            <span class="w-7 h-7 rounded-full grid place-items-center" style="background:var(--warn-bg);color:var(--warn)"><i data-lucide="credit-card" class="w-3.5 h-3.5"></i></span>
+                        </div>
+                        <p class="display text-2xl font-bold t-strong num mt-3" data-count="4,8" data-prefix="Rp " data-suffix=" jt">Rp 4,8 jt</p>
+                        <div class="flex items-center gap-1.5 mt-2"><span class="chip chip-warn">12 pegawai</span><span class="text-[11px] t-muted">cicilan</span></div>
+                    </div>
+                    <div class="card p-4 sm:p-5">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-medium t-body">Upah Borongan</span>
+                            <span class="w-7 h-7 rounded-full grid place-items-center" style="background:var(--violet-bg);color:var(--violet)"><i data-lucide="coins" class="w-3.5 h-3.5"></i></span>
+                        </div>
+                        <p class="display text-2xl font-bold t-strong num mt-3" data-count="18,2" data-prefix="Rp " data-suffix=" jt">Rp 18,2 jt</p>
+                        <div class="flex items-center gap-1.5 mt-2"><span class="chip chip-ok">↑ 6,4%</span><span class="text-[11px] t-muted">62 pegawai</span></div>
+                    </div>
+                </div>
+
+                <!-- Tabs -->
+                <div class="pill p-1.5 inline-flex gap-1 overflow-x-auto no-scrollbar max-w-full self-start" data-tabs="payroll" role="tablist" aria-label="Tampilan payroll">
+                    <button type="button" class="tab active" data-tab="draf" role="tab" aria-selected="true">Draf Periode</button>
+                    <button type="button" class="tab" data-tab="approval" role="tab" aria-selected="false">Persetujuan</button>
+                    <button type="button" class="tab" data-tab="riwayat" role="tab" aria-selected="false">Riwayat</button>
+                </div>
+
+                <!-- Panel: Draf -->
+                <section data-panel="payroll:draf" class="flex flex-col gap-4">
+
+                    <div class="subcard p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div class="flex items-start gap-2.5">
+                            <i data-lucide="clock" class="w-4 h-4 shrink-0 mt-0.5" style="color:var(--warn)"></i>
+                            <p class="text-[12px] t-body">
+                                <span class="font-semibold t-strong">Draf menunggu persetujuan Direksi.</span>
+                                Dihitung 11 Des 2026 09:14 · 158 pegawai · verifikasi varians sebelum submit.
+                            </p>
+                        </div>
+                        <div class="flex items-center gap-2 shrink-0">
+                            <button type="button" class="btn btn-soft btn-sm" data-toast="Draf dikembalikan ke Admin Absensi">Kembalikan</button>
+                            <button type="button" class="btn btn-brand btn-sm" data-open-modal="approveModal"><i data-lucide="check" class="w-3.5 h-3.5"></i> Setujui</button>
+                        </div>
+                    </div>
+
+                    <div class="card p-5 sm:p-6">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                            <div>
+                                <h2 class="display text-base font-bold t-strong">Rincian Gaji per Pegawai</h2>
+                                <p class="text-xs t-muted mt-0.5">Semua nominal dalam rupiah</p>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <div class="relative flex-1 sm:w-56">
+                                    <i data-lucide="search" class="w-3.5 h-3.5 t-muted absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                                    <input type="text" class="input pl-9" placeholder="Cari pegawai…" data-filter="#payrollTable" aria-label="Cari pegawai payroll">
+                                </div>
+                                <button type="button" class="btn btn-soft btn-sm" data-toast="Ekspor payroll ke XLSX">
+                                    <i data-lucide="download" class="w-3.5 h-3.5"></i> XLSX
+                                </button>
+                                <button type="button" class="btn btn-soft btn-sm" data-toast="Membuka pratinjau slip gaji">
+                                    <i data-lucide="printer" class="w-3.5 h-3.5"></i> Slip
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="table-wrap">
+                            <table class="data" id="payrollTable">
+                                <thead>
+                                    <tr>
+                                        <th>Pegawai</th>
+                                        <th>Jenjang</th>
+                                        <th>Gaji pokok</th>
+                                        <th>Tunj. hadir</th>
+                                        <th>Tunj. jabatan</th>
+                                        <th>Lembur</th>
+                                        <th>Borongan</th>
+                                        <th>Potongan</th>
+                                        <th>Kasbon</th>
+                                        <th class="text-right">Total</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td class="whitespace-nowrap"><div class="flex items-center gap-2.5"><span class="avatar avatar-ok w-8 h-8">SA</span><span><span class="block font-semibold t-strong">Siti Aminah</span><span class="block text-[11px] t-muted">Cutting</span></span></div></td>
+                                        <td><span class="chip chip-neutral">Grade B</span></td>
+                                        <td class="num">1.450.000</td><td class="num">220.000</td><td class="num">50.000</td><td class="num t-muted">—</td><td class="num t-muted">—</td><td class="num t-muted">—</td><td class="num t-muted">—</td>
+                                        <td class="text-right"><span class="block font-bold t-strong num">1.720.000</span><span class="chip chip-ok mt-1">↑ 2,1%</span></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="whitespace-nowrap"><div class="flex items-center gap-2.5"><span class="avatar avatar-info w-8 h-8">BS</span><span><span class="block font-semibold t-strong">Budi Santoso</span><span class="block text-[11px] t-muted">Jahit</span></span></div></td>
+                                        <td><span class="chip chip-neutral">Grade C</span></td>
+                                        <td class="num">1.350.000</td><td class="num">220.000</td><td class="num">50.000</td><td class="num">10.000</td><td class="num t-muted">—</td><td class="num" style="color:var(--bad)">-30.000</td><td class="num t-muted">—</td>
+                                        <td class="text-right"><span class="block font-bold t-strong num">1.600.000</span><span class="chip chip-warn mt-1">↓ 0,4%</span></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="whitespace-nowrap"><div class="flex items-center gap-2.5"><span class="avatar avatar-violet w-8 h-8">RW</span><span><span class="block font-semibold t-strong">Rina Wulandari</span><span class="block text-[11px] t-muted">Finishing · SPV</span></span></div></td>
+                                        <td><span class="chip chip-neutral">Grade A</span></td>
+                                        <td class="num">1.550.000</td><td class="num">220.000</td><td class="num">100.000</td><td class="num t-muted">—</td><td class="num t-muted">—</td><td class="num t-muted">—</td><td class="num t-muted">—</td>
+                                        <td class="text-right"><span class="block font-bold t-strong num">1.870.000</span><span class="chip chip-ok mt-1">↑ 1,6%</span></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="whitespace-nowrap"><div class="flex items-center gap-2.5"><span class="avatar w-8 h-8">AP</span><span><span class="block font-semibold t-strong">Agus Prakoso</span><span class="block text-[11px] t-muted">Persiapan</span></span></div></td>
+                                        <td><span class="chip chip-neutral">Grade D</span></td>
+                                        <td class="num">1.250.000</td><td class="num">190.000</td><td class="num">50.000</td><td class="num t-muted">—</td><td class="num t-muted">—</td><td class="num" style="color:var(--bad)">-40.000</td><td class="num" style="color:var(--warn)">-200.000</td>
+                                        <td class="text-right"><span class="block font-bold t-strong num">1.250.000</span><span class="chip chip-bad mt-1">↓ 4,2%</span></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="whitespace-nowrap"><div class="flex items-center gap-2.5"><span class="avatar avatar-brand w-8 h-8">DL</span><span><span class="block font-semibold t-strong">Dewi Lestari</span><span class="block text-[11px] t-muted">Maklun · Borongan</span></span></div></td>
+                                        <td><span class="chip chip-violet">Ujicoba</span></td>
+                                        <td class="num">750.000</td><td class="num">220.000</td><td class="num">50.000</td><td class="num">15.000</td><td class="num">840.000</td><td class="num t-muted">—</td><td class="num t-muted">—</td>
+                                        <td class="text-right"><span class="block font-bold t-strong num">1.875.000</span><span class="chip chip-ok mt-1">↑ 8,7%</span></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="whitespace-nowrap"><div class="flex items-center gap-2.5"><span class="avatar w-8 h-8">HG</span><span><span class="block font-semibold t-strong">Hendra Gunawan</span><span class="block text-[11px] t-muted">Cutting</span></span></div></td>
+                                        <td><span class="chip chip-neutral">Grade C</span></td>
+                                        <td class="num">1.350.000</td><td class="num">180.000</td><td class="num">50.000</td><td class="num t-muted">—</td><td class="num t-muted">—</td><td class="num" style="color:var(--bad)">-50.000</td><td class="num t-muted">—</td>
+                                        <td class="text-right"><span class="block font-bold t-strong num">1.530.000</span><span class="chip chip-bad mt-1">↓ 2,8%</span></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="whitespace-nowrap"><div class="flex items-center gap-2.5"><span class="avatar avatar-warn w-8 h-8">YM</span><span><span class="block font-semibold t-strong">Yusuf Maulana</span><span class="block text-[11px] t-muted">Jahit · Borongan</span></span></div></td>
+                                        <td><span class="chip chip-neutral">Grade D</span></td>
+                                        <td class="num">1.250.000</td><td class="num">220.000</td><td class="num">50.000</td><td class="num t-muted">—</td><td class="num">620.000</td><td class="num" style="color:var(--bad)">-90.000</td><td class="num" style="color:var(--warn)">-300.000</td>
+                                        <td class="text-right"><span class="block font-bold t-strong num">1.750.000</span><span class="chip chip-ok mt-1">↑ 5,2%</span></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="whitespace-nowrap"><div class="flex items-center gap-2.5"><span class="avatar avatar-info w-8 h-8">LM</span><span><span class="block font-semibold t-strong">Lina Marlina</span><span class="block text-[11px] t-muted">QC · SPV</span></span></div></td>
+                                        <td><span class="chip chip-neutral">Grade B</span></td>
+                                        <td class="num">1.450.000</td><td class="num">220.000</td><td class="num">100.000</td><td class="num t-muted">—</td><td class="num t-muted">—</td><td class="num t-muted">—</td><td class="num t-muted">—</td>
+                                        <td class="text-right"><span class="block font-bold t-strong num">1.770.000</span><span class="chip chip-ok mt-1">↑ 1,1%</span></td>
+                                    </tr>
+                                </tbody>
+                                <tfoot>
+                                    <tr>
+                                        <td class="cell-strong">Total 158 pegawai</td>
+                                        <td></td>
+                                        <td class="num font-semibold t-strong">104,6 jt</td>
+                                        <td class="num font-semibold t-strong">26,8 jt</td>
+                                        <td class="num font-semibold t-strong">9,4 jt</td>
+                                        <td class="num font-semibold t-strong">2,1 jt</td>
+                                        <td class="num font-semibold t-strong">18,2 jt</td>
+                                        <td class="num font-semibold" style="color:var(--bad)">-6,2 jt</td>
+                                        <td class="num font-semibold" style="color:var(--warn)">-4,8 jt</td>
+                                        <td class="text-right num font-bold t-strong">128,4 jt</td>
+                                    </tr>
+                                </tfoot>
+                            </table>
+                        </div>
+
+                        <p class="text-[11px] t-muted mt-3">Potongan = denda poin + potongan ketidakhadiran (gaji/26 + uang harian). Sakit 3 hari berturut dihitung 1 hari.</p>
+                    </div>
+                </section>
+
+                <!-- Panel: Persetujuan -->
+                <section data-panel="payroll:approval" hidden class="flex flex-col gap-4">
+                    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                        <div class="lg:col-span-7 card p-5 sm:p-6">
+                            <div class="flex items-center justify-between mb-4">
+                                <div>
+                                    <h2 class="display text-base font-bold t-strong">Ringkasan Varians</h2>
+                                    <p class="text-xs t-muted mt-0.5">Desember 2026 vs November 2026</p>
+                                </div>
+                                <span class="chip chip-warn">+ Rp 3,9 jt</span>
+                            </div>
+                            <div class="space-y-3.5">
+                                <div>
+                                    <div class="flex items-center justify-between text-[12px] mb-1"><span class="t-body">Gaji pokok</span><span class="font-semibold t-strong num">Rp 104,6 jt <span class="chip chip-ok ml-1">+1,2%</span></span></div>
+                                    <div class="progress progress-thin"><i style="width:82%"></i></div>
+                                </div>
+                                <div>
+                                    <div class="flex items-center justify-between text-[12px] mb-1"><span class="t-body">Tunjangan hadir</span><span class="font-semibold t-strong num">Rp 26,8 jt <span class="chip chip-ok ml-1">+0,8%</span></span></div>
+                                    <div class="progress progress-thin"><i style="width:64%"></i></div>
+                                </div>
+                                <div>
+                                    <div class="flex items-center justify-between text-[12px] mb-1"><span class="t-body">Lembur</span><span class="font-semibold t-strong num">Rp 2,1 jt <span class="chip chip-bad ml-1">-4,1%</span></span></div>
+                                    <div class="progress progress-thin"><i style="width:38%"></i></div>
+                                </div>
+                                <div>
+                                    <div class="flex items-center justify-between text-[12px] mb-1"><span class="t-body">Upah borongan</span><span class="font-semibold t-strong num">Rp 18,2 jt <span class="chip chip-ok ml-1">+6,4%</span></span></div>
+                                    <div class="progress progress-thin"><i style="width:72%"></i></div>
+                                </div>
+                                <div>
+                                    <div class="flex items-center justify-between text-[12px] mb-1"><span class="t-body">Potongan</span><span class="font-semibold t-strong num">Rp 6,2 jt <span class="chip chip-warn ml-1">+2,3%</span></span></div>
+                                    <div class="progress progress-thin"><i style="width:46%"></i></div>
+                                </div>
+                            </div>
+                            <div class="subcard p-3.5 mt-4 flex items-start gap-2.5">
+                                <i data-lucide="info" class="w-4 h-4 shrink-0 mt-0.5" style="color:var(--info)"></i>
+                                <p class="text-[11px] t-body">Kenaikan didorong upah borongan (output jahit naik 6,4%) dan penambahan 4 pegawai baru grade D. Tidak ada anomali di atas ambang 10%.</p>
+                            </div>
+                        </div>
+
+                        <div class="lg:col-span-5 card p-5 sm:p-6 flex flex-col justify-between gap-4">
+                            <div>
+                                <h2 class="display text-base font-bold t-strong">Keputusan Direksi</h2>
+                                <p class="text-xs t-muted mt-0.5">Setelah disetujui, payroll terkunci dan slip dapat dicetak.</p>
+                            </div>
+                            <div class="space-y-2.5">
+                                <div class="subcard p-3 flex items-center justify-between"><span class="text-[12px] t-body">Periode</span><span class="text-[12px] font-semibold t-strong">Desember 2026</span></div>
+                                <div class="subcard p-3 flex items-center justify-between"><span class="text-[12px] t-body">Pegawai</span><span class="text-[12px] font-semibold t-strong num">158</span></div>
+                                <div class="subcard p-3 flex items-center justify-between"><span class="text-[12px] t-body">Take home pay</span><span class="text-[12px] font-semibold t-strong num">Rp 128,4 jt</span></div>
+                                <div class="subcard p-3 flex items-center justify-between"><span class="text-[12px] t-body">Anti-duplikasi</span><span class="chip chip-ok">Constraint aktif</span></div>
+                            </div>
+                            <div class="grid grid-cols-2 gap-2.5">
+                                <button type="button" class="btn btn-soft btn-sm" data-toast="Draf dikembalikan untuk revisi">Kembalikan</button>
+                                <button type="button" class="btn btn-brand btn-sm" data-open-modal="approveModal"><i data-lucide="check" class="w-3.5 h-3.5"></i> Setujui</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="card p-5 sm:p-6">
+                        <h2 class="display text-base font-bold t-strong mb-3">Antrean Persetujuan</h2>
+                        <div class="table-wrap">
+                            <table class="data">
+                                <thead><tr><th>Periode</th><th>Diajukan</th><th>Total</th><th>Varians</th><th>Status</th><th class="text-right">Aksi</th></tr></thead>
+                                <tbody>
+                                    <tr>
+                                        <td class="cell-strong">Desember 2026</td>
+                                        <td class="t-muted">11 Des · 09:14</td>
+                                        <td class="num font-semibold t-strong">Rp 128,4 jt</td>
+                                        <td><span class="chip chip-warn">+3,1%</span></td>
+                                        <td><span class="status status-warn"><span class="dot"></span>Menunggu Direksi</span></td>
+                                        <td class="text-right"><button type="button" class="btn btn-ink btn-xs" data-open-modal="approveModal">Tinjau</button></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="cell-strong">November 2026</td>
+                                        <td class="t-muted">10 Nov · 10:02</td>
+                                        <td class="num font-semibold t-strong">Rp 124,5 jt</td>
+                                        <td><span class="chip chip-ok">+1,4%</span></td>
+                                        <td><span class="status status-ok"><span class="dot"></span>Disetujui</span></td>
+                                        <td class="text-right"><button type="button" class="btn btn-soft btn-xs" data-toast="Membuka arsip November 2026">Arsip</button></td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Panel: Riwayat -->
+                <section data-panel="payroll:riwayat" hidden class="flex flex-col gap-4">
+                    <div class="card p-5 sm:p-6">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                            <div>
+                                <h2 class="display text-base font-bold t-strong">Riwayat Payroll</h2>
+                                <p class="text-xs t-muted mt-0.5">Periode terkunci tidak dapat diubah</p>
+                            </div>
+                            <button type="button" class="btn btn-soft btn-sm" data-toast="Mengunduh rekap 6 periode"><i data-lucide="download" class="w-3.5 h-3.5"></i> Unduh Rekap</button>
+                        </div>
+                        <div class="table-wrap">
+                            <table class="data">
+                                <thead><tr><th>Periode</th><th>Hari kerja</th><th>Pegawai</th><th>Take home pay</th><th>Varians</th><th>Disetujui</th><th class="text-right">Dokumen</th></tr></thead>
+                                <tbody>
+                                    <tr><td class="cell-strong">November 2026</td><td class="num">26</td><td class="num">154</td><td class="num font-semibold t-strong">Rp 124,5 jt</td><td><span class="chip chip-ok">+1,4%</span></td><td class="t-muted">10 Nov · Direksi</td><td class="text-right"><button type="button" class="btn btn-soft btn-xs" data-toast="Mengunduh slip November 2026"><i data-lucide="file-text" class="w-3.5 h-3.5"></i> PDF</button></td></tr>
+                                    <tr><td class="cell-strong">Oktober 2026</td><td class="num">27</td><td class="num">151</td><td class="num font-semibold t-strong">Rp 122,8 jt</td><td><span class="chip chip-ok">+2,2%</span></td><td class="t-muted">10 Okt · Direksi</td><td class="text-right"><button type="button" class="btn btn-soft btn-xs" data-toast="Mengunduh slip Oktober 2026"><i data-lucide="file-text" class="w-3.5 h-3.5"></i> PDF</button></td></tr>
+                                    <tr><td class="cell-strong">September 2026</td><td class="num">26</td><td class="num">149</td><td class="num font-semibold t-strong">Rp 120,1 jt</td><td><span class="chip chip-bad">-0,6%</span></td><td class="t-muted">10 Sep · Direksi</td><td class="text-right"><button type="button" class="btn btn-soft btn-xs" data-toast="Mengunduh slip September 2026"><i data-lucide="file-text" class="w-3.5 h-3.5"></i> PDF</button></td></tr>
+                                    <tr><td class="cell-strong">Agustus 2026</td><td class="num">25</td><td class="num">147</td><td class="num font-semibold t-strong">Rp 118,7 jt</td><td><span class="chip chip-ok">+1,9%</span></td><td class="t-muted">10 Agu · Direksi</td><td class="text-right"><button type="button" class="btn btn-soft btn-xs" data-toast="Mengunduh slip Agustus 2026"><i data-lucide="file-text" class="w-3.5 h-3.5"></i> PDF</button></td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div class="card p-5">
+                            <p class="text-[11px] font-semibold uppercase tracking-wide t-muted">Rata-rata take home pay</p>
+                            <p class="display text-2xl font-bold t-strong num mt-2">Rp 812 rb</p>
+                            <p class="text-[11px] t-muted mt-1">per pegawai per periode</p>
+                        </div>
+                        <div class="card p-5">
+                            <p class="text-[11px] font-semibold uppercase tracking-wide t-muted">Rasio potongan</p>
+                            <p class="display text-2xl font-bold t-strong num mt-2">4,8%</p>
+                            <p class="text-[11px] t-muted mt-1">dari total upah bruto</p>
+                        </div>
+                    </div>
+                </section>
+
+            </main>
+        </div>
+    </div>
+
+    <!-- Modal persetujuan -->
+    <div id="approveModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="approveTitle">
+        <div class="modal-panel">
+            <div class="flex items-start justify-between gap-4 mb-4">
+                <div>
+                    <h3 id="approveTitle" class="display text-lg font-bold t-strong">Setujui Payroll Desember 2026</h3>
+                    <p class="text-xs t-muted mt-0.5">Tindakan ini mengunci periode dan mengaktifkan cetak slip.</p>
+                </div>
+                <button type="button" class="icon-btn" data-close-modal aria-label="Tutup"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <div class="subcard p-4 space-y-2 mb-4">
+                <div class="flex items-center justify-between text-[12px]"><span class="t-body">Take home pay</span><span class="font-bold t-strong num">Rp 128,4 jt</span></div>
+                <div class="flex items-center justify-between text-[12px]"><span class="t-body">Varians vs November</span><span class="chip chip-warn">+3,1%</span></div>
+                <div class="flex items-center justify-between text-[12px]"><span class="t-body">Pegawai</span><span class="font-semibold t-strong num">158</span></div>
+            </div>
+            <label class="flex items-start gap-2 text-[12px] t-body mb-4 cursor-pointer">
+                <input type="checkbox" class="rounded border-gray-300 mt-0.5" checked>
+                Saya telah meninjau varians dan menyatakan payroll ini benar.
+            </label>
+            <div class="flex items-center justify-end gap-2">
+                <button type="button" class="btn btn-soft btn-sm" data-close-modal>Batal</button>
+                <button type="button" class="btn btn-brand btn-sm" data-close-modal data-toast="Payroll Desember 2026 disetujui &amp; dikunci" data-toast-kind="ok"><i data-lucide="check" class="w-3.5 h-3.5"></i> Setujui &amp; Kunci</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="assets/shell.js"></script>
+</body>
+</html>

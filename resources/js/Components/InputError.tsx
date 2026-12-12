@@ -6,7 +6,12 @@ export default function InputError({
     ...props
 }: HTMLAttributes<HTMLParagraphElement> & { message?: string }) {
     return message ? (
-        <p {...props} className={'text-sm text-red-600 ' + className}>
+        <p
+            {...props}
+            role="alert"
+            className={`mt-1 text-[11px] font-medium ${className}`}
+            style={{ color: 'var(--bad)' }}
+        >
             {message}
         </p>
     ) : null;

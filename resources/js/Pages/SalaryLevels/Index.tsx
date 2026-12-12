@@ -1,6 +1,13 @@
+import EmptyState from '@/Components/ui/EmptyState';
+import Field from '@/Components/ui/Field';
+import FormDialog from '@/Components/ui/FormDialog';
+import PageHeader from '@/Components/ui/PageHeader';
+import SectionHeader from '@/Components/ui/SectionHeader';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { today } from '@/lib/date';
+import { rupiah } from '@/lib/format';
 import { Head, useForm } from '@inertiajs/react';
+import { Layers, Plus, Scale } from 'lucide-react';
 import { FormEvent, useState } from 'react';
 
 type Level = {
@@ -20,21 +27,19 @@ type Division = {
     rates: Record<string, { amount: number; effective_date?: string }>;
 };
 
-const rupiah = (value: number) =>
-    new Intl.NumberFormat('id-ID', {
-        style: 'currency',
-        currency: 'IDR',
-        maximumFractionDigits: 0,
-    }).format(value || 0);
-
 export default function SalaryLevelsIndex({
     levels,
     divisions,
+    canManage,
 }: {
     levels: Level[];
     divisions: Division[];
+    canManage: boolean;
 }) {
     const [editing, setEditing] = useState<Level | null>(null);
+    const [levelOpen, setLevelOpen] = useState(false);
+    const [rateOpen, setRateOpen] = useState(false);
+    const [editOpen, setEditOpen] = useState(false);
     const levelForm = useForm({
         code: '',
         name: '',
@@ -55,17 +60,49 @@ export default function SalaryLevelsIndex({
         notes: '',
     });
 
+    const closeLevelForm = () => {
+        setLevelOpen(false);
+        levelForm.reset();
+    };
+
+    const closeRateForm = () => {
+        setRateOpen(false);
+        rateForm.reset();
+    };
+
+    const closeEditForm = () => {
+        setEditOpen(false);
+        setEditing(null);
+        editForm.reset();
+    };
+
+    const openLevelForm = () => {
+        levelForm.reset();
+        setLevelOpen(true);
+    };
+
+    const openRateForm = () => {
+        rateForm.reset();
+        setRateOpen(true);
+    };
+
     const submitLevel = (event: FormEvent) => {
         event.preventDefault();
         levelForm.post(route('salary-levels.store'), {
-            onSuccess: () => levelForm.reset('code', 'name', 'monthly_amount'),
+            onSuccess: () => {
+                setLevelOpen(false);
+                levelForm.reset('code', 'name', 'monthly_amount');
+            },
         });
     };
 
     const submitRate = (event: FormEvent) => {
         event.preventDefault();
         rateForm.post(route('salary-levels.rates'), {
-            onSuccess: () => rateForm.reset('monthly_amount'),
+            onSuccess: () => {
+                setRateOpen(false);
+                rateForm.reset('monthly_amount');
+            },
         });
     };
 
@@ -75,6 +112,7 @@ export default function SalaryLevelsIndex({
         editForm.put(route('salary-levels.update', editing.id), {
             onSuccess: () => {
                 setEditing(null);
+                setEditOpen(false);
                 editForm.reset();
             },
         });
@@ -87,182 +125,109 @@ export default function SalaryLevelsIndex({
             effective_date: today(),
             notes: '',
         });
+        setEditOpen(true);
     };
 
     return (
-        <AuthenticatedLayout
-            header={
-                <div>
-                    <h2 className="text-xl font-semibold text-slate-800">
-                        Jenjang, Grade & Tunjangan
-                    </h2>
-                    <p className="mt-1 text-sm text-slate-500">
-                        Nominal dinamis dengan riwayat efektif.
-                    </p>
-                </div>
-            }
-        >
+        <AuthenticatedLayout>
             <Head title="Jenjang & Gaji" />
 
-            <div className="grid gap-6 xl:grid-cols-2">
-                <section className="rounded-xl bg-white shadow-sm ring-1 ring-slate-200">
-                    <div className="border-b border-slate-100 px-5 py-4">
-                        <h3 className="font-semibold text-slate-800">
-                            Master Jenjang / Grade
-                        </h3>
-                    </div>
-                    <div className="overflow-x-auto">
-                        <table className="min-w-full text-sm">
-                            <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
-                                <tr>
-                                    <th className="px-4 py-3">Kode</th>
-                                    <th className="px-4 py-3">Nama</th>
-                                    <th className="px-4 py-3">Tipe</th>
-                                    <th className="px-4 py-3">Nominal</th>
-                                    <th className="px-4 py-3 text-right">
-                                        Aksi
-                                    </th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-100">
-                                {levels.map((level) => (
-                                    <tr key={level.id}>
-                                        <td className="px-4 py-3 font-mono text-xs">
-                                            {level.code}
-                                        </td>
-                                        <td className="px-4 py-3">
-                                            {level.name}
-                                        </td>
-                                        <td className="px-4 py-3">
-                                            <span className="rounded-full bg-slate-100 px-2 py-1 text-xs">
-                                                {level.level_type}
-                                            </span>
-                                        </td>
-                                        <td className="px-4 py-3 font-medium">
-                                            {rupiah(level.monthly_amount)}
-                                        </td>
-                                        <td className="px-4 py-3 text-right">
-                                            <button
-                                                onClick={() => startEdit(level)}
-                                                className="text-sm font-medium text-indigo-600 hover:text-indigo-800"
-                                            >
-                                                Ubah nominal
-                                            </button>
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
-                    <form
-                        onSubmit={submitLevel}
-                        className="grid gap-2 border-t border-slate-100 p-4 sm:grid-cols-2"
-                    >
-                        <input
-                            className="input"
-                            placeholder="Kode (GRADE_E)"
-                            value={levelForm.data.code}
-                            onChange={(e) =>
-                                levelForm.setData('code', e.target.value)
-                            }
-                        />
-                        <input
-                            className="input"
-                            placeholder="Nama tampilan"
-                            value={levelForm.data.name}
-                            onChange={(e) =>
-                                levelForm.setData('name', e.target.value)
-                            }
-                        />
-                        <select
-                            className="input"
-                            value={levelForm.data.level_type}
-                            onChange={(e) =>
-                                levelForm.setData('level_type', e.target.value)
-                            }
-                        >
-                            <option value="STAGE">STAGE</option>
-                            <option value="GRADE">GRADE</option>
-                        </select>
-                        <input
-                            className="input"
-                            type="number"
-                            placeholder="Nominal"
-                            value={levelForm.data.monthly_amount}
-                            onChange={(e) =>
-                                levelForm.setData(
-                                    'monthly_amount',
-                                    e.target.value,
-                                )
-                            }
-                        />
-                        <input
-                            className="input"
-                            type="date"
-                            value={levelForm.data.effective_date}
-                            onChange={(e) =>
-                                levelForm.setData(
-                                    'effective_date',
-                                    e.target.value,
-                                )
-                            }
-                        />
-                        <input
-                            className="input"
-                            type="number"
-                            placeholder="Urutan"
-                            value={levelForm.data.sort_order}
-                            onChange={(e) =>
-                                levelForm.setData('sort_order', e.target.value)
-                            }
-                        />
-                        <button
-                            className="btn-primary sm:col-span-2"
-                            disabled={levelForm.processing}
-                        >
-                            Tambah Jenjang/Grade
-                        </button>
-                        {Object.values(levelForm.errors).map((error) => (
-                            <p
-                                key={error}
-                                className="text-xs text-red-600 sm:col-span-2"
-                            >
-                                {error}
-                            </p>
-                        ))}
-                    </form>
-                </section>
+            <PageHeader
+                title="Jenjang, Grade & Tunjangan"
+                subtitle="Nominal dinamis dengan riwayat efektif per tanggal."
+                breadcrumb={[{ label: 'SDM' }, { label: 'Jenjang & Gaji' }]}
+                actions={
+                    <>
+                        <span className="chip chip-brand">
+                            {levels.length} jenjang
+                        </span>
+                        <span className="chip chip-neutral">
+                            {divisions.length} divisi
+                        </span>
+                    </>
+                }
+            />
 
-                <section className="space-y-6">
-                    <div className="rounded-xl bg-white p-5 shadow-sm ring-1 ring-slate-200">
-                        <h3 className="mb-3 font-semibold text-slate-800">
-                            Tunjangan Jabatan per Divisi
-                        </h3>
-                        <div className="overflow-x-auto">
-                            <table className="min-w-full text-sm">
-                                <thead className="text-left text-xs uppercase text-slate-500">
+            <div className="grid items-start gap-5 xl:grid-cols-2">
+                <section className="card min-w-0 p-5 sm:p-6">
+                    <SectionHeader
+                        title="Master Jenjang / Grade"
+                        description="Kode, tipe, dan nominal bulanan."
+                        action={
+                            <>
+                                <span className="chip chip-neutral">
+                                    {levels.length} data
+                                </span>
+                                {canManage && (
+                                    <button
+                                        type="button"
+                                        className="btn btn-ink btn-sm"
+                                        onClick={openLevelForm}
+                                    >
+                                        <Plus className="h-3.5 w-3.5" />
+                                        Tambah Jenjang
+                                    </button>
+                                )}
+                            </>
+                        }
+                    />
+
+                    {levels.length === 0 ? (
+                        <EmptyState
+                            icon={Layers}
+                            title="Belum ada jenjang"
+                            description="Tambahkan jenjang atau grade pertama lewat tombol Tambah Jenjang."
+                        />
+                    ) : (
+                        <div className="table-wrap">
+                            <table className="data">
+                                <thead>
                                     <tr>
-                                        <th className="py-2 pe-3">Divisi</th>
-                                        <th className="py-2 pe-3">PJ/SPV</th>
-                                        <th className="py-2">Staf</th>
+                                        <th scope="col">Kode</th>
+                                        <th scope="col">Nama</th>
+                                        <th scope="col">Tipe</th>
+                                        <th scope="col" className="text-right">
+                                            Nominal
+                                        </th>
+                                        <th scope="col" className="text-right">
+                                            Aksi
+                                        </th>
                                     </tr>
                                 </thead>
-                                <tbody className="divide-y divide-slate-100">
-                                    {divisions.map((division) => (
-                                        <tr key={division.id}>
-                                            <td className="py-2 pe-3 font-medium">
-                                                {division.name}
+                                <tbody>
+                                    {levels.map((level) => (
+                                        <tr
+                                            key={level.id}
+                                            className={
+                                                editing?.id === level.id
+                                                    ? 'is-selected'
+                                                    : undefined
+                                            }
+                                        >
+                                            <td className="num t-strong whitespace-nowrap font-semibold">
+                                                {level.code}
                                             </td>
-                                            <td className="py-2 pe-3">
-                                                {rupiah(
-                                                    division.rates.PJ_SPV
-                                                        ?.amount ?? 0,
-                                                )}
+                                            <td>{level.name}</td>
+                                            <td>
+                                                <span className="chip chip-neutral">
+                                                    {level.level_type}
+                                                </span>
                                             </td>
-                                            <td className="py-2">
-                                                {rupiah(
-                                                    division.rates.STAFF
-                                                        ?.amount ?? 0,
+                                            <td className="num t-strong whitespace-nowrap text-right font-semibold">
+                                                {rupiah(level.monthly_amount)}
+                                            </td>
+                                            <td className="text-right">
+                                                {canManage && (
+                                                    <button
+                                                        type="button"
+                                                        className="btn btn-ghost btn-xs"
+                                                        aria-label={`Ubah nominal ${level.name}`}
+                                                        onClick={() =>
+                                                            startEdit(level)
+                                                        }
+                                                    >
+                                                        Ubah nominal
+                                                    </button>
                                                 )}
                                             </td>
                                         </tr>
@@ -270,129 +235,374 @@ export default function SalaryLevelsIndex({
                                 </tbody>
                             </table>
                         </div>
-                    </div>
-
-                    <form
-                        onSubmit={submitRate}
-                        className="grid gap-2 rounded-xl bg-white p-5 shadow-sm ring-1 ring-slate-200 sm:grid-cols-2"
-                    >
-                        <h3 className="font-semibold text-slate-800 sm:col-span-2">
-                            Atur Tarif Tunjangan
-                        </h3>
-                        <select
-                            className="input"
-                            value={rateForm.data.division_id}
-                            onChange={(e) =>
-                                rateForm.setData('division_id', e.target.value)
-                            }
-                        >
-                            {divisions.map((division) => (
-                                <option key={division.id} value={division.id}>
-                                    {division.name}
-                                </option>
-                            ))}
-                        </select>
-                        <select
-                            className="input"
-                            value={rateForm.data.position_level}
-                            onChange={(e) =>
-                                rateForm.setData(
-                                    'position_level',
-                                    e.target.value,
-                                )
-                            }
-                        >
-                            <option value="PJ_SPV">PJ/SPV</option>
-                            <option value="STAFF">Staf</option>
-                        </select>
-                        <input
-                            className="input"
-                            type="number"
-                            placeholder="Nominal"
-                            value={rateForm.data.monthly_amount}
-                            onChange={(e) =>
-                                rateForm.setData(
-                                    'monthly_amount',
-                                    e.target.value,
-                                )
-                            }
-                        />
-                        <input
-                            className="input"
-                            type="date"
-                            value={rateForm.data.effective_date}
-                            onChange={(e) =>
-                                rateForm.setData(
-                                    'effective_date',
-                                    e.target.value,
-                                )
-                            }
-                        />
-                        <button
-                            className="btn-secondary sm:col-span-2"
-                            disabled={rateForm.processing}
-                        >
-                            Simpan Tarif
-                        </button>
-                    </form>
-
-                    {editing && (
-                        <form
-                            onSubmit={submitEdit}
-                            className="grid gap-2 rounded-xl bg-white p-5 shadow-sm ring-1 ring-indigo-200 sm:grid-cols-2"
-                        >
-                            <h3 className="font-semibold text-slate-800 sm:col-span-2">
-                                Ubah Nominal {editing.name}
-                            </h3>
-                            <input
-                                className="input"
-                                type="number"
-                                value={editForm.data.monthly_amount}
-                                onChange={(e) =>
-                                    editForm.setData(
-                                        'monthly_amount',
-                                        e.target.value,
-                                    )
-                                }
-                            />
-                            <input
-                                className="input"
-                                type="date"
-                                value={editForm.data.effective_date}
-                                onChange={(e) =>
-                                    editForm.setData(
-                                        'effective_date',
-                                        e.target.value,
-                                    )
-                                }
-                            />
-                            <input
-                                className="input sm:col-span-2"
-                                placeholder="Catatan perubahan"
-                                value={editForm.data.notes}
-                                onChange={(e) =>
-                                    editForm.setData('notes', e.target.value)
-                                }
-                            />
-                            <div className="flex gap-2 sm:col-span-2">
-                                <button
-                                    className="btn-primary"
-                                    disabled={editForm.processing}
-                                >
-                                    Simpan
-                                </button>
-                                <button
-                                    type="button"
-                                    className="btn-secondary"
-                                    onClick={() => setEditing(null)}
-                                >
-                                    Batal
-                                </button>
-                            </div>
-                        </form>
                     )}
                 </section>
+
+                <div className="flex min-w-0 flex-col gap-5">
+                    <section className="card min-w-0 p-5 sm:p-6">
+                        <SectionHeader
+                            title="Tunjangan Jabatan per Divisi"
+                            description="Tarif bulanan PJ/SPV dan staf tiap divisi."
+                            action={
+                                <>
+                                    <span className="chip chip-neutral">
+                                        {divisions.length} divisi
+                                    </span>
+                                    {canManage && (
+                                        <button
+                                            type="button"
+                                            className="btn btn-ink btn-sm"
+                                            onClick={openRateForm}
+                                        >
+                                            <Plus className="h-3.5 w-3.5" />
+                                            Atur Tarif
+                                        </button>
+                                    )}
+                                </>
+                            }
+                        />
+
+                        {divisions.length === 0 ? (
+                            <EmptyState
+                                icon={Scale}
+                                title="Belum ada divisi"
+                                description="Tunjangan jabatan dihitung per divisi yang aktif."
+                            />
+                        ) : (
+                            <div className="table-wrap">
+                                <table className="data">
+                                    <thead>
+                                        <tr>
+                                            <th scope="col">Divisi</th>
+                                            <th scope="col">PJ/SPV</th>
+                                            <th scope="col">Staf</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {divisions.map((division) => (
+                                            <tr key={division.id}>
+                                                <td className="t-strong font-semibold">
+                                                    {division.name}
+                                                </td>
+                                                <td className="num whitespace-nowrap">
+                                                    {rupiah(
+                                                        division.rates.PJ_SPV
+                                                            ?.amount ?? 0,
+                                                    )}
+                                                </td>
+                                                <td className="num whitespace-nowrap">
+                                                    {rupiah(
+                                                        division.rates.STAFF
+                                                            ?.amount ?? 0,
+                                                    )}
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+                    </section>
+                </div>
             </div>
+
+            {canManage && (
+                <>
+                    <FormDialog
+                        open={levelOpen}
+                        title="Tambah Jenjang / Grade"
+                        description="Nominal baru berlaku sesuai tanggal efektif."
+                        submitLabel="Tambah Jenjang/Grade"
+                        processing={levelForm.processing}
+                        onClose={closeLevelForm}
+                        onSubmit={submitLevel}
+                    >
+                        <div className="grid gap-3 sm:grid-cols-2">
+                            <Field
+                                label="Kode"
+                                htmlFor="level-code"
+                                error={levelForm.errors.code}
+                            >
+                                <input
+                                    id="level-code"
+                                    className="input"
+                                    placeholder="cth. GRADE_E"
+                                    value={levelForm.data.code}
+                                    onChange={(e) =>
+                                        levelForm.setData(
+                                            'code',
+                                            e.target.value,
+                                        )
+                                    }
+                                />
+                            </Field>
+                            <Field
+                                label="Nama tampilan"
+                                htmlFor="level-name"
+                                error={levelForm.errors.name}
+                            >
+                                <input
+                                    id="level-name"
+                                    className="input"
+                                    placeholder="cth. Grade E"
+                                    value={levelForm.data.name}
+                                    onChange={(e) =>
+                                        levelForm.setData(
+                                            'name',
+                                            e.target.value,
+                                        )
+                                    }
+                                />
+                            </Field>
+                            <Field
+                                label="Tipe"
+                                htmlFor="level-type"
+                                error={levelForm.errors.level_type}
+                            >
+                                <select
+                                    id="level-type"
+                                    className="select"
+                                    value={levelForm.data.level_type}
+                                    onChange={(e) =>
+                                        levelForm.setData(
+                                            'level_type',
+                                            e.target.value,
+                                        )
+                                    }
+                                >
+                                    <option value="GRADE">Grade</option>
+                                    <option value="STAGE">Stage</option>
+                                </select>
+                            </Field>
+                            <Field
+                                label="Nominal bulanan"
+                                htmlFor="level-amount"
+                                error={levelForm.errors.monthly_amount}
+                            >
+                                <input
+                                    id="level-amount"
+                                    className="input"
+                                    type="number"
+                                    placeholder="cth. 3500000"
+                                    value={levelForm.data.monthly_amount}
+                                    onChange={(e) =>
+                                        levelForm.setData(
+                                            'monthly_amount',
+                                            e.target.value,
+                                        )
+                                    }
+                                />
+                            </Field>
+                            <Field
+                                label="Tanggal efektif"
+                                htmlFor="level-effective"
+                                error={levelForm.errors.effective_date}
+                            >
+                                <input
+                                    id="level-effective"
+                                    className="input"
+                                    type="date"
+                                    value={levelForm.data.effective_date}
+                                    onChange={(e) =>
+                                        levelForm.setData(
+                                            'effective_date',
+                                            e.target.value,
+                                        )
+                                    }
+                                />
+                            </Field>
+                            <Field
+                                label="Urutan tampil"
+                                htmlFor="level-sort"
+                                hint="Angka kecil tampil lebih dulu."
+                                error={levelForm.errors.sort_order}
+                            >
+                                <input
+                                    id="level-sort"
+                                    className="input"
+                                    type="number"
+                                    placeholder="cth. 1"
+                                    value={levelForm.data.sort_order}
+                                    onChange={(e) =>
+                                        levelForm.setData(
+                                            'sort_order',
+                                            e.target.value,
+                                        )
+                                    }
+                                />
+                            </Field>
+                        </div>
+                    </FormDialog>
+
+                    <FormDialog
+                        open={rateOpen}
+                        title="Atur Tarif Tunjangan"
+                        description="Berlaku mulai tanggal efektif terpilih."
+                        submitLabel="Simpan Tarif"
+                        processing={rateForm.processing}
+                        onClose={closeRateForm}
+                        onSubmit={submitRate}
+                    >
+                        <div className="grid gap-3 sm:grid-cols-2">
+                            <Field
+                                label="Divisi"
+                                htmlFor="rate-division"
+                                error={rateForm.errors.division_id}
+                            >
+                                <select
+                                    id="rate-division"
+                                    className="select"
+                                    value={rateForm.data.division_id}
+                                    onChange={(e) =>
+                                        rateForm.setData(
+                                            'division_id',
+                                            e.target.value,
+                                        )
+                                    }
+                                >
+                                    {divisions.map((division) => (
+                                        <option
+                                            key={division.id}
+                                            value={division.id}
+                                        >
+                                            {division.name}
+                                        </option>
+                                    ))}
+                                </select>
+                            </Field>
+                            <Field
+                                label="Tingkat jabatan"
+                                htmlFor="rate-level"
+                                error={rateForm.errors.position_level}
+                            >
+                                <select
+                                    id="rate-level"
+                                    className="select"
+                                    value={rateForm.data.position_level}
+                                    onChange={(e) =>
+                                        rateForm.setData(
+                                            'position_level',
+                                            e.target.value,
+                                        )
+                                    }
+                                >
+                                    <option value="PJ_SPV">PJ/SPV</option>
+                                    <option value="STAFF">Staf</option>
+                                </select>
+                            </Field>
+                            <Field
+                                label="Nominal bulanan"
+                                htmlFor="rate-amount"
+                                error={rateForm.errors.monthly_amount}
+                            >
+                                <input
+                                    id="rate-amount"
+                                    className="input"
+                                    type="number"
+                                    placeholder="cth. 750000"
+                                    value={rateForm.data.monthly_amount}
+                                    onChange={(e) =>
+                                        rateForm.setData(
+                                            'monthly_amount',
+                                            e.target.value,
+                                        )
+                                    }
+                                />
+                            </Field>
+                            <Field
+                                label="Tanggal efektif"
+                                htmlFor="rate-effective"
+                                error={rateForm.errors.effective_date}
+                            >
+                                <input
+                                    id="rate-effective"
+                                    className="input"
+                                    type="date"
+                                    value={rateForm.data.effective_date}
+                                    onChange={(e) =>
+                                        rateForm.setData(
+                                            'effective_date',
+                                            e.target.value,
+                                        )
+                                    }
+                                />
+                            </Field>
+                        </div>
+                    </FormDialog>
+
+                    <FormDialog
+                        open={editOpen && editing !== null}
+                        title={
+                            editing
+                                ? `Ubah Nominal ${editing.name}`
+                                : 'Ubah Nominal'
+                        }
+                        description="Perubahan tercatat pada riwayat jenjang."
+                        submitLabel="Simpan"
+                        processing={editForm.processing}
+                        onClose={closeEditForm}
+                        onSubmit={submitEdit}
+                    >
+                        <div className="grid gap-3 sm:grid-cols-2">
+                            <Field
+                                label="Nominal bulanan"
+                                htmlFor="edit-amount"
+                                error={editForm.errors.monthly_amount}
+                            >
+                                <input
+                                    id="edit-amount"
+                                    className="input"
+                                    type="number"
+                                    value={editForm.data.monthly_amount}
+                                    onChange={(e) =>
+                                        editForm.setData(
+                                            'monthly_amount',
+                                            e.target.value,
+                                        )
+                                    }
+                                />
+                            </Field>
+                            <Field
+                                label="Tanggal efektif"
+                                htmlFor="edit-effective"
+                                error={editForm.errors.effective_date}
+                            >
+                                <input
+                                    id="edit-effective"
+                                    className="input"
+                                    type="date"
+                                    value={editForm.data.effective_date}
+                                    onChange={(e) =>
+                                        editForm.setData(
+                                            'effective_date',
+                                            e.target.value,
+                                        )
+                                    }
+                                />
+                            </Field>
+                            <Field
+                                label="Catatan perubahan"
+                                htmlFor="edit-notes"
+                                className="sm:col-span-2"
+                                error={editForm.errors.notes}
+                            >
+                                <input
+                                    id="edit-notes"
+                                    className="input"
+                                    placeholder="cth. Penyesuaian UMK 2025"
+                                    value={editForm.data.notes}
+                                    onChange={(e) =>
+                                        editForm.setData(
+                                            'notes',
+                                            e.target.value,
+                                        )
+                                    }
+                                />
+                            </Field>
+                        </div>
+                    </FormDialog>
+                </>
+            )}
         </AuthenticatedLayout>
     );
 }

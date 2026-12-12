@@ -1,0 +1,215 @@
+import type { User } from '@/types';
+import { Link } from '@inertiajs/react';
+import {
+    Bell,
+    ChevronDown,
+    LogOut,
+    Moon,
+    Scissors,
+    Search,
+    Settings,
+    Sun,
+    UserRound,
+} from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+
+function initials(name: string): string {
+    return name
+        .split(' ')
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((part) => part[0]?.toUpperCase() ?? '')
+        .join('');
+}
+
+function ProfileMenu({ user }: { user: User }) {
+    const [open, setOpen] = useState(false);
+    const ref = useRef<HTMLDivElement>(null);
+
+    useEffect(() => {
+        const onClick = (event: MouseEvent) => {
+            if (ref.current && !ref.current.contains(event.target as Node)) {
+                setOpen(false);
+            }
+        };
+        const onKey = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') setOpen(false);
+        };
+        document.addEventListener('mousedown', onClick);
+        document.addEventListener('keydown', onKey);
+        return () => {
+            document.removeEventListener('mousedown', onClick);
+            document.removeEventListener('keydown', onKey);
+        };
+    }, []);
+
+    return (
+        <div className="relative" ref={ref}>
+            <button
+                type="button"
+                onClick={() => setOpen((value) => !value)}
+                className="pill flex items-center gap-2 py-1.5 pl-1.5 pr-2.5 sm:pr-3"
+                aria-haspopup="true"
+                aria-expanded={open}
+            >
+                <span className="avatar avatar-brand h-8 w-8">
+                    {initials(user.name)}
+                </span>
+                <span className="hidden text-left leading-tight md:block">
+                    <span className="t-strong block text-[12px] font-bold">
+                        {user.name}
+                    </span>
+                    <span className="t-muted block text-[10px]">
+                        {user.roles?.join(', ') || 'USER'}
+                    </span>
+                </span>
+                <ChevronDown
+                    className={`t-muted h-3.5 w-3.5 transition-transform duration-200 ${
+                        open ? 'rotate-180' : ''
+                    }`}
+                />
+            </button>
+
+            <div
+                className={`menu ${open ? 'open' : ''}`}
+                role="menu"
+                aria-label="Menu akun"
+            >
+                <div className="px-2.5 py-2">
+                    <p className="t-strong text-[12px] font-bold">
+                        {user.name}
+                    </p>
+                    <p className="t-muted text-[11px]">
+                        @{user.username} · {user.roles?.join(', ') || 'USER'}
+                    </p>
+                </div>
+                <div className="menu-sep" />
+                <Link
+                    href={route('profile.edit')}
+                    className="menu-item"
+                    onClick={() => setOpen(false)}
+                >
+                    <UserRound className="h-4 w-4" />
+                    Profil saya
+                </Link>
+                <Link
+                    href={route('notifications.index')}
+                    className="menu-item"
+                    onClick={() => setOpen(false)}
+                >
+                    <Settings className="h-4 w-4" />
+                    Notifikasi &amp; pengaturan
+                </Link>
+                <div className="menu-sep" />
+                <Link
+                    href={route('logout')}
+                    method="post"
+                    as="button"
+                    className="menu-item w-full text-left"
+                    style={{ color: 'var(--bad)' }}
+                >
+                    <LogOut className="h-4 w-4" />
+                    Keluar
+                </Link>
+            </div>
+        </div>
+    );
+}
+
+export default function AppTopbar({
+    user,
+    unread,
+    dark,
+    onToggleDark,
+    onSearch,
+}: {
+    user: User;
+    unread: number;
+    dark: boolean;
+    onToggleDark: () => void;
+    onSearch: () => void;
+}) {
+    return (
+        <header className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="pill flex items-center gap-2.5 px-3 py-2 sm:pr-4">
+                <Link
+                    href={route('dashboard')}
+                    className="flex items-center gap-2.5"
+                    aria-label="Konveksi — beranda"
+                >
+                    <span
+                        className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-white shadow-sm"
+                        style={{
+                            background:
+                                'linear-gradient(135deg,#E64819,#FF7648)',
+                        }}
+                    >
+                        <Scissors className="h-4 w-4" />
+                    </span>
+                    <span className="topbar-wordmark leading-none">
+                        <span className="display t-strong block text-[17px] font-bold tracking-tight">
+                            Konveksi
+                        </span>
+                        <span className="t-muted mt-0.5 block text-[10px]">
+                            ERP Operasional
+                        </span>
+                    </span>
+                </Link>
+            </div>
+
+            <div className="order-2 ml-auto flex items-center gap-2 md:order-none">
+                <button
+                    type="button"
+                    onClick={onSearch}
+                    className="icon-btn"
+                    aria-label="Cari"
+                >
+                    <Search className="h-4 w-4" />
+                </button>
+
+                <Link
+                    href={route('notifications.index')}
+                    className="icon-btn relative sm:hidden"
+                    aria-label="Notifikasi"
+                >
+                    <Bell className="h-4 w-4" />
+                    {unread > 0 && (
+                        <span
+                            className="dot-pulse absolute right-2 top-2 h-1.5 w-1.5 rounded-full"
+                            style={{ background: 'var(--brand)' }}
+                        />
+                    )}
+                </Link>
+
+                <div className="pill hidden items-center gap-0.5 p-1.5 sm:flex">
+                    <Link
+                        href={route('notifications.index')}
+                        className="icon-btn relative"
+                        aria-label="Notifikasi"
+                    >
+                        <Bell className="h-4 w-4" />
+                        {unread > 0 && (
+                            <span
+                                className="dot-pulse absolute right-2 top-2 h-1.5 w-1.5 rounded-full"
+                                style={{ background: 'var(--brand)' }}
+                            />
+                        )}
+                    </Link>
+
+                    <button
+                        type="button"
+                        onClick={onToggleDark}
+                        className="icon-btn"
+                        aria-label="Ganti tema"
+                        aria-pressed={dark}
+                    >
+                        <Sun className="theme-icon-sun h-4 w-4" />
+                        <Moon className="theme-icon-moon h-4 w-4" />
+                    </button>
+                </div>
+
+                <ProfileMenu user={user} />
+            </div>
+        </header>
+    );
+}

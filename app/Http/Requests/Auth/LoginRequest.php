@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Auth;
 
+use App\Models\AuditTrailLog;
 use App\Models\User;
 use Illuminate\Auth\Events\Lockout;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -65,6 +66,16 @@ class LoginRequest extends FormRequest
                     ])->save();
                 }
             }
+
+            AuditTrailLog::create([
+                'user_id' => $user?->id,
+                'action' => 'LOGIN_FAILED',
+                'module' => 'AUTH',
+                'record_id' => $user ? (string) $user->id : null,
+                'new_values' => ['username' => (string) $this->string('username')],
+                'ip_address' => $this->ip(),
+                'user_agent' => substr((string) $this->userAgent(), 0, 500),
+            ]);
 
             throw ValidationException::withMessages([
                 'username' => trans('auth.failed'),

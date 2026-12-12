@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="light dark">
+    <title>Dashboard · Konveksi ERP</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <script src="assets/theme.js"></script>
+    <link rel="stylesheet" href="assets/shell.css">
+</head>
+<body class="font-sans antialiased" data-page="dashboard">
+    <a href="#content" class="sr-only focus:not-sr-only focus:absolute focus:z-[100] focus:top-3 focus:left-3 focus:btn focus:btn-ink">Lewati ke konten</a>
+
+    <div class="min-h-screen max-w-[1440px] mx-auto p-3 sm:p-5 lg:p-6 flex flex-col gap-5 sm:gap-6">
+        <header id="topbar" class="flex flex-wrap items-center gap-2.5 justify-between"></header>
+
+        <div class="flex flex-col md:flex-row gap-5 sm:gap-6 items-start">
+            <aside id="rail" class="w-full md:w-auto flex md:flex-col justify-between items-center gap-3 shrink-0"></aside>
+
+            <main id="content" class="flex-1 w-full min-w-0 flex flex-col gap-5 sm:gap-6 fade-up">
+
+                <!-- Page header -->
+                <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+                    <div>
+                        <div class="flex items-center gap-2 text-xs t-muted mb-2">
+                            <i data-lucide="layout-grid" class="w-3.5 h-3.5"></i>
+                            <span>Beranda</span>
+                            <span>/</span>
+                            <span class="t-body">Dashboard</span>
+                        </div>
+                        <h1 class="display text-2xl sm:text-3xl font-bold t-strong">Ringkasan Operasional</h1>
+                        <p class="text-sm t-muted mt-1">Selasa, 11 Desember 2026 · Semua gudang · Shift pagi</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <div class="pill flex w-full sm:w-auto items-center gap-2 px-3.5 py-2">
+                            <i data-lucide="calendar" class="w-3.5 h-3.5 t-muted"></i>
+                            <select class="bg-transparent border-0 outline-none text-[13px] font-medium t-body pr-1 cursor-pointer" aria-label="Pilih periode">
+                                <option>Desember 2026</option>
+                                <option>November 2026</option>
+                                <option>Oktober 2026</option>
+                            </select>
+                        </div>
+                        <button type="button" class="btn btn-soft btn-sm" data-print>
+                            <i data-lucide="printer" class="w-3.5 h-3.5"></i> Cetak
+                        </button>
+                        <button type="button" class="btn btn-ink btn-sm" data-toast="Ringkasan operasional diekspor ke XLSX">
+                            <i data-lucide="download" class="w-3.5 h-3.5"></i> Ekspor
+                        </button>
+                    </div>
+                </div>
+
+                <!-- ================= ROW 1 ================= -->
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+
+                    <!-- Nilai aset + saldo gudang -->
+                    <section class="lg:col-span-4 card p-5 sm:p-6 flex flex-col justify-between gap-5">
+                        <div>
+                            <div class="flex items-center justify-between">
+                                <span class="text-sm font-medium t-body">Nilai Aset Gudang</span>
+                                <span class="chip chip-ok">↑ 2,4%</span>
+                            </div>
+                            <p class="display text-3xl sm:text-[34px] font-bold t-strong num mt-3" data-count="487,3" data-prefix="Rp " data-suffix=" jt">Rp 487,3 jt</p>
+                            <p class="text-xs t-muted mt-1">Valuasi rata-rata bergerak · per hari ini</p>
+
+                            <div class="grid grid-cols-2 gap-2.5 mt-5">
+                                <button type="button" class="btn btn-ink btn-sm" data-open-modal="transferModal">
+                                    <i data-lucide="arrow-left-right" class="w-3.5 h-3.5"></i> Transfer Stok
+                                </button>
+                                <a href="opname.html" class="btn btn-soft btn-sm">
+                                    <i data-lucide="clipboard-check" class="w-3.5 h-3.5"></i> Stock Opname
+                                </a>
+                            </div>
+                        </div>
+
+                        <div class="pt-4 border-t" style="border-color:var(--border)">
+                            <div class="flex items-center justify-between mb-3">
+                                <span class="text-xs font-semibold t-strong">Saldo Gudang <span class="t-muted font-normal">| 3 gudang</span></span>
+                                <a href="inventori.html" class="text-[11px] font-semibold" style="color:var(--brand)">Detail</a>
+                            </div>
+                            <div class="grid grid-cols-3 gap-2.5">
+                                <a href="inventori.html" class="subcard p-3 block transition-colors hover:opacity-95">
+                                    <div class="flex items-center justify-between mb-2">
+                                        <span class="text-[11px] font-semibold t-body">Kain</span>
+                                        <i data-lucide="layers" class="w-3 h-3 t-muted hidden sm:block"></i>
+                                    </div>
+                                    <p class="text-xs font-bold t-strong num">Rp 312,4 jt</p>
+                                    <p class="text-[10px] t-muted mt-0.5 hidden sm:block">1.240 m · 38 SKU</p>
+                                    <span class="chip chip-ok mt-2">Aman</span>
+                                </a>
+                                <a href="inventori.html" class="subcard p-3 block transition-colors hover:opacity-95">
+                                    <div class="flex items-center justify-between mb-2">
+                                        <span class="text-[11px] font-semibold t-body">Aksesoris</span>
+                                        <i data-lucide="box" class="w-3 h-3 t-muted hidden sm:block"></i>
+                                    </div>
+                                    <p class="text-xs font-bold t-strong num">Rp 96,1 jt</p>
+                                    <p class="text-[10px] t-muted mt-0.5 hidden sm:block">8.420 pcs · 64 SKU</p>
+                                    <span class="chip chip-warn mt-2">7 menipis</span>
+                                </a>
+                                <a href="inventori.html" class="subcard p-3 block transition-colors hover:opacity-95">
+                                    <div class="flex items-center justify-between mb-2">
+                                        <span class="text-[11px] font-semibold t-body">Barang Jadi</span>
+                                        <i data-lucide="package" class="w-3 h-3 t-muted hidden sm:block"></i>
+                                    </div>
+                                    <p class="text-xs font-bold t-strong num">Rp 78,8 jt</p>
+                                    <p class="text-[10px] t-muted mt-0.5 hidden sm:block">3.180 pcs · 22 SKU</p>
+                                    <span class="chip chip-ok mt-2">Aman</span>
+                                </a>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- 2x2 metrik -->
+                    <section class="lg:col-span-4 grid grid-cols-2 gap-4">
+
+                        <div class="card-brand p-4 sm:p-5 flex flex-col justify-between relative overflow-hidden min-h-[150px]">
+                            <div class="absolute -right-6 -top-6 w-24 h-24 rounded-full bg-white/10 pointer-events-none"></div>
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-xs sm:text-sm font-medium text-white/90"><span class="sm:hidden">Payroll</span><span class="hidden sm:inline">Payroll Desember</span></span>
+                                <span class="w-8 h-8 rounded-full bg-white/20 grid place-items-center shrink-0">
+                                    <i data-lucide="wallet" class="w-4 h-4 text-white"></i>
+                                </span>
+                            </div>
+                            <p class="display text-2xl sm:text-3xl font-bold tracking-tight num my-3" data-count="128,4" data-prefix="Rp " data-suffix=" jt">Rp 128,4 jt</p>
+                            <div class="flex items-center gap-1.5 text-[11px]">
+                                <span class="bg-white/20 px-2 py-0.5 rounded-full font-semibold">↑ 3,1%</span>
+                                <span class="text-white/80">vs Nov</span>
+                            </div>
+                        </div>
+
+                        <div class="card p-4 sm:p-5 flex flex-col justify-between min-h-[150px]">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-xs sm:text-sm font-medium t-body">Upah Borongan</span>
+                                <span class="w-8 h-8 rounded-full grid place-items-center t-body shrink-0" style="background:var(--surface-2)">
+                                    <i data-lucide="coins" class="w-4 h-4"></i>
+                                </span>
+                            </div>
+                            <p class="display text-2xl sm:text-3xl font-bold t-strong tracking-tight num my-3" data-count="18,2" data-prefix="Rp " data-suffix=" jt">Rp 18,2 jt</p>
+                            <div class="flex items-center gap-1.5 text-[11px]">
+                                <span class="chip chip-ok">↑ 6,4%</span>
+                                <span class="t-muted">vs Nov</span>
+                            </div>
+                        </div>
+
+                        <div class="card p-4 sm:p-5 flex flex-col justify-between min-h-[150px]">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-xs sm:text-sm font-medium t-body">SPK Berjalan</span>
+                                <span class="w-8 h-8 rounded-full grid place-items-center t-body shrink-0" style="background:var(--surface-2)">
+                                    <i data-lucide="scissors" class="w-4 h-4"></i>
+                                </span>
+                            </div>
+                            <p class="display text-2xl sm:text-3xl font-bold t-strong tracking-tight num my-3"><span data-count="24" data-decimals="0">24</span> <span class="text-sm font-semibold t-muted">SPK</span></p>
+                            <div class="flex items-center gap-1.5 text-[11px]">
+                                <span class="chip chip-warn">3 selisih</span>
+                                <span class="t-muted">kain</span>
+                            </div>
+                        </div>
+
+                        <div class="card p-4 sm:p-5 flex flex-col justify-between min-h-[150px]">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-xs sm:text-sm font-medium t-body">Stok Menipis</span>
+                                <span class="w-8 h-8 rounded-full grid place-items-center t-body shrink-0" style="background:var(--surface-2)">
+                                    <i data-lucide="alert-circle" class="w-4 h-4"></i>
+                                </span>
+                            </div>
+                            <p class="display text-2xl sm:text-3xl font-bold t-strong tracking-tight num my-3"><span data-count="7" data-decimals="0">7</span> <span class="text-sm font-semibold t-muted">item</span></p>
+                            <div class="flex items-center gap-1.5 text-[11px]">
+                                <span class="chip chip-bad">2 kritis</span>
+                                <span class="t-muted">di bawah minimum</span>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- Grafik output produksi -->
+                    <section class="lg:col-span-4 card p-5 sm:p-6 flex flex-col justify-between gap-4">
+                        <div>
+                            <h2 class="display text-base font-bold t-strong">Output Produksi</h2>
+                            <p class="text-xs t-muted mt-0.5">Target vs realisasi per minggu (pcs)</p>
+                        </div>
+
+                        <div class="subcard p-4 flex-1 flex flex-col justify-between">
+                            <div class="flex items-center justify-between mb-3">
+                                <span class="text-xs font-semibold t-strong">Mei — Des 2026</span>
+                                <div class="flex items-center gap-3 text-[11px]">
+                                    <span class="flex items-center gap-1.5 font-medium t-body"><span class="swatch swatch-brand"></span>Target</span>
+                                    <span class="flex items-center gap-1.5 font-medium t-body"><span class="swatch swatch-ink"></span>Realisasi</span>
+                                </div>
+                            </div>
+
+                            <div class="flex items-end gap-3 h-44 pt-3">
+                                <div class="flex flex-col justify-between h-full text-[10px] t-muted font-medium pb-5 num">
+                                    <span>2,4k</span><span>1,8k</span><span>1,2k</span><span>600</span><span>0</span>
+                                </div>
+                                <div class="flex-1 grid grid-cols-8 gap-2 h-full items-end relative">
+                                    <div class="absolute inset-x-0 top-0 border-b border-dashed" style="border-color:var(--border)"></div>
+                                    <div class="absolute inset-x-0 top-1/4 border-b border-dashed" style="border-color:var(--border)"></div>
+                                    <div class="absolute inset-x-0 top-2/4 border-b border-dashed" style="border-color:var(--border)"></div>
+                                    <div class="absolute inset-x-0 top-3/4 border-b border-dashed" style="border-color:var(--border)"></div>
+
+                                    <div class="chart-col flex flex-col items-center h-full justify-end z-10 cursor-pointer" title="Mei · Target 2.100 · Realisasi 1.820">
+                                        <div class="flex w-full max-w-[26px] items-end justify-center gap-[3px]"><div class="bar bar-brand w-[10px]" style="height:106px"></div><div class="bar bar-ink w-[10px]" style="height:92px"></div></div>
+                                        <span class="text-[10px] t-muted mt-2">Mei</span>
+                                    </div>
+                                    <div class="chart-col flex flex-col items-center h-full justify-end z-10 cursor-pointer" title="Jun · Target 2.200 · Realisasi 1.950">
+                                        <div class="flex w-full max-w-[26px] items-end justify-center gap-[3px]"><div class="bar bar-brand w-[10px]" style="height:110px"></div><div class="bar bar-ink w-[10px]" style="height:99px"></div></div>
+                                        <span class="text-[10px] t-muted mt-2">Jun</span>
+                                    </div>
+                                    <div class="chart-col flex flex-col items-center h-full justify-end z-10 cursor-pointer" title="Jul · Target 2.100 · Realisasi 1.760">
+                                        <div class="flex w-full max-w-[26px] items-end justify-center gap-[3px]"><div class="bar bar-brand w-[10px]" style="height:106px"></div><div class="bar bar-ink w-[10px]" style="height:90px"></div></div>
+                                        <span class="text-[10px] t-muted mt-2">Jul</span>
+                                    </div>
+                                    <div class="chart-col flex flex-col items-center h-full justify-end z-10 cursor-pointer" title="Agu · Target 2.300 · Realisasi 2.040">
+                                        <div class="flex w-full max-w-[26px] items-end justify-center gap-[3px]"><div class="bar bar-brand w-[10px]" style="height:116px"></div><div class="bar bar-ink w-[10px]" style="height:103px"></div></div>
+                                        <span class="text-[10px] t-muted mt-2">Agu</span>
+                                    </div>
+                                    <div class="chart-col flex flex-col items-center h-full justify-end z-10 cursor-pointer" title="Sep · Target 2.300 · Realisasi 2.180">
+                                        <div class="flex w-full max-w-[26px] items-end justify-center gap-[3px]"><div class="bar bar-brand w-[10px]" style="height:116px"></div><div class="bar bar-ink w-[10px]" style="height:110px"></div></div>
+                                        <span class="text-[10px] t-muted mt-2">Sep</span>
+                                    </div>
+                                    <div class="chart-col flex flex-col items-center h-full justify-end z-10 cursor-pointer" title="Okt · Target 2.350 · Realisasi 2.310">
+                                        <div class="flex w-full max-w-[26px] items-end justify-center gap-[3px]"><div class="bar bar-brand w-[10px]" style="height:118px"></div><div class="bar bar-ink w-[10px]" style="height:116px"></div></div>
+                                        <span class="text-[10px] t-muted mt-2">Okt</span>
+                                    </div>
+                                    <div class="chart-col flex flex-col items-center h-full justify-end z-10 cursor-pointer" title="Nov · Target 2.350 · Realisasi 2.240">
+                                        <div class="flex w-full max-w-[26px] items-end justify-center gap-[3px]"><div class="bar bar-brand w-[10px]" style="height:118px"></div><div class="bar bar-ink w-[10px]" style="height:112px"></div></div>
+                                        <span class="text-[10px] t-muted mt-2">Nov</span>
+                                    </div>
+                                    <div class="chart-col flex flex-col items-center h-full justify-end z-10 cursor-pointer" title="Des · Target 2.400 · Realisasi 1.140 (s.d. hari 11)">
+                                        <div class="flex w-full max-w-[26px] items-end justify-center gap-[3px]"><div class="bar bar-brand w-[10px]" style="height:120px"></div><div class="bar bar-ink w-[10px]" style="height:58px"></div></div>
+                                        <span class="text-[10px] t-muted mt-2">Des</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+                </div>
+
+                <!-- ================= ROW 2 ================= -->
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+
+                    <!-- Anggaran bahan baku -->
+                    <section class="lg:col-span-4 card p-5 sm:p-6 flex flex-col justify-between gap-5">
+                        <div class="flex items-center justify-between">
+                            <div>
+                                <h2 class="display text-base font-bold t-strong">Anggaran Bahan Baku</h2>
+                                <p class="text-xs t-muted mt-0.5">Realisasi pembelian periode berjalan</p>
+                            </div>
+                            <button type="button" class="icon-btn" data-toast="Membuka pengaturan anggaran" aria-label="Atur anggaran">
+                                <i data-lucide="sliders-horizontal" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+
+                        <div>
+                            <div class="flex items-end justify-between mb-3">
+                                <div>
+                                    <span class="display text-2xl font-bold t-strong num" data-count="186,4" data-prefix="Rp " data-suffix=" jt">Rp 186,4 jt</span>
+                                    <span class="text-[11px] t-muted ml-1">terpakai</span>
+                                </div>
+                                <span class="text-xs font-bold t-strong num">28%</span>
+                            </div>
+                            <div class="progress progress-hatch"><i style="width:28%"></i></div>
+                            <div class="flex items-center justify-between mt-2 text-[11px] t-muted">
+                                <span>Desember 2026</span>
+                                <span class="num">Plafon Rp 650 jt</span>
+                            </div>
+                        </div>
+
+                        <div class="subcard p-3.5 flex items-center justify-between gap-3">
+                            <div class="flex items-center gap-2.5">
+                                <span class="w-8 h-8 rounded-full grid place-items-center shrink-0" style="background:var(--brand-soft);color:var(--brand)">
+                                    <i data-lucide="shield-check" class="w-4 h-4"></i>
+                                </span>
+                                <div>
+                                    <p class="text-xs font-semibold t-strong">Batas pembelian aman</p>
+                                    <p class="text-[11px] t-muted">Sisa anggaran Rp 463,6 jt</p>
+                                </div>
+                            </div>
+                            <span class="text-xs font-bold" style="color:var(--brand)">72%</span>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-2.5">
+                            <div class="subcard p-3">
+                                <p class="text-[10px] uppercase tracking-wide t-muted font-semibold">PO terikat</p>
+                                <p class="text-sm font-bold t-strong num mt-1">Rp 91,2 jt</p>
+                            </div>
+                            <div class="subcard p-3">
+                                <p class="text-[10px] uppercase tracking-wide t-muted font-semibold">Menunggu PO</p>
+                                <p class="text-sm font-bold t-strong num mt-1">Rp 68,4 jt</p>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- Aktivitas terbaru -->
+                    <section class="lg:col-span-8 card p-5 sm:p-6">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                            <div>
+                                <h2 class="display text-base font-bold t-strong">Aktivitas Terbaru</h2>
+                                <p class="text-xs t-muted mt-0.5">Dokumen yang bergerak hari ini</p>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <div class="relative flex-1 sm:w-56">
+                                    <i data-lucide="search" class="w-3.5 h-3.5 t-muted absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                                    <input type="text" class="input pl-9" placeholder="Cari dokumen…" data-filter="#activityTable" aria-label="Cari aktivitas">
+                                </div>
+                                <button type="button" class="btn btn-soft btn-sm" data-toast="Filter diterapkan: semua dokumen">
+                                    <span>Filter</span>
+                                    <i data-lucide="list-filter" class="w-3.5 h-3.5"></i>
+                                </button>
+                                <span id="activitySelected" class="chip chip-brand hidden">0 dipilih</span>
+                            </div>
+                        </div>
+
+                        <div class="table-wrap">
+                            <table class="data" id="activityTable" data-select data-select-count="#activitySelected">
+                                <thead>
+                                    <tr>
+                                        <th class="w-10"><input type="checkbox" data-select-all class="rounded border-gray-300" aria-label="Pilih semua aktivitas"></th>
+                                        <th>Dokumen</th>
+                                        <th>Aktivitas</th>
+                                        <th>Nilai</th>
+                                        <th>Status</th>
+                                        <th>Waktu</th>
+                                        <th class="text-right"></th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td><input type="checkbox" data-select-row class="rounded border-gray-300" aria-label="Pilih PO-2026-0147"></td>
+                                        <td class="cell-strong num whitespace-nowrap">PO-2026-0147</td>
+                                        <td class="whitespace-nowrap">
+                                            <div class="flex items-center gap-2.5">
+                                                <span class="w-7 h-7 rounded-lg grid place-items-center shrink-0" style="background:var(--warn-bg);color:var(--warn)"><i data-lucide="receipt" class="w-3.5 h-3.5"></i></span>
+                                                <span><span class="block font-semibold t-strong">Pembelian kain</span><span class="block text-[11px] t-muted">PT Sinar Tekstil</span></span>
+                                            </div>
+                                        </td>
+                                        <td class="cell-strong num whitespace-nowrap">Rp 42,8 jt</td>
+                                        <td><span class="chip chip-warn">Menunggu approval</span></td>
+                                        <td class="t-muted whitespace-nowrap">10 Des · 14:20</td>
+                                        <td class="text-right"><button type="button" class="icon-btn" data-toast="Membuka PO-2026-0147" aria-label="Buka PO"><i data-lucide="more-horizontal" class="w-4 h-4"></i></button></td>
+                                    </tr>
+                                    <tr>
+                                        <td><input type="checkbox" data-select-row class="rounded border-gray-300" aria-label="Pilih SPK-2026-0891"></td>
+                                        <td class="cell-strong num whitespace-nowrap">SPK-2026-0891</td>
+                                        <td class="whitespace-nowrap">
+                                            <div class="flex items-center gap-2.5">
+                                                <span class="w-7 h-7 rounded-lg grid place-items-center shrink-0" style="background:var(--info-bg);color:var(--info)"><i data-lucide="scissors" class="w-3.5 h-3.5"></i></span>
+                                                <span><span class="block font-semibold t-strong">Kemeja PDH</span><span class="block text-[11px] t-muted">480 pcs · Ibu Sari</span></span>
+                                            </div>
+                                        </td>
+                                        <td class="cell-strong num whitespace-nowrap">Rp 9,6 jt</td>
+                                        <td><span class="chip chip-info">Berjalan</span></td>
+                                        <td class="t-muted whitespace-nowrap">10 Des · 13:05</td>
+                                        <td class="text-right"><button type="button" class="icon-btn" data-toast="Membuka SPK-2026-0891" aria-label="Buka SPK"><i data-lucide="more-horizontal" class="w-4 h-4"></i></button></td>
+                                    </tr>
+                                    <tr>
+                                        <td><input type="checkbox" data-select-row class="rounded border-gray-300" aria-label="Pilih SJ-2026-0312"></td>
+                                        <td class="cell-strong num whitespace-nowrap">SJ-2026-0312</td>
+                                        <td class="whitespace-nowrap">
+                                            <div class="flex items-center gap-2.5">
+                                                <span class="w-7 h-7 rounded-lg grid place-items-center shrink-0" style="background:var(--ok-bg);color:var(--ok)"><i data-lucide="truck" class="w-3.5 h-3.5"></i></span>
+                                                <span><span class="block font-semibold t-strong">Pengiriman jadi</span><span class="block text-[11px] t-muted">CV Berkah Jaya</span></span>
+                                            </div>
+                                        </td>
+                                        <td class="cell-strong num whitespace-nowrap">620 pcs</td>
+                                        <td><span class="chip chip-ok">Terkirim</span></td>
+                                        <td class="t-muted whitespace-nowrap">10 Des · 11:40</td>
+                                        <td class="text-right"><button type="button" class="icon-btn" data-toast="Membuka SJ-2026-0312" aria-label="Buka Surat Jalan"><i data-lucide="more-horizontal" class="w-4 h-4"></i></button></td>
+                                    </tr>
+                                    <tr>
+                                        <td><input type="checkbox" data-select-row class="rounded border-gray-300" aria-label="Pilih GR-2026-0203"></td>
+                                        <td class="cell-strong num whitespace-nowrap">GR-2026-0203</td>
+                                        <td class="whitespace-nowrap">
+                                            <div class="flex items-center gap-2.5">
+                                                <span class="w-7 h-7 rounded-lg grid place-items-center shrink-0" style="background:var(--violet-bg);color:var(--violet)"><i data-lucide="package" class="w-3.5 h-3.5"></i></span>
+                                                <span><span class="block font-semibold t-strong">Penerimaan kain</span><span class="block text-[11px] t-muted">1.200 m · 2 roll</span></span>
+                                            </div>
+                                        </td>
+                                        <td class="cell-strong num whitespace-nowrap">Rp 21,5 jt</td>
+                                        <td><span class="chip chip-warn">Parsial</span></td>
+                                        <td class="t-muted whitespace-nowrap">09 Des · 16:15</td>
+                                        <td class="text-right"><button type="button" class="icon-btn" data-toast="Membuka GR-2026-0203" aria-label="Buka penerimaan"><i data-lucide="more-horizontal" class="w-4 h-4"></i></button></td>
+                                    </tr>
+                                    <tr>
+                                        <td><input type="checkbox" data-select-row class="rounded border-gray-300" aria-label="Pilih OP-2026-0044"></td>
+                                        <td class="cell-strong num whitespace-nowrap">OP-2026-0044</td>
+                                        <td class="whitespace-nowrap">
+                                            <div class="flex items-center gap-2.5">
+                                                <span class="w-7 h-7 rounded-lg grid place-items-center shrink-0" style="background:var(--bad-bg);color:var(--bad)"><i data-lucide="clipboard-check" class="w-3.5 h-3.5"></i></span>
+                                                <span><span class="block font-semibold t-strong">Opname aksesoris</span><span class="block text-[11px] t-muted">Delta -12 pcs</span></span>
+                                            </div>
+                                        </td>
+                                        <td class="cell-strong num whitespace-nowrap">Rp 180 rb</td>
+                                        <td><span class="chip chip-warn">Menunggu</span></td>
+                                        <td class="t-muted whitespace-nowrap">09 Des · 10:00</td>
+                                        <td class="text-right"><button type="button" class="icon-btn" data-toast="Membuka OP-2026-0044" aria-label="Buka opname"><i data-lucide="more-horizontal" class="w-4 h-4"></i></button></td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+                </div>
+
+                <!-- ================= ROW 3 ================= -->
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+
+                    <!-- Rekonsiliasi SPK -->
+                    <section class="lg:col-span-7 card p-5 sm:p-6">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+                            <div>
+                                <h2 class="display text-base font-bold t-strong">Rekonsiliasi Kain SPK</h2>
+                                <p class="text-xs t-muted mt-0.5">Selisih di luar toleransi 2% perlu ditinjau</p>
+                            </div>
+                            <a href="produksi.html" class="btn btn-soft btn-sm">Lihat semua <i data-lucide="arrow-up-right" class="w-3.5 h-3.5"></i></a>
+                        </div>
+                        <div class="table-wrap">
+                            <table class="data">
+                                <thead>
+                                    <tr>
+                                        <th>SPK</th>
+                                        <th>Model</th>
+                                        <th>Kain keluar</th>
+                                        <th>Terpakai</th>
+                                        <th>Selisih</th>
+                                        <th>Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td class="cell-strong num whitespace-nowrap">SPK-0891</td>
+                                        <td class="whitespace-nowrap">Kemeja PDH</td>
+                                        <td class="num whitespace-nowrap">1.200 m</td>
+                                        <td class="num whitespace-nowrap">1.197,6 m</td>
+                                        <td class="num whitespace-nowrap"><span class="chip chip-warn">+2,4 m</span></td>
+                                        <td><span class="status status-warn"><span class="dot"></span>Ditinjau</span></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="cell-strong num whitespace-nowrap">SPK-0888</td>
+                                        <td class="whitespace-nowrap">Seragam Lapangan</td>
+                                        <td class="num whitespace-nowrap">960 m</td>
+                                        <td class="num whitespace-nowrap">961,8 m</td>
+                                        <td class="num whitespace-nowrap"><span class="chip chip-bad">-1,8 m</span></td>
+                                        <td><span class="status status-bad"><span class="dot"></span>Kurang</span></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="cell-strong num whitespace-nowrap">SPK-0884</td>
+                                        <td class="whitespace-nowrap">Kaos Polo</td>
+                                        <td class="num whitespace-nowrap">780 m</td>
+                                        <td class="num whitespace-nowrap">770,4 m</td>
+                                        <td class="num whitespace-nowrap"><span class="chip chip-ok">Retur 9,6 m</span></td>
+                                        <td><span class="status status-ok"><span class="dot"></span>Cocok</span></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="cell-strong num whitespace-nowrap">SPK-0879</td>
+                                        <td class="whitespace-nowrap">Celana Chino</td>
+                                        <td class="num whitespace-nowrap">1.040 m</td>
+                                        <td class="num whitespace-nowrap">1.039,2 m</td>
+                                        <td class="num whitespace-nowrap"><span class="chip chip-ok">+0,8 m</span></td>
+                                        <td><span class="status status-ok"><span class="dot"></span>Cocok</span></td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+
+                    <!-- Stok menipis -->
+                    <section class="lg:col-span-5 card p-5 sm:p-6">
+                        <div class="flex items-center justify-between mb-4">
+                            <div>
+                                <h2 class="display text-base font-bold t-strong">Stok Menipis</h2>
+                                <p class="text-xs t-muted mt-0.5">Di bawah batas minimum</p>
+                            </div>
+                            <span class="chip chip-bad">7 item</span>
+                        </div>
+
+                        <div class="flex flex-col">
+                            <div class="flex items-center justify-between gap-3 py-3 border-t" style="border-color:var(--border)">
+                                <div class="flex items-center gap-2.5 min-w-0">
+                                    <span class="w-8 h-8 rounded-full grid place-items-center shrink-0" style="background:var(--bad-bg);color:var(--bad)"><i data-lucide="alert-circle" class="w-4 h-4"></i></span>
+                                    <div class="min-w-0">
+                                        <p class="text-xs font-semibold t-strong truncate">Benang jahit hitam</p>
+                                        <p class="text-[11px] t-muted">Gudang Aksesoris</p>
+                                    </div>
+                                </div>
+                                <div class="text-right shrink-0">
+                                    <p class="text-xs font-bold num" style="color:var(--bad)">18 / 100</p>
+                                    <p class="text-[10px] t-muted">cone</p>
+                                </div>
+                            </div>
+                            <div class="flex items-center justify-between gap-3 py-3 border-t" style="border-color:var(--border)">
+                                <div class="flex items-center gap-2.5 min-w-0">
+                                    <span class="w-8 h-8 rounded-full grid place-items-center shrink-0" style="background:var(--bad-bg);color:var(--bad)"><i data-lucide="alert-circle" class="w-4 h-4"></i></span>
+                                    <div class="min-w-0">
+                                        <p class="text-xs font-semibold t-strong truncate">Kancing 18L</p>
+                                        <p class="text-[11px] t-muted">Gudang Aksesoris</p>
+                                    </div>
+                                </div>
+                                <div class="text-right shrink-0">
+                                    <p class="text-xs font-bold num" style="color:var(--bad)">240 / 1.500</p>
+                                    <p class="text-[10px] t-muted">pcs</p>
+                                </div>
+                            </div>
+                            <div class="flex items-center justify-between gap-3 py-3 border-t" style="border-color:var(--border)">
+                                <div class="flex items-center gap-2.5 min-w-0">
+                                    <span class="w-8 h-8 rounded-full grid place-items-center shrink-0" style="background:var(--warn-bg);color:var(--warn)"><i data-lucide="alert-circle" class="w-4 h-4"></i></span>
+                                    <div class="min-w-0">
+                                        <p class="text-xs font-semibold t-strong truncate">Kain Drill Navy</p>
+                                        <p class="text-[11px] t-muted">Gudang Kain · Lot A21</p>
+                                    </div>
+                                </div>
+                                <div class="text-right shrink-0">
+                                    <p class="text-xs font-bold num" style="color:var(--warn)">96 / 400</p>
+                                    <p class="text-[10px] t-muted">meter</p>
+                                </div>
+                            </div>
+                            <div class="flex items-center justify-between gap-3 py-3 border-t" style="border-color:var(--border)">
+                                <div class="flex items-center gap-2.5 min-w-0">
+                                    <span class="w-8 h-8 rounded-full grid place-items-center shrink-0" style="background:var(--warn-bg);color:var(--warn)"><i data-lucide="alert-circle" class="w-4 h-4"></i></span>
+                                    <div class="min-w-0">
+                                        <p class="text-xs font-semibold t-strong truncate">Label woven merek</p>
+                                        <p class="text-[11px] t-muted">Gudang Aksesoris</p>
+                                    </div>
+                                </div>
+                                <div class="text-right shrink-0">
+                                    <p class="text-xs font-bold num" style="color:var(--warn)">80 / 600</p>
+                                    <p class="text-[10px] t-muted">pcs</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <a href="pengadaan.html" class="btn btn-soft btn-sm w-full mt-4">Buat PO pengadaan <i data-lucide="arrow-up-right" class="w-3.5 h-3.5"></i></a>
+                    </section>
+                </div>
+
+                <!-- ================= ROW 4: SPK prioritas ================= -->
+                <section class="card p-5 sm:p-6">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                        <div>
+                            <h2 class="display text-base font-bold t-strong">SPK Prioritas</h2>
+                            <p class="text-xs t-muted mt-0.5">Tenggat terdekat · progress hasil jahit</p>
+                        </div>
+                        <a href="produksi.html" class="btn btn-soft btn-sm">Semua SPK <i data-lucide="arrow-up-right" class="w-3.5 h-3.5"></i></a>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+
+                        <a href="produksi.html" class="priority-card priority-brand p-4 relative overflow-hidden">
+                            <div class="absolute -right-5 -top-5 w-16 h-16 rounded-full bg-white/10 pointer-events-none"></div>
+                            <div class="flex items-start justify-between">
+                                <span class="text-[10px] font-semibold tracking-wide text-white/70">SPK-2026-0891</span>
+                                <span class="w-7 h-7 rounded-full bg-white/20 grid place-items-center"><i data-lucide="scissors" class="w-3.5 h-3.5 text-white"></i></span>
+                            </div>
+                            <p class="text-sm font-bold text-white mt-3">Kemeja PDH</p>
+                            <p class="text-[11px] text-white/70">Ibu Sari · 320 / 480 pcs</p>
+                            <div class="priority-bar mt-3"><i style="width:67%"></i></div>
+                            <div class="flex items-center justify-between mt-2 text-[10px] text-white/70"><span>Tenggat 14 Des</span><span>67%</span></div>
+                        </a>
+
+                        <a href="produksi.html" class="priority-card priority-ink p-4">
+                            <div class="flex items-start justify-between">
+                                <span class="text-[10px] font-semibold tracking-wide opacity-60">SPK-2026-0890</span>
+                                <span class="w-7 h-7 rounded-full grid place-items-center" style="background:color-mix(in srgb, var(--ink-text) 14%, transparent)"><i data-lucide="factory" class="w-3.5 h-3.5"></i></span>
+                            </div>
+                            <p class="text-sm font-bold mt-3">Seragam Lapangan</p>
+                            <p class="text-[11px] opacity-60">Pak Joko · 390 / 600 pcs</p>
+                            <div class="priority-bar mt-3"><i style="width:65%"></i></div>
+                            <div class="flex items-center justify-between mt-2 text-[10px] opacity-60"><span>Tenggat 16 Des</span><span>65%</span></div>
+                        </a>
+
+                        <a href="produksi.html" class="priority-card priority-soft p-4">
+                            <div class="flex items-start justify-between">
+                                <span class="text-[10px] font-semibold tracking-wide t-muted">SPK-2026-0889</span>
+                                <span class="w-7 h-7 rounded-full grid place-items-center" style="background:var(--surface-3);color:var(--text-2)"><i data-lucide="package" class="w-3.5 h-3.5"></i></span>
+                            </div>
+                            <p class="text-sm font-bold t-strong mt-3">Kaos Polo</p>
+                            <p class="text-[11px] t-muted">Ibu Nia · 285 / 300 pcs</p>
+                            <div class="priority-bar mt-3"><i style="width:95%"></i></div>
+                            <div class="flex items-center justify-between mt-2 text-[10px] t-muted"><span>Tenggat 12 Des</span><span class="font-semibold" style="color:var(--ok)">95%</span></div>
+                        </a>
+
+                        <a href="produksi.html" class="priority-card priority-soft p-4">
+                            <div class="flex items-start justify-between">
+                                <span class="text-[10px] font-semibold tracking-wide t-muted">SPK-2026-0888</span>
+                                <span class="w-7 h-7 rounded-full grid place-items-center" style="background:var(--surface-3);color:var(--text-2)"><i data-lucide="layers" class="w-3.5 h-3.5"></i></span>
+                            </div>
+                            <p class="text-sm font-bold t-strong mt-3">Celana Chino</p>
+                            <p class="text-[11px] t-muted">Pak Dedi · 210 / 420 pcs</p>
+                            <div class="priority-bar mt-3"><i style="width:50%"></i></div>
+                            <div class="flex items-center justify-between mt-2 text-[10px] t-muted"><span>Tenggat 18 Des</span><span>50%</span></div>
+                        </a>
+                    </div>
+                </section>
+
+            </main>
+        </div>
+    </div>
+
+    <!-- Modal transfer stok -->
+    <div id="transferModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="transferTitle">
+        <div class="modal-panel">
+            <div class="flex items-start justify-between gap-4 mb-4">
+                <div>
+                    <h3 id="transferTitle" class="display text-lg font-bold t-strong">Transfer Stok</h3>
+                    <p class="text-xs t-muted mt-0.5">Pindahkan stok antar gudang, tercatat di ledger.</p>
+                </div>
+                <button type="button" class="icon-btn" data-close-modal aria-label="Tutup"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <form class="space-y-4" onsubmit="event.preventDefault(); closeModal('transferModal'); showToast('Transfer stok tercatat di ledger', 'ok');">
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="label" for="fromWh">Dari gudang</label>
+                        <select id="fromWh" class="select"><option>Gudang Kain</option><option>Gudang Aksesoris</option><option>Gudang Barang Jadi</option></select>
+                    </div>
+                    <div>
+                        <label class="label" for="toWh">Ke gudang</label>
+                        <select id="toWh" class="select"><option>Gudang Aksesoris</option><option>Gudang Barang Jadi</option><option>Gudang Kain</option></select>
+                    </div>
+                </div>
+                <div>
+                    <label class="label" for="trItem">Item</label>
+                    <select id="trItem" class="select">
+                        <option>Kain Drill Navy · Lot A21</option>
+                        <option>Kain Cotton Combed · Lot B07</option>
+                        <option>Benang jahit hitam</option>
+                    </select>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="label" for="trQty">Jumlah</label>
+                        <input id="trQty" type="number" class="input" value="120" min="1">
+                    </div>
+                    <div>
+                        <label class="label" for="trUnit">Satuan</label>
+                        <select id="trUnit" class="select"><option>meter</option><option>roll</option><option>pcs</option></select>
+                    </div>
+                </div>
+                <div class="subcard p-3 text-[11px] t-muted">
+                    Stok tersedia <span class="font-bold t-strong num">412 m</span> · setelah transfer <span class="font-bold t-strong num">292 m</span>. Ledger mencatat kedua sisi secara atomik.
+                </div>
+                <div class="flex items-center justify-end gap-2 pt-1">
+                    <button type="button" class="btn btn-soft btn-sm" data-close-modal>Batal</button>
+                    <button type="submit" class="btn btn-ink btn-sm"><i data-lucide="arrow-left-right" class="w-3.5 h-3.5"></i> Simpan Transfer</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="assets/shell.js"></script>
+</body>
+</html>

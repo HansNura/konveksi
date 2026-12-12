@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Division;
 use App\Models\Employee;
 use App\Models\EmployeeSalaryHistory;
 use App\Models\JobRole;
 use App\Models\SalaryLevel;
+use App\Models\WorkCalendar;
 use App\Models\WorkSchedule;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -18,7 +20,7 @@ class EmployeeController extends Controller
     public function index(): Response
     {
         return Inertia::render('Employees/Index', [
-            'employees' => Employee::with(['jobRole.division', 'salaryLevel', 'workSchedule'])
+            'employees' => Employee::with(['jobRole.division', 'salaryLevel', 'workSchedule', 'salaryHistories.salaryLevel'])
                 ->orderBy('full_name')
                 ->get()
                 ->map(fn (Employee $employee) => [
@@ -34,10 +36,21 @@ class EmployeeController extends Controller
                     'pay_scheme' => $employee->pay_scheme,
                     'hire_date' => $employee->hire_date,
                     'is_active' => $employee->is_active,
+                    'salary_histories' => $employee->salaryHistories
+                        ->sortByDesc('effective_date')
+                        ->take(5)
+                        ->map(fn (EmployeeSalaryHistory $history) => [
+                            'effective_date' => $history->effective_date,
+                            'salary_level' => $history->salaryLevel?->name,
+                            'employment_status' => $history->employment_status,
+                        ])
+                        ->values(),
                 ]),
             'jobRoles' => JobRole::with('division')->where('is_active', true)->orderBy('name')->get(),
             'salaryLevels' => SalaryLevel::where('is_active', true)->orderBy('sort_order')->get(),
             'workSchedules' => WorkSchedule::where('is_active', true)->orderBy('name')->get(),
+            'divisions' => Division::orderBy('code')->get(),
+            'workCalendars' => WorkCalendar::orderByDesc('calendar_date')->take(30)->get(),
             'canManage' => request()->user()?->hasRole('ADMIN') ?? false,
         ]);
     }

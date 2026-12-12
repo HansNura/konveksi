@@ -18,6 +18,10 @@ class UserPolicy
 
     public function update(User $actor, User $target): bool
     {
+        if ($actor->isSuperAdmin()) {
+            return $actor->id !== $target->id || $target->is_active;
+        }
+
         if (! $actor->hasRole('ADMIN') || $target->hasRole('DIREKSI')) {
             return false;
         }
@@ -27,6 +31,10 @@ class UserPolicy
 
     public function delete(User $actor, User $target): bool
     {
+        if ($actor->isSuperAdmin()) {
+            return $actor->id !== $target->id;
+        }
+
         return $actor->hasRole('ADMIN')
             && ! $target->hasRole('DIREKSI')
             && $actor->id !== $target->id;

@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="light dark">
+    <title>Pegawai · Konveksi ERP</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <script src="assets/theme.js"></script>
+    <link rel="stylesheet" href="assets/shell.css">
+</head>
+<body class="font-sans antialiased" data-page="pegawai">
+    <a href="#content" class="sr-only focus:not-sr-only focus:absolute focus:z-[100] focus:top-3 focus:left-3 focus:btn focus:btn-ink">Lewati ke konten</a>
+
+    <div class="min-h-screen max-w-[1440px] mx-auto p-3 sm:p-5 lg:p-6 flex flex-col gap-5 sm:gap-6">
+        <header id="topbar" class="flex flex-wrap items-center gap-2.5 justify-between"></header>
+
+        <div class="flex flex-col md:flex-row gap-5 sm:gap-6 items-start">
+            <aside id="rail" class="w-full md:w-auto flex md:flex-col justify-between items-center gap-3 shrink-0"></aside>
+
+            <main id="content" class="flex-1 w-full min-w-0 flex flex-col gap-5 sm:gap-6 fade-up">
+
+                <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+                    <div>
+                        <div class="flex items-center gap-2 text-xs t-muted mb-2">
+                            <i data-lucide="users" class="w-3.5 h-3.5"></i>
+                            <span>SDM</span><span>/</span><span class="t-body">Pegawai</span>
+                        </div>
+                        <h1 class="display text-2xl sm:text-3xl font-bold t-strong">Pegawai</h1>
+                        <p class="text-sm t-muted mt-1">158 pegawai · 6 divisi · 2 tipe penggajian</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="button" class="btn btn-soft btn-sm" data-toast="Data pegawai diekspor ke XLSX">
+                            <i data-lucide="download" class="w-3.5 h-3.5"></i> Ekspor
+                        </button>
+                        <button type="button" class="btn btn-ink btn-sm" data-open-modal="employeeModal">
+                            <i data-lucide="user-plus" class="w-3.5 h-3.5"></i> Tambah Pegawai
+                        </button>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                    <div class="card p-4 sm:p-5">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-medium t-body">Total Pegawai</span>
+                            <span class="w-7 h-7 rounded-full grid place-items-center" style="background:var(--surface-2);color:var(--text-2)"><i data-lucide="users" class="w-3.5 h-3.5"></i></span>
+                        </div>
+                        <p class="display text-2xl font-bold t-strong num mt-3" data-count="158" data-decimals="0">158</p>
+                        <p class="text-[11px] t-muted mt-1">6 divisi operasional</p>
+                    </div>
+                    <div class="card p-4 sm:p-5">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-medium t-body">Harian</span>
+                            <span class="w-7 h-7 rounded-full grid place-items-center" style="background:var(--info-bg);color:var(--info)"><i data-lucide="calendar" class="w-3.5 h-3.5"></i></span>
+                        </div>
+                        <p class="display text-2xl font-bold t-strong num mt-3" data-count="96" data-decimals="0">96</p>
+                        <p class="text-[11px] t-muted mt-1">gaji pokok + tunjangan</p>
+                    </div>
+                    <div class="card p-4 sm:p-5">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-medium t-body">Borongan</span>
+                            <span class="w-7 h-7 rounded-full grid place-items-center" style="background:var(--violet-bg);color:var(--violet)"><i data-lucide="coins" class="w-3.5 h-3.5"></i></span>
+                        </div>
+                        <p class="display text-2xl font-bold t-strong num mt-3" data-count="62" data-decimals="0">62</p>
+                        <p class="text-[11px] t-muted mt-1">tarif per operasi × ukuran</p>
+                    </div>
+                    <div class="card p-4 sm:p-5">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-medium t-body">Aktif</span>
+                            <span class="w-7 h-7 rounded-full grid place-items-center" style="background:var(--ok-bg);color:var(--ok)"><i data-lucide="check" class="w-3.5 h-3.5"></i></span>
+                        </div>
+                        <p class="display text-2xl font-bold t-strong num mt-3" data-count="151" data-decimals="0">151</p>
+                        <p class="text-[11px] t-muted mt-1">4 cuti · 3 nonaktif</p>
+                    </div>
+                </div>
+
+                <div class="pill p-1.5 inline-flex gap-1 overflow-x-auto no-scrollbar max-w-full self-start" data-tabs="pegawai" role="tablist" aria-label="Tampilan pegawai">
+                    <button type="button" class="tab active" data-tab="daftar" role="tab" aria-selected="true"><span class="sm:hidden">Pegawai</span><span class="hidden sm:inline">Daftar Pegawai</span></button>
+                    <button type="button" class="tab" data-tab="jenjang" role="tab" aria-selected="false"><span class="sm:hidden">Jenjang</span><span class="hidden sm:inline">Jenjang &amp; Grade</span></button>
+                    <button type="button" class="tab" data-tab="borongan" role="tab" aria-selected="false"><span class="sm:hidden">Borongan</span><span class="hidden sm:inline">Tarif Borongan</span></button>
+                </div>
+
+                <!-- Panel: Daftar -->
+                <section data-panel="pegawai:daftar">
+                    <div class="card p-5 sm:p-6">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                            <div>
+                                <h2 class="display text-base font-bold t-strong">Master Pegawai</h2>
+                                <p class="text-xs t-muted mt-0.5">Data induk dipakai presensi, payroll, dan SPK</p>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <div class="relative flex-1 sm:w-56">
+                                    <i data-lucide="search" class="w-3.5 h-3.5 t-muted absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                                    <input type="text" class="input pl-9" placeholder="Cari nama / NIK…" data-filter="#employeeTable" aria-label="Cari pegawai">
+                                </div>
+                                <select class="select w-auto" aria-label="Filter divisi">
+                                    <option>Semua divisi</option><option>Cutting</option><option>Jahit</option><option>Finishing</option><option>Persiapan</option><option>Maklun</option><option>QC</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="table-wrap">
+                            <table class="data" id="employeeTable">
+                                <thead>
+                                    <tr>
+                                        <th>Pegawai</th><th>Divisi</th><th>Tipe</th><th>Jenjang</th><th>Gaji pokok</th><th>Bergabung</th><th>Status</th><th class="text-right"></th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td class="whitespace-nowrap"><div class="flex items-center gap-2.5"><span class="avatar avatar-ok w-8 h-8">SA</span><span><span class="block font-semibold t-strong">Siti Aminah</span><span class="block text-[11px] t-muted num">KRY-0041</span></span></div></td>
+                                        <td>Cutting</td><td><span class="chip chip-info">Harian</span></td><td><span class="chip chip-neutral">Grade B</span></td><td class="num font-semibold t-strong">Rp 1.450.000</td><td class="t-muted">14 Mar 2023</td><td><span class="status status-ok"><span class="dot"></span>Aktif</span></td>
+                                        <td class="text-right"><button type="button" class="icon-btn" data-toast="Membuka detail Siti Aminah" aria-label="Detail"><i data-lucide="more-horizontal" class="w-4 h-4"></i></button></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="whitespace-nowrap"><div class="flex items-center gap-2.5"><span class="avatar avatar-info w-8 h-8">BS</span><span><span class="block font-semibold t-strong">Budi Santoso</span><span class="block text-[11px] t-muted num">KRY-0057</span></span></div></td>
+                                        <td>Jahit</td><td><span class="chip chip-info">Harian</span></td><td><span class="chip chip-neutral">Grade C</span></td><td class="num font-semibold t-strong">Rp 1.350.000</td><td class="t-muted">02 Agu 2024</td><td><span class="status status-ok"><span class="dot"></span>Aktif</span></td>
+                                        <td class="text-right"><button type="button" class="icon-btn" data-toast="Membuka detail Budi Santoso" aria-label="Detail"><i data-lucide="more-horizontal" class="w-4 h-4"></i></button></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="whitespace-nowrap"><div class="flex items-center gap-2.5"><span class="avatar avatar-violet w-8 h-8">RW</span><span><span class="block font-semibold t-strong">Rina Wulandari</span><span class="block text-[11px] t-muted num">KRY-0033</span></span></div></td>
+                                        <td>Finishing</td><td><span class="chip chip-info">Harian</span></td><td><span class="chip chip-brand">Grade A</span></td><td class="num font-semibold t-strong">Rp 1.550.000</td><td class="t-muted">09 Jan 2022</td><td><span class="status status-ok"><span class="dot"></span>Aktif</span></td>
+                                        <td class="text-right"><button type="button" class="icon-btn" data-toast="Membuka detail Rina Wulandari" aria-label="Detail"><i data-lucide="more-horizontal" class="w-4 h-4"></i></button></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="whitespace-nowrap"><div class="flex items-center gap-2.5"><span class="avatar w-8 h-8">AP</span><span><span class="block font-semibold t-strong">Agus Prakoso</span><span class="block text-[11px] t-muted num">KRY-0069</span></span></div></td>
+                                        <td>Persiapan</td><td><span class="chip chip-info">Harian</span></td><td><span class="chip chip-neutral">Grade D</span></td><td class="num font-semibold t-strong">Rp 1.250.000</td><td class="t-muted">18 Jun 2025</td><td><span class="status status-info"><span class="dot"></span>Cuti</span></td>
+                                        <td class="text-right"><button type="button" class="icon-btn" data-toast="Membuka detail Agus Prakoso" aria-label="Detail"><i data-lucide="more-horizontal" class="w-4 h-4"></i></button></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="whitespace-nowrap"><div class="flex items-center gap-2.5"><span class="avatar avatar-brand w-8 h-8">DL</span><span><span class="block font-semibold t-strong">Dewi Lestari</span><span class="block text-[11px] t-muted num">KRY-0021</span></span></div></td>
+                                        <td>Maklun</td><td><span class="chip chip-violet">Borongan</span></td><td><span class="chip chip-warn">Ujicoba</span></td><td class="num font-semibold t-strong">Rp 750.000</td><td class="t-muted">05 Nov 2026</td><td><span class="status status-ok"><span class="dot"></span>Aktif</span></td>
+                                        <td class="text-right"><button type="button" class="icon-btn" data-toast="Membuka detail Dewi Lestari" aria-label="Detail"><i data-lucide="more-horizontal" class="w-4 h-4"></i></button></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="whitespace-nowrap"><div class="flex items-center gap-2.5"><span class="avatar avatar-warn w-8 h-8">YM</span><span><span class="block font-semibold t-strong">Yusuf Maulana</span><span class="block text-[11px] t-muted num">KRY-0112</span></span></div></td>
+                                        <td>Jahit</td><td><span class="chip chip-violet">Borongan</span></td><td><span class="chip chip-neutral">Grade D</span></td><td class="num font-semibold t-strong">Rp 1.250.000</td><td class="t-muted">03 Mar 2025</td><td><span class="status status-ok"><span class="dot"></span>Aktif</span></td>
+                                        <td class="text-right"><button type="button" class="icon-btn" data-toast="Membuka detail Yusuf Maulana" aria-label="Detail"><i data-lucide="more-horizontal" class="w-4 h-4"></i></button></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="whitespace-nowrap"><div class="flex items-center gap-2.5"><span class="avatar avatar-info w-8 h-8">LM</span><span><span class="block font-semibold t-strong">Lina Marlina</span><span class="block text-[11px] t-muted num">KRY-0074</span></span></div></td>
+                                        <td>QC</td><td><span class="chip chip-info">Harian</span></td><td><span class="chip chip-neutral">Grade B</span></td><td class="num font-semibold t-strong">Rp 1.450.000</td><td class="t-muted">21 Sep 2023</td><td><span class="status status-ok"><span class="dot"></span>Aktif</span></td>
+                                        <td class="text-right"><button type="button" class="icon-btn" data-toast="Membuka detail Lina Marlina" aria-label="Detail"><i data-lucide="more-horizontal" class="w-4 h-4"></i></button></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="whitespace-nowrap"><div class="flex items-center gap-2.5"><span class="avatar w-8 h-8">HG</span><span><span class="block font-semibold t-strong">Hendra Gunawan</span><span class="block text-[11px] t-muted num">KRY-0088</span></span></div></td>
+                                        <td>Cutting</td><td><span class="chip chip-info">Harian</span></td><td><span class="chip chip-neutral">Grade C</span></td><td class="num font-semibold t-strong">Rp 1.350.000</td><td class="t-muted">12 Feb 2024</td><td><span class="status status-muted"><span class="dot"></span>Nonaktif</span></td>
+                                        <td class="text-right"><button type="button" class="icon-btn" data-toast="Membuka detail Hendra Gunawan" aria-label="Detail"><i data-lucide="more-horizontal" class="w-4 h-4"></i></button></td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <div class="flex flex-col sm:flex-row items-center justify-between gap-2 mt-4 text-[11px] t-muted">
+                            <span>Menampilkan 8 dari 158 pegawai</span>
+                            <div class="flex items-center gap-1">
+                                <button type="button" class="btn btn-soft btn-xs" data-toast="Halaman sebelumnya">Sebelumnya</button>
+                                <span class="px-2 font-semibold t-body">1 / 20</span>
+                                <button type="button" class="btn btn-soft btn-xs" data-toast="Halaman berikutnya">Berikutnya</button>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Panel: Jenjang -->
+                <section data-panel="pegawai:jenjang" hidden class="flex flex-col gap-4">
+                    <div class="subcard p-3.5 flex items-start gap-2.5">
+                        <i data-lucide="info" class="w-4 h-4 shrink-0 mt-0.5" style="color:var(--info)"></i>
+                        <p class="text-[12px] t-body">
+                            <span class="font-semibold t-strong">Nominal dapat diedit dan ditambah dengan tanggal efektif.</span>
+                            Payroll periode berjalan selalu memakai tarif terakhir yang efektif — perubahan tidak menimpa riwayat.
+                        </p>
+                    </div>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                        <div class="lg:col-span-8 card p-5 sm:p-6">
+                            <div class="flex items-center justify-between mb-4">
+                                <div>
+                                    <h2 class="display text-base font-bold t-strong">Jenjang &amp; Grade</h2>
+                                    <p class="text-xs t-muted mt-0.5">Berlaku 1 Desember 2026</p>
+                                </div>
+                                <button type="button" class="btn btn-soft btn-sm" data-toast="Membuka form jenjang baru"><i data-lucide="plus" class="w-3.5 h-3.5"></i> Jenjang</button>
+                            </div>
+                            <div class="table-wrap">
+                                <table class="data">
+                                    <thead><tr><th>Jenjang</th><th>Gaji pokok</th><th>Pegawai</th><th>Berlaku sejak</th><th class="text-right">Aksi</th></tr></thead>
+                                    <tbody>
+                                        <tr><td><span class="chip chip-warn">Training</span></td><td class="num font-semibold t-strong">Rp 450.000</td><td class="num">6</td><td class="t-muted">1 Des 2026</td><td class="text-right"><button type="button" class="btn btn-soft btn-xs" data-toast="Mengedit jenjang Training">Edit</button></td></tr>
+                                        <tr><td><span class="chip chip-violet">Ujicoba</span></td><td class="num font-semibold t-strong">Rp 750.000</td><td class="num">9</td><td class="t-muted">1 Des 2026</td><td class="text-right"><button type="button" class="btn btn-soft btn-xs" data-toast="Mengedit jenjang Ujicoba">Edit</button></td></tr>
+                                        <tr><td><span class="chip chip-neutral">Grade D</span></td><td class="num font-semibold t-strong">Rp 1.250.000</td><td class="num">34</td><td class="t-muted">1 Des 2026</td><td class="text-right"><button type="button" class="btn btn-soft btn-xs" data-toast="Mengedit Grade D">Edit</button></td></tr>
+                                        <tr><td><span class="chip chip-neutral">Grade C</span></td><td class="num font-semibold t-strong">Rp 1.350.000</td><td class="num">41</td><td class="t-muted">1 Des 2026</td><td class="text-right"><button type="button" class="btn btn-soft btn-xs" data-toast="Mengedit Grade C">Edit</button></td></tr>
+                                        <tr><td><span class="chip chip-info">Grade B</span></td><td class="num font-semibold t-strong">Rp 1.450.000</td><td class="num">38</td><td class="t-muted">1 Des 2026</td><td class="text-right"><button type="button" class="btn btn-soft btn-xs" data-toast="Mengedit Grade B">Edit</button></td></tr>
+                                        <tr><td><span class="chip chip-brand">Grade A</span></td><td class="num font-semibold t-strong">Rp 1.550.000</td><td class="num">30</td><td class="t-muted">1 Des 2026</td><td class="text-right"><button type="button" class="btn btn-soft btn-xs" data-toast="Mengedit Grade A">Edit</button></td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <div class="lg:col-span-4 flex flex-col gap-4">
+                            <div class="card p-5">
+                                <h3 class="text-sm font-bold t-strong mb-3">Tunjangan &amp; Lembur</h3>
+                                <div class="space-y-2">
+                                    <div class="subcard p-3 flex items-center justify-between"><span class="text-[12px] t-body">Hadir / hari</span><span class="text-[12px] font-bold t-strong num">Rp 10.000</span></div>
+                                    <div class="subcard p-3 flex items-center justify-between"><span class="text-[12px] t-body">Lembur / jam</span><span class="text-[12px] font-bold t-strong num">Rp 10.000</span></div>
+                                    <div class="subcard p-3 flex items-center justify-between"><span class="text-[12px] t-body">Jabatan PJ / SPV</span><span class="text-[12px] font-bold t-strong num">Rp 100.000</span></div>
+                                    <div class="subcard p-3 flex items-center justify-between"><span class="text-[12px] t-body">Jabatan staf</span><span class="text-[12px] font-bold t-strong num">Rp 50.000</span></div>
+                                </div>
+                                <p class="text-[11px] t-muted mt-3">Tunjangan jabatan dihitung pro-rata untuk Lane, Cutting, Persiapan, Maklun, Finishing.</p>
+                            </div>
+                            <div class="card p-5">
+                                <h3 class="text-sm font-bold t-strong mb-2">Potongan ketidakhadiran</h3>
+                                <p class="display text-xl font-bold t-strong num">(gaji / 26) + uang harian</p>
+                                <p class="text-[11px] t-muted mt-2">Alpa &amp; izin penuh · sakit 3 hari berturut dihitung 1 hari.</p>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Panel: Borongan -->
+                <section data-panel="pegawai:borongan" hidden class="flex flex-col gap-4">
+                    <div class="card p-5 sm:p-6">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                            <div>
+                                <h2 class="display text-base font-bold t-strong">Tarif Borongan</h2>
+                                <p class="text-xs t-muted mt-0.5">Tarif per operasi × model × ukuran · dihitung dari hasil jahit SPK</p>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <select class="select w-auto" aria-label="Pilih model">
+                                    <option>Kemeja PDH</option><option>Seragam Lapangan</option><option>Kaos Polo</option><option>Celana Chino</option>
+                                </select>
+                                <button type="button" class="btn btn-soft btn-sm" data-toast="Membuka form tarif baru"><i data-lucide="plus" class="w-3.5 h-3.5"></i> Tarif</button>
+                            </div>
+                        </div>
+
+                        <div class="table-wrap">
+                            <table class="data">
+                                <thead>
+                                    <tr><th>Operasi</th><th class="text-right">S</th><th class="text-right">M</th><th class="text-right">L</th><th class="text-right">XL</th><th class="text-right">XXL</th></tr>
+                                </thead>
+                                <tbody>
+                                    <tr><td class="cell-strong">Potong</td><td class="text-right num">1.200</td><td class="text-right num">1.300</td><td class="text-right num">1.400</td><td class="text-right num">1.500</td><td class="text-right num">1.600</td></tr>
+                                    <tr><td class="cell-strong">Jahit</td><td class="text-right num">4.500</td><td class="text-right num">4.800</td><td class="text-right num">5.100</td><td class="text-right num">5.400</td><td class="text-right num">5.700</td></tr>
+                                    <tr><td class="cell-strong">Finishing</td><td class="text-right num">1.800</td><td class="text-right num">1.900</td><td class="text-right num">2.000</td><td class="text-right num">2.100</td><td class="text-right num">2.200</td></tr>
+                                    <tr><td class="cell-strong">QC</td><td class="text-right num">600</td><td class="text-right num">650</td><td class="text-right num">700</td><td class="text-right num">750</td><td class="text-right num">800</td></tr>
+                                </tbody>
+                                <tfoot>
+                                    <tr><td class="cell-strong">Total / pcs</td><td class="text-right num font-bold t-strong">8.100</td><td class="text-right num font-bold t-strong">8.650</td><td class="text-right num font-bold t-strong">9.200</td><td class="text-right num font-bold t-strong">9.750</td><td class="text-right num font-bold t-strong">10.300</td></tr>
+                                </tfoot>
+                            </table>
+                        </div>
+
+                        <p class="text-[11px] t-muted mt-3">Upah borongan dibayarkan atas output <span class="font-semibold t-body">good</span>; reject tidak dihitung dan harus dilaporkan di SPK.</p>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <div class="card p-5">
+                            <p class="text-[11px] font-semibold uppercase tracking-wide t-muted">Output bulan ini</p>
+                            <p class="display text-2xl font-bold t-strong num mt-2">3.940 pcs</p>
+                            <p class="text-[11px] t-muted mt-1">good dari 4.002 pcs</p>
+                        </div>
+                        <div class="card p-5">
+                            <p class="text-[11px] font-semibold uppercase tracking-wide t-muted">Reject rate</p>
+                            <p class="display text-2xl font-bold num mt-2" style="color:var(--warn)">1,55%</p>
+                            <p class="text-[11px] t-muted mt-1">target maksimal 2%</p>
+                        </div>
+                        <div class="card p-5">
+                            <p class="text-[11px] font-semibold uppercase tracking-wide t-muted">Upah borongan</p>
+                            <p class="display text-2xl font-bold t-strong num mt-2">Rp 18,2 jt</p>
+                            <p class="text-[11px] t-muted mt-1">62 pegawai borongan</p>
+                        </div>
+                    </div>
+                </section>
+
+            </main>
+        </div>
+    </div>
+
+    <!-- Modal tambah pegawai -->
+    <div id="employeeModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="employeeTitle">
+        <div class="modal-panel">
+            <div class="flex items-start justify-between gap-4 mb-4">
+                <div>
+                    <h3 id="employeeTitle" class="display text-lg font-bold t-strong">Tambah Pegawai</h3>
+                    <p class="text-xs t-muted mt-0.5">Gaji pokok mengikuti jenjang yang dipilih.</p>
+                </div>
+                <button type="button" class="icon-btn" data-close-modal aria-label="Tutup"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <form class="space-y-4" onsubmit="event.preventDefault(); closeModal('employeeModal'); showToast('Pegawai baru ditambahkan', 'ok');">
+                <div class="grid grid-cols-2 gap-3">
+                    <div class="col-span-2"><label class="label" for="empName">Nama lengkap</label><input id="empName" type="text" class="input" placeholder="Nama sesuai KTP"></div>
+                    <div><label class="label" for="empNik">NIK pegawai</label><input id="empNik" type="text" class="input num" placeholder="KRY-0000"></div>
+                    <div><label class="label" for="empJoin">Tanggal masuk</label><input id="empJoin" type="date" class="input" value="2026-12-11"></div>
+                    <div><label class="label" for="empDiv">Divisi</label><select id="empDiv" class="select"><option>Cutting</option><option>Jahit</option><option>Finishing</option><option>Persiapan</option><option>Maklun</option><option>QC</option></select></div>
+                    <div><label class="label" for="empType">Tipe</label><select id="empType" class="select" onchange="document.getElementById('empGrade').disabled = this.value === 'Borongan'"><option>Harian</option><option>Borongan</option></select></div>
+                    <div><label class="label" for="empGrade">Jenjang</label><select id="empGrade" class="select"><option>Training</option><option>Ujicoba</option><option>Grade D</option><option>Grade C</option><option>Grade B</option><option>Grade A</option></select></div>
+                    <div><label class="label" for="empSalary">Gaji pokok</label><input id="empSalary" type="text" class="input num" value="Rp 450.000" readonly></div>
+                </div>
+                <div class="subcard p-3 text-[11px] t-muted">Akun login tidak dibuat otomatis. Hubungkan ke pengguna melalui menu Pengguna bila pegawai butuh akses sistem.</div>
+                <div class="flex items-center justify-end gap-2">
+                    <button type="button" class="btn btn-soft btn-sm" data-close-modal>Batal</button>
+                    <button type="submit" class="btn btn-ink btn-sm"><i data-lucide="user-plus" class="w-3.5 h-3.5"></i> Simpan</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="assets/shell.js"></script>
+</body>
+</html>

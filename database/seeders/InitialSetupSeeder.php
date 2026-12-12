@@ -36,7 +36,7 @@ class InitialSetupSeeder extends Seeder
         }
         $seedPassword ??= 'password';
 
-        $roles = ['ADMIN', 'ADMIN_GUDANG', 'ADMIN_ABSENSI', 'GUDANG', 'MANDOR', 'DIREKSI'];
+        $roles = ['SUPER_ADMIN', 'ADMIN', 'ADMIN_GUDANG', 'ADMIN_ABSENSI', 'GUDANG', 'MANDOR', 'DIREKSI'];
         foreach ($roles as $role) {
             Role::firstOrCreate(['name' => $role, 'guard_name' => 'web']);
         }

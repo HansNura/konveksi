@@ -78,6 +78,7 @@ class OperationsFlowTest extends TestCase
         ])->assertRedirect();
 
         $spk = SpkProduction::firstOrFail();
+        $this->actingAs($admin)->post(route('spk.release', $spk))->assertRedirect();
         $before = (float) InventoryStock::where('warehouse_id', $jadiWarehouse->id)->where('item_id', $kain->id)->value('qty');
 
         $this->actingAs($admin)->post(route('spk.material', $spk), [
@@ -111,6 +112,7 @@ class OperationsFlowTest extends TestCase
         ])->assertRedirect();
 
         $spk = SpkProduction::firstOrFail();
+        $this->actingAs($admin)->post(route('spk.release', $spk))->assertRedirect();
         $kainBefore = (float) InventoryStock::where('warehouse_id', $kainWarehouse->id)->where('item_id', $kain->id)->value('qty');
 
         $this->actingAs($admin)->post(route('spk.material', $spk), [
@@ -127,16 +129,16 @@ class OperationsFlowTest extends TestCase
             'spk_item_id' => $spkItem->id,
             'warehouse_id' => $jadiWarehouse->id,
             'operation' => 'JAHIT',
-            'qty_good' => 2,
+            'qty_good' => 10,
             'qty_reject' => 0,
         ])->assertRedirect();
 
-        $this->assertSame(2, (int) $spkItem->fresh()->produced_good_pcs);
+        $this->assertSame(10, (int) $spkItem->fresh()->produced_good_pcs);
 
         $this->actingAs($admin)->post(route('spk.close', $spk))->assertRedirect();
 
         $fresh = $spk->fresh();
         $this->assertSame('CLOSED', $fresh->status);
-        $this->assertSame(5.0, (float) $fresh->reconciliation_variance);
+        $this->assertSame(-15.0, (float) $fresh->reconciliation_variance);
     }
 }

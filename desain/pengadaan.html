@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="light dark">
+    <title>Pengadaan · Konveksi ERP</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <script src="assets/theme.js"></script>
+    <link rel="stylesheet" href="assets/shell.css">
+</head>
+<body class="font-sans antialiased" data-page="pengadaan">
+    <a href="#content" class="sr-only focus:not-sr-only focus:absolute focus:z-[100] focus:top-3 focus:left-3 focus:btn focus:btn-ink">Lewati ke konten</a>
+
+    <div class="min-h-screen max-w-[1440px] mx-auto p-3 sm:p-5 lg:p-6 flex flex-col gap-5 sm:gap-6">
+        <header id="topbar" class="flex flex-wrap items-center gap-2.5 justify-between"></header>
+
+        <div class="flex flex-col md:flex-row gap-5 sm:gap-6 items-start">
+            <aside id="rail" class="w-full md:w-auto flex md:flex-col justify-between items-center gap-3 shrink-0"></aside>
+
+            <main id="content" class="flex-1 w-full min-w-0 flex flex-col gap-5 sm:gap-6 fade-up">
+
+                <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+                    <div>
+                        <div class="flex items-center gap-2 text-xs t-muted mb-2">
+                            <i data-lucide="shopping-cart" class="w-3.5 h-3.5"></i>
+                            <span>Gudang</span><span>/</span><span class="t-body">Pengadaan</span>
+                        </div>
+                        <h1 class="display text-2xl sm:text-3xl font-bold t-strong">Pengadaan</h1>
+                        <p class="text-sm t-muted mt-1">Purchase Order · penerimaan bertahap · master vendor</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="button" class="btn btn-soft btn-sm" data-toast="Daftar PO diekspor ke XLSX">
+                            <i data-lucide="download" class="w-3.5 h-3.5"></i> Ekspor
+                        </button>
+                        <button type="button" class="btn btn-ink btn-sm" data-open-modal="poModal">
+                            <i data-lucide="plus" class="w-3.5 h-3.5"></i> Buat PO
+                        </button>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                    <div class="card p-4 sm:p-5">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-medium t-body">PO Aktif</span>
+                            <span class="w-7 h-7 rounded-full grid place-items-center" style="background:var(--info-bg);color:var(--info)"><i data-lucide="receipt" class="w-3.5 h-3.5"></i></span>
+                        </div>
+                        <p class="display text-2xl font-bold t-strong num mt-3">12</p>
+                        <p class="text-[11px] t-muted mt-1">5 dalam pengiriman</p>
+                    </div>
+                    <div class="card p-4 sm:p-5">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-medium t-body">Menunggu Approval</span>
+                            <span class="w-7 h-7 rounded-full grid place-items-center" style="background:var(--warn-bg);color:var(--warn)"><i data-lucide="clock" class="w-3.5 h-3.5"></i></span>
+                        </div>
+                        <p class="display text-2xl font-bold t-strong num mt-3">3</p>
+                        <p class="text-[11px] t-muted mt-1">nilai Rp 68,4 jt</p>
+                    </div>
+                    <div class="card p-4 sm:p-5">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-medium t-body">Penerimaan Parsial</span>
+                            <span class="w-7 h-7 rounded-full grid place-items-center" style="background:var(--violet-bg);color:var(--violet)"><i data-lucide="package" class="w-3.5 h-3.5"></i></span>
+                        </div>
+                        <p class="display text-2xl font-bold t-strong num mt-3">5</p>
+                        <p class="text-[11px] t-muted mt-1">toleransi selisih 5%</p>
+                    </div>
+                    <div class="card p-4 sm:p-5">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-medium t-body">Utang Vendor</span>
+                            <span class="w-7 h-7 rounded-full grid place-items-center" style="background:var(--surface-2);color:var(--text-2)"><i data-lucide="credit-card" class="w-3.5 h-3.5"></i></span>
+                        </div>
+                        <p class="display text-2xl font-bold t-strong num mt-3">Rp 91,2 jt</p>
+                        <p class="text-[11px] t-muted mt-1">jatuh tempo Des</p>
+                    </div>
+                </div>
+
+                <div class="subcard p-3.5 flex items-start gap-2.5">
+                    <i data-lucide="shield-check" class="w-4 h-4 shrink-0 mt-0.5" style="color:var(--info)"></i>
+                    <p class="text-[12px] t-body">
+                        <span class="font-semibold t-strong">PO di atas Rp 5.000.000 wajib persetujuan Direksi.</span>
+                        Penerimaan dapat bertahap; selisih kirim di atas 5% harus ditandai defect dan diselesaikan sebelum PO ditutup.
+                    </p>
+                </div>
+
+                <div class="pill p-1.5 inline-flex gap-1 overflow-x-auto no-scrollbar max-w-full self-start" data-tabs="pengadaan" role="tablist" aria-label="Tampilan pengadaan">
+                    <button type="button" class="tab active" data-tab="po" role="tab" aria-selected="true"><span class="sm:hidden">PO</span><span class="hidden sm:inline">Purchase Order</span></button>
+                    <button type="button" class="tab" data-tab="penerimaan" role="tab" aria-selected="false">Penerimaan</button>
+                    <button type="button" class="tab" data-tab="vendor" role="tab" aria-selected="false">Vendor</button>
+                </div>
+
+                <!-- Panel: PO -->
+                <section data-panel="pengadaan:po">
+                    <div class="card p-5 sm:p-6">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                            <div>
+                                <h2 class="display text-base font-bold t-strong">Daftar Purchase Order</h2>
+                                <p class="text-xs t-muted mt-0.5">Status approval dan progres penerimaan</p>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <div class="relative flex-1 sm:w-52">
+                                    <i data-lucide="search" class="w-3.5 h-3.5 t-muted absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                                    <input type="text" class="input pl-9" placeholder="Cari PO / vendor…" data-filter="#poTable" aria-label="Cari PO">
+                                </div>
+                                <select class="select w-auto" aria-label="Filter status PO"><option>Semua status</option><option>Menunggu</option><option>Parsial</option><option>Selesai</option></select>
+                            </div>
+                        </div>
+                        <div class="table-wrap">
+                            <table class="data" id="poTable">
+                                <thead><tr><th>No. PO</th><th>Vendor</th><th>Total</th><th>Approval</th><th>Penerimaan</th><th>Ekspektasi</th><th>Status</th><th class="text-right"></th></tr></thead>
+                                <tbody>
+                                    <tr>
+                                        <td class="cell-strong num whitespace-nowrap">PO-2026-0147</td>
+                                        <td class="whitespace-nowrap">PT Sinar Tekstil</td>
+                                        <td class="num font-semibold t-strong whitespace-nowrap">Rp 42,8 jt</td>
+                                        <td><span class="chip chip-warn">Menunggu Direksi</span></td>
+                                        <td class="min-w-[130px]"><div class="flex items-center gap-2"><div class="progress progress-thin flex-1"><i style="width:0%"></i></div><span class="text-[11px] num t-muted">0%</span></div></td>
+                                        <td class="t-muted whitespace-nowrap">18 Des 2026</td>
+                                        <td><span class="status status-warn"><span class="dot"></span>Menunggu</span></td>
+                                        <td class="text-right"><button type="button" class="icon-btn" data-toast="Membuka PO-2026-0147" aria-label="Buka PO"><i data-lucide="more-horizontal" class="w-4 h-4"></i></button></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="cell-strong num whitespace-nowrap">PO-2026-0146</td>
+                                        <td class="whitespace-nowrap">CV Aksesoris Jaya</td>
+                                        <td class="num font-semibold t-strong whitespace-nowrap">Rp 4,2 jt</td>
+                                        <td><span class="chip chip-ok">Disetujui Admin</span></td>
+                                        <td class="min-w-[130px]"><div class="flex items-center gap-2"><div class="progress progress-thin flex-1"><i style="width:100%"></i></div><span class="text-[11px] num t-muted">100%</span></div></td>
+                                        <td class="t-muted whitespace-nowrap">09 Des 2026</td>
+                                        <td><span class="status status-ok"><span class="dot"></span>Selesai</span></td>
+                                        <td class="text-right"><button type="button" class="icon-btn" data-toast="Membuka PO-2026-0146" aria-label="Buka PO"><i data-lucide="more-horizontal" class="w-4 h-4"></i></button></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="cell-strong num whitespace-nowrap">PO-2026-0145</td>
+                                        <td class="whitespace-nowrap">PT Prima Benang</td>
+                                        <td class="num font-semibold t-strong whitespace-nowrap">Rp 12,6 jt</td>
+                                        <td><span class="chip chip-ok">Disetujui Direksi</span></td>
+                                        <td class="min-w-[130px]"><div class="flex items-center gap-2"><div class="progress progress-thin flex-1"><i style="width:60%"></i></div><span class="text-[11px] num t-muted">60%</span></div></td>
+                                        <td class="t-muted whitespace-nowrap">14 Des 2026</td>
+                                        <td><span class="status status-info"><span class="dot"></span>Parsial</span></td>
+                                        <td class="text-right"><button type="button" class="icon-btn" data-toast="Membuka PO-2026-0145" aria-label="Buka PO"><i data-lucide="more-horizontal" class="w-4 h-4"></i></button></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="cell-strong num whitespace-nowrap">PO-2026-0144</td>
+                                        <td class="whitespace-nowrap">PT Sinar Tekstil</td>
+                                        <td class="num font-semibold t-strong whitespace-nowrap">Rp 38,4 jt</td>
+                                        <td><span class="chip chip-ok">Disetujui Direksi</span></td>
+                                        <td class="min-w-[130px]"><div class="flex items-center gap-2"><div class="progress progress-thin flex-1"><i style="width:100%"></i></div><span class="text-[11px] num t-muted">100%</span></div></td>
+                                        <td class="t-muted whitespace-nowrap">06 Des 2026</td>
+                                        <td><span class="status status-ok"><span class="dot"></span>Selesai</span></td>
+                                        <td class="text-right"><button type="button" class="icon-btn" data-toast="Membuka PO-2026-0144" aria-label="Buka PO"><i data-lucide="more-horizontal" class="w-4 h-4"></i></button></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="cell-strong num whitespace-nowrap">PO-2026-0143</td>
+                                        <td class="whitespace-nowrap">UD Kain Nusantara</td>
+                                        <td class="num font-semibold t-strong whitespace-nowrap">Rp 6,8 jt</td>
+                                        <td><span class="chip chip-ok">Disetujui Direksi</span></td>
+                                        <td class="min-w-[130px]"><div class="flex items-center gap-2"><div class="progress progress-thin flex-1"><i style="width:25%"></i></div><span class="text-[11px] num t-muted">25%</span></div></td>
+                                        <td class="t-muted whitespace-nowrap">16 Des 2026</td>
+                                        <td><span class="status status-info"><span class="dot"></span>Parsial</span></td>
+                                        <td class="text-right"><button type="button" class="icon-btn" data-toast="Membuka PO-2026-0143" aria-label="Buka PO"><i data-lucide="more-horizontal" class="w-4 h-4"></i></button></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="cell-strong num whitespace-nowrap">PO-2026-0142</td>
+                                        <td class="whitespace-nowrap">CV Tekstil Mandiri</td>
+                                        <td class="num font-semibold t-strong whitespace-nowrap">Rp 3,1 jt</td>
+                                        <td><span class="chip chip-ok">Disetujui Admin</span></td>
+                                        <td class="min-w-[130px]"><div class="flex items-center gap-2"><div class="progress progress-thin flex-1"><i style="width:0%"></i></div><span class="text-[11px] num t-muted">0%</span></div></td>
+                                        <td class="t-muted whitespace-nowrap">20 Des 2026</td>
+                                        <td><span class="status status-muted"><span class="dot"></span>Dikonfirmasi</span></td>
+                                        <td class="text-right"><button type="button" class="icon-btn" data-toast="Membuka PO-2026-0142" aria-label="Buka PO"><i data-lucide="more-horizontal" class="w-4 h-4"></i></button></td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Panel: Penerimaan -->
+                <section data-panel="pengadaan:penerimaan" hidden class="flex flex-col gap-4">
+                    <div class="card p-5 sm:p-6">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                            <div>
+                                <h2 class="display text-base font-bold t-strong">Penerimaan Barang</h2>
+                                <p class="text-xs t-muted mt-0.5">Goods receipt bertahap dengan pencatatan defect</p>
+                            </div>
+                            <button type="button" class="btn btn-soft btn-sm" data-toast="Membuka form penerimaan"><i data-lucide="package" class="w-3.5 h-3.5"></i> Terima Barang</button>
+                        </div>
+                        <div class="table-wrap">
+                            <table class="data">
+                                <thead><tr><th>No. GR</th><th>PO</th><th>Vendor</th><th>Diterima</th><th>Defect</th><th>Selisih</th><th>Toleransi</th><th>Status</th></tr></thead>
+                                <tbody>
+                                    <tr><td class="cell-strong num whitespace-nowrap">GR-2026-0203</td><td class="num t-muted">PO-0144</td><td class="whitespace-nowrap">PT Sinar Tekstil</td><td class="num">1.200 m</td><td class="num t-muted">0</td><td class="num">0 m</td><td><span class="chip chip-ok">Dalam batas</span></td><td><span class="status status-info"><span class="dot"></span>Parsial</span></td></tr>
+                                    <tr><td class="cell-strong num whitespace-nowrap">GR-2026-0202</td><td class="num t-muted">PO-0145</td><td class="whitespace-nowrap">PT Prima Benang</td><td class="num">720 cone</td><td class="num" style="color:var(--warn)">6 cone</td><td class="num">-8 cone</td><td><span class="chip chip-warn">1,1%</span></td><td><span class="status status-info"><span class="dot"></span>Parsial</span></td></tr>
+                                    <tr><td class="cell-strong num whitespace-nowrap">GR-2026-0201</td><td class="num t-muted">PO-0146</td><td class="whitespace-nowrap">CV Aksesoris Jaya</td><td class="num">1.500 pcs</td><td class="num t-muted">0</td><td class="num">0 pcs</td><td><span class="chip chip-ok">Dalam batas</span></td><td><span class="status status-ok"><span class="dot"></span>Selesai</span></td></tr>
+                                    <tr><td class="cell-strong num whitespace-nowrap">GR-2026-0200</td><td class="num t-muted">PO-0143</td><td class="whitespace-nowrap">UD Kain Nusantara</td><td class="num">210 m</td><td class="num t-muted">0</td><td class="num">-4 m</td><td><span class="chip chip-warn">1,9%</span></td><td><span class="status status-info"><span class="dot"></span>Parsial</span></td></tr>
+                                    <tr><td class="cell-strong num whitespace-nowrap">GR-2026-0199</td><td class="num t-muted">PO-0141</td><td class="whitespace-nowrap">PT Sinar Tekstil</td><td class="num">960 m</td><td class="num" style="color:var(--bad)">42 m</td><td class="num">-42 m</td><td><span class="chip chip-bad">4,4%</span></td><td><span class="status status-bad"><span class="dot"></span>Perlu klaim</span></td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <div class="card p-5">
+                            <p class="text-[11px] font-semibold uppercase tracking-wide t-muted">Diterima bulan ini</p>
+                            <p class="display text-2xl font-bold t-strong num mt-2">4.320 m</p>
+                            <p class="text-[11px] t-muted mt-1">dari 9 penerimaan</p>
+                        </div>
+                        <div class="card p-5">
+                            <p class="text-[11px] font-semibold uppercase tracking-wide t-muted">Defect rate</p>
+                            <p class="display text-2xl font-bold num mt-2" style="color:var(--warn)">1,4%</p>
+                            <p class="text-[11px] t-muted mt-1">48 m kain cacat</p>
+                        </div>
+                        <div class="card p-5">
+                            <p class="text-[11px] font-semibold uppercase tracking-wide t-muted">PO menunggu penutupan</p>
+                            <p class="display text-2xl font-bold t-strong num mt-2">5</p>
+                            <p class="text-[11px] t-muted mt-1">belum lunas diterima</p>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Panel: Vendor -->
+                <section data-panel="pengadaan:vendor" hidden>
+                    <div class="card p-5 sm:p-6">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                            <div>
+                                <h2 class="display text-base font-bold t-strong">Master Vendor</h2>
+                                <p class="text-xs t-muted mt-0.5">CRUD vendor · dipakai saat membuat PO</p>
+                            </div>
+                            <button type="button" class="btn btn-soft btn-sm" data-toast="Membuka form vendor baru"><i data-lucide="plus" class="w-3.5 h-3.5"></i> Vendor</button>
+                        </div>
+                        <div class="table-wrap">
+                            <table class="data">
+                                <thead><tr><th>Vendor</th><th>Kategori</th><th>Kontak</th><th>PO aktif</th><th>Ketepatan kirim</th><th>Rating</th></tr></thead>
+                                <tbody>
+                                    <tr><td class="cell-strong whitespace-nowrap">PT Sinar Tekstil</td><td><span class="chip chip-neutral">Kain</span></td><td class="t-muted">021-555-0147</td><td class="num">3</td><td><span class="status status-ok"><span class="dot"></span>96%</span></td><td><span class="chip chip-ok">A</span></td></tr>
+                                    <tr><td class="cell-strong whitespace-nowrap">PT Prima Benang</td><td><span class="chip chip-neutral">Aksesoris</span></td><td class="t-muted">021-555-0198</td><td class="num">2</td><td><span class="status status-ok"><span class="dot"></span>92%</span></td><td><span class="chip chip-ok">A</span></td></tr>
+                                    <tr><td class="cell-strong whitespace-nowrap">CV Aksesoris Jaya</td><td><span class="chip chip-neutral">Aksesoris</span></td><td class="t-muted">022-555-0210</td><td class="num">1</td><td><span class="status status-warn"><span class="dot"></span>84%</span></td><td><span class="chip chip-warn">B</span></td></tr>
+                                    <tr><td class="cell-strong whitespace-nowrap">UD Kain Nusantara</td><td><span class="chip chip-neutral">Kain</span></td><td class="t-muted">0274-555-0112</td><td class="num">2</td><td><span class="status status-ok"><span class="dot"></span>90%</span></td><td><span class="chip chip-ok">A</span></td></tr>
+                                    <tr><td class="cell-strong whitespace-nowrap">CV Tekstil Mandiri</td><td><span class="chip chip-neutral">Kain</span></td><td class="t-muted">031-555-0176</td><td class="num">1</td><td><span class="status status-bad"><span class="dot"></span>68%</span></td><td><span class="chip chip-bad">C</span></td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+            </main>
+        </div>
+    </div>
+
+    <!-- Modal buat PO -->
+    <div id="poModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="poTitle">
+        <div class="modal-panel modal-panel-lg">
+            <div class="flex items-start justify-between gap-4 mb-4">
+                <div>
+                    <h3 id="poTitle" class="display text-lg font-bold t-strong">Buat Purchase Order</h3>
+                    <p class="text-xs t-muted mt-0.5">PO di atas Rp 5.000.000 otomatis masuk antrean Direksi.</p>
+                </div>
+                <button type="button" class="icon-btn" data-close-modal aria-label="Tutup"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <form class="space-y-4" onsubmit="event.preventDefault(); closeModal('poModal'); showToast('PO dibuat dan diajukan sesuai ambang approval', 'ok');">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div><label class="label" for="poVendor">Vendor</label><select id="poVendor" class="select"><option>PT Sinar Tekstil</option><option>PT Prima Benang</option><option>CV Aksesoris Jaya</option><option>UD Kain Nusantara</option></select></div>
+                    <div><label class="label" for="poDate">Tanggal PO</label><input id="poDate" type="date" class="input" value="2026-12-11"></div>
+                </div>
+
+                <div class="subcard p-3">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-xs font-semibold t-strong">Item</span>
+                        <button type="button" class="btn btn-soft btn-xs" data-toast="Menambah baris item"><i data-lucide="plus" class="w-3 h-3"></i> Baris</button>
+                    </div>
+                    <div class="table-wrap">
+                        <table class="data">
+                            <thead><tr><th>Item</th><th>Qty</th><th>Satuan</th><th class="text-right">Harga</th></tr></thead>
+                            <tbody>
+                                <tr>
+                                    <td class="cell-strong">Kain Drill Navy</td>
+                                    <td class="num">400</td>
+                                    <td>meter</td>
+                                    <td class="text-right num">Rp 45.000</td>
+                                </tr>
+                                <tr>
+                                    <td class="cell-strong">Cotton Combed 30s</td>
+                                    <td class="num">200</td>
+                                    <td>meter</td>
+                                    <td class="text-right num">Rp 38.000</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center gap-2">
+                        <span class="text-[11px] t-muted">Total</span>
+                        <span class="display text-xl font-bold t-strong num">Rp 25,6 jt</span>
+                    </div>
+                    <span class="chip chip-warn">Perlu approval Direksi</span>
+                </div>
+
+                <div><label class="label" for="poNote">Catatan</label><textarea id="poNote" class="input input-lg" rows="2" placeholder="Instruksi pengiriman, termin, dsb."></textarea></div>
+
+                <div class="flex items-center justify-end gap-2">
+                    <button type="button" class="btn btn-soft btn-sm" data-close-modal>Batal</button>
+                    <button type="submit" class="btn btn-ink btn-sm"><i data-lucide="send" class="w-3.5 h-3.5"></i> Buat &amp; Ajukan</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="assets/shell.js"></script>
+</body>
+</html>

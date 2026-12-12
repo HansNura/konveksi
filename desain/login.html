@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="light dark">
+    <title>Masuk · Konveksi ERP</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <script src="assets/theme.js"></script>
+    <link rel="stylesheet" href="assets/shell.css">
+</head>
+<body class="font-sans antialiased min-h-screen flex items-center justify-center p-4 sm:p-6">
+
+    <div class="w-full max-w-5xl grid lg:grid-cols-2 gap-5">
+
+        <!-- Panel brand -->
+        <section class="hidden lg:flex flex-col justify-between rounded-3xl p-8 text-white relative overflow-hidden" style="background:linear-gradient(155deg,#232327 0%,#141416 55%,#0d0d0f 100%)">
+            <div class="absolute -top-20 -right-16 w-64 h-64 rounded-full pointer-events-none" style="background:radial-gradient(circle,rgba(241,90,41,.35),transparent 68%)"></div>
+            <div class="absolute -bottom-24 -left-20 w-72 h-72 rounded-full pointer-events-none" style="background:radial-gradient(circle,rgba(255,120,78,.18),transparent 70%)"></div>
+
+            <div class="relative">
+                <div class="flex items-center gap-3">
+                    <span class="w-10 h-10 rounded-full grid place-items-center shadow-sm" style="background:linear-gradient(135deg,#E64819,#FF7648)">
+                        <i data-lucide="scissors" class="w-4 h-4 text-white"></i>
+                    </span>
+                    <div class="leading-none">
+                        <p class="display text-lg font-bold tracking-tight">Konveksi</p>
+                        <p class="text-[10px] text-white/50 mt-1">ERP Operasional</p>
+                    </div>
+                </div>
+
+                <h1 class="display text-3xl font-bold leading-tight mt-14">Operasional konveksi,<br>satu alur yang utuh.</h1>
+                <p class="text-sm text-white/60 mt-3 max-w-sm">Presensi, payroll, inventori tiga gudang, SPK, dan pengiriman — semuanya terhubung dan tercatat.</p>
+
+                <ul class="mt-8 space-y-3 text-[13px] text-white/75">
+                    <li class="flex items-center gap-2.5"><span class="w-5 h-5 rounded-full grid place-items-center bg-white/10"><i data-lucide="check" class="w-3 h-3"></i></span> Payroll berbasis jenjang &amp; upah borongan</li>
+                    <li class="flex items-center gap-2.5"><span class="w-5 h-5 rounded-full grid place-items-center bg-white/10"><i data-lucide="check" class="w-3 h-3"></i></span> Rekonsiliasi kain per SPK</li>
+                    <li class="flex items-center gap-2.5"><span class="w-5 h-5 rounded-full grid place-items-center bg-white/10"><i data-lucide="check" class="w-3 h-3"></i></span> Jejak audit append-only</li>
+                </ul>
+            </div>
+
+            <div class="relative grid grid-cols-3 gap-3 mt-12">
+                <div class="rounded-2xl p-3 bg-white/[0.06] border border-white/10">
+                    <p class="display text-xl font-bold num">158</p>
+                    <p class="text-[10px] text-white/50 mt-0.5">pegawai aktif</p>
+                </div>
+                <div class="rounded-2xl p-3 bg-white/[0.06] border border-white/10">
+                    <p class="display text-xl font-bold num">3</p>
+                    <p class="text-[10px] text-white/50 mt-0.5">gudang</p>
+                </div>
+                <div class="rounded-2xl p-3 bg-white/[0.06] border border-white/10">
+                    <p class="display text-xl font-bold num">24</p>
+                    <p class="text-[10px] text-white/50 mt-0.5">SPK berjalan</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- Panel form -->
+        <section class="card p-6 sm:p-8 flex flex-col justify-center">
+            <div class="flex items-center gap-2.5 lg:hidden mb-6">
+                <span class="w-9 h-9 rounded-full grid place-items-center text-white shadow-sm" style="background:linear-gradient(135deg,#E64819,#FF7648)">
+                    <i data-lucide="scissors" class="w-4 h-4"></i>
+                </span>
+                <div class="leading-none">
+                    <p class="display text-base font-bold t-strong">Konveksi</p>
+                    <p class="text-[10px] t-muted mt-0.5">ERP Operasional</p>
+                </div>
+            </div>
+
+            <div>
+                <h2 class="display text-2xl font-bold t-strong">Masuk ke akun</h2>
+                <p class="text-sm t-muted mt-1">Gunakan akun yang diberikan admin.</p>
+            </div>
+
+            <form class="mt-6 space-y-4" onsubmit="event.preventDefault(); window.location.href='index.html';">
+                <div>
+                    <label class="label" for="username">Nama pengguna</label>
+                    <div class="relative">
+                        <i data-lucide="users" class="w-4 h-4 t-muted absolute left-4 top-1/2 -translate-y-1/2"></i>
+                        <input id="username" type="text" class="input pl-11" placeholder="admin_konveksi" autocomplete="username" required>
+                    </div>
+                </div>
+
+                <div>
+                    <div class="flex items-center justify-between">
+                        <label class="label" for="password">Kata sandi</label>
+                        <a href="#" class="text-[11px] font-semibold mb-1" style="color:var(--brand)" onclick="event.preventDefault()">Lupa sandi?</a>
+                    </div>
+                    <div class="relative">
+                        <i data-lucide="lock" class="w-4 h-4 t-muted absolute left-4 top-1/2 -translate-y-1/2"></i>
+                        <input id="password" type="password" class="input pl-11 pr-11" placeholder="••••••••" autocomplete="current-password" required>
+                        <button type="button" id="togglePw" class="absolute right-1.5 top-1/2 -translate-y-1/2 icon-btn" aria-label="Tampilkan kata sandi">
+                            <i data-lucide="eye" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <label class="flex items-center gap-2 text-[12px] t-body cursor-pointer">
+                    <input type="checkbox" class="rounded border-gray-300">
+                    Ingat saya di perangkat ini
+                </label>
+
+                <button type="submit" class="btn btn-ink w-full">
+                    <i data-lucide="check" class="w-4 h-4"></i> Masuk
+                </button>
+            </form>
+
+            <div class="flex items-center gap-3 my-5">
+                <span class="divider flex-1"></span>
+                <span class="text-[10px] font-semibold uppercase tracking-wide t-muted">Akun demo</span>
+                <span class="divider flex-1"></span>
+            </div>
+
+            <div class="flex flex-wrap gap-2">
+                <button type="button" class="btn btn-soft btn-xs" onclick="fill('admin_konveksi')">admin_konveksi</button>
+                <button type="button" class="btn btn-soft btn-xs" onclick="fill('admin_gudang')">admin_gudang</button>
+                <button type="button" class="btn btn-soft btn-xs" onclick="fill('admin_absensi')">admin_absensi</button>
+                <button type="button" class="btn btn-soft btn-xs" onclick="fill('gudang')">gudang</button>
+                <button type="button" class="btn btn-soft btn-xs" onclick="fill('mandor')">mandor</button>
+                <button type="button" class="btn btn-soft btn-xs" onclick="fill('direksi')">direksi</button>
+            </div>
+            <p class="text-[11px] t-muted mt-2">Sandi semua akun demo: <span class="font-semibold t-body">password</span></p>
+
+            <div class="mt-6 pt-4 border-t flex items-center justify-between gap-2" style="border-color:var(--border)">
+                <p class="text-[11px] t-muted">Butuh bantuan? Hubungi admin.</p>
+                <a href="index.html" class="text-[11px] font-semibold" style="color:var(--brand)">Lihat dashboard →</a>
+            </div>
+        </section>
+    </div>
+
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        lucide.createIcons();
+
+        function fill(user) {
+            document.getElementById('username').value = user;
+            document.getElementById('password').value = 'password';
+            document.getElementById('username').focus();
+        }
+
+        var toggle = document.getElementById('togglePw');
+        toggle.addEventListener('click', function () {
+            var pw = document.getElementById('password');
+            var show = pw.type === 'password';
+            pw.type = show ? 'text' : 'password';
+            toggle.setAttribute('aria-label', show ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi');
+            toggle.style.color = show ? 'var(--brand)' : '';
+        });
+    </script>
+</body>
+</html>

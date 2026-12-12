@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\CashAdvance;
 use App\Models\Employee;
+use App\Models\PayrollConfig;
 use App\Models\SalaryLevelHistory;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -48,15 +49,21 @@ class CashAdvanceController extends Controller
 
         $employee = Employee::with('salaryLevel')->findOrFail($data['employee_id']);
         $base = $this->baseSalary($employee);
+        $maxPrincipalPercent = $this->config('cash_advance_max_percent', 100);
+        $maxInstallmentPercent = $this->config('cash_advance_installment_percent', 25);
 
-        if ($base <= 0 || $data['principal_amount'] > $base) {
-            return back()->withErrors(['principal_amount' => 'Plafon kasbon maksimal 1x gaji pokok.']);
+        if ($base <= 0 || $data['principal_amount'] > $base * ($maxPrincipalPercent / 100)) {
+            return back()->withErrors([
+                'principal_amount' => 'Plafon kasbon maksimal '.$maxPrincipalPercent.'% gaji pokok.',
+            ]);
         }
 
         if ($data['payment_method'] === 'CICIL') {
-            $maxInstallment = $base * 0.25;
+            $maxInstallment = $base * ($maxInstallmentPercent / 100);
             if ($data['installment_amount'] <= 0 || $data['installment_amount'] > $maxInstallment) {
-                return back()->withErrors(['installment_amount' => 'Cicilan CICIL harus > 0 dan maksimal 25% gaji pokok.']);
+                return back()->withErrors([
+                    'installment_amount' => 'Cicilan CICIL harus > 0 dan maksimal '.$maxInstallmentPercent.'% gaji pokok.',
+                ]);
             }
         }
 
@@ -87,8 +94,12 @@ class CashAdvanceController extends Controller
         ]);
 
         $base = $this->baseSalary($cashAdvance->employee);
-        if ($cashAdvance->payment_method === 'CICIL' && $data['installment_amount'] > $base * 0.25) {
-            return back()->withErrors(['installment_amount' => 'Cicilan maksimal 25% gaji pokok.']);
+        $maxInstallmentPercent = $this->config('cash_advance_installment_percent', 25);
+
+        if ($cashAdvance->payment_method === 'CICIL' && $data['installment_amount'] > $base * ($maxInstallmentPercent / 100)) {
+            return back()->withErrors([
+                'installment_amount' => 'Cicilan maksimal '.$maxInstallmentPercent.'% gaji pokok.',
+            ]);
         }
 
         $cashAdvance->update([
@@ -119,5 +130,15 @@ class CashAdvanceController extends Controller
         return (float) (SalaryLevelHistory::where('salary_level_id', $employee->salary_level_id)
             ->orderByDesc('effective_date')
             ->value('monthly_amount') ?? 0);
+    }
+
+    private function config(string $key, float $default): float
+    {
+        $value = PayrollConfig::where('config_key', $key)
+            ->where('effective_date', '<=', now()->toDateString())
+            ->orderByDesc('effective_date')
+            ->value('config_value');
+
+        return $value === null ? $default : (float) $value;
     }
 }

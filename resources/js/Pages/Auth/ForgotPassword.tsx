@@ -1,8 +1,6 @@
 import InputError from '@/Components/InputError';
-import PrimaryButton from '@/Components/PrimaryButton';
-import TextInput from '@/Components/TextInput';
 import GuestLayout from '@/Layouts/GuestLayout';
-import { Head, useForm } from '@inertiajs/react';
+import { Head, Link, useForm } from '@inertiajs/react';
 import { FormEventHandler } from 'react';
 
 export default function ForgotPassword({ status }: { status?: string }) {
@@ -12,45 +10,72 @@ export default function ForgotPassword({ status }: { status?: string }) {
 
     const submit: FormEventHandler = (e) => {
         e.preventDefault();
-
         post(route('password.email'));
     };
 
     return (
         <GuestLayout>
-            <Head title="Forgot Password" />
+            <Head title="Lupa Kata Sandi" />
 
-            <div className="mb-4 text-sm text-gray-600">
-                Forgot your password? No problem. Just let us know your email
-                address and we will email you a password reset link that will
-                allow you to choose a new one.
+            <div>
+                <h1 className="display t-strong text-2xl font-bold">
+                    Lupa kata sandi
+                </h1>
+                <p className="t-muted mt-1 text-sm">
+                    Masukkan email akun; kami kirimkan tautan untuk mengatur
+                    sandi baru.
+                </p>
             </div>
 
             {status && (
-                <div className="mb-4 text-sm font-medium text-green-600">
+                <div
+                    className="chip chip-ok mt-4 w-full justify-center"
+                    role="status"
+                >
                     {status}
                 </div>
             )}
 
-            <form onSubmit={submit}>
-                <TextInput
-                    id="email"
-                    type="email"
-                    name="email"
-                    value={data.email}
-                    className="mt-1 block w-full"
-                    isFocused={true}
-                    onChange={(e) => setData('email', e.target.value)}
-                />
-
-                <InputError message={errors.email} className="mt-2" />
-
-                <div className="mt-4 flex items-center justify-end">
-                    <PrimaryButton className="ms-4" disabled={processing}>
-                        Email Password Reset Link
-                    </PrimaryButton>
+            <form onSubmit={submit} className="mt-6 space-y-4">
+                <div>
+                    <label htmlFor="email" className="label">
+                        Email
+                    </label>
+                    <input
+                        id="email"
+                        type="email"
+                        name="email"
+                        value={data.email}
+                        className="input"
+                        autoComplete="username"
+                        autoFocus
+                        required
+                        aria-invalid={!!errors.email}
+                        aria-describedby={
+                            errors.email ? 'email-error' : undefined
+                        }
+                        onChange={(e) => setData('email', e.target.value)}
+                    />
+                    <InputError id="email-error" message={errors.email} />
                 </div>
+
+                <button
+                    type="submit"
+                    className="btn btn-ink w-full"
+                    disabled={processing}
+                >
+                    Kirim tautan reset
+                </button>
             </form>
+
+            <div className="mt-4 text-center">
+                <Link
+                    href={route('login')}
+                    className="t-muted text-[12px] font-semibold hover:underline"
+                >
+                    Kembali ke halaman masuk
+                </Link>
+            </div>
         </GuestLayout>
     );
 }

@@ -6,9 +6,11 @@ use App\Models\AttendanceLog;
 use App\Models\CashAdvance;
 use App\Models\DivisionAllowanceRate;
 use App\Models\Employee;
+use App\Models\EmployeeSalaryHistory;
 use App\Models\Payroll;
 use App\Models\PayrollConfig;
 use App\Models\PayrollItem;
+use App\Models\PenaltyRule;
 use App\Models\PieceRateRate;
 use App\Models\SalaryLevelHistory;
 use App\Models\SpkProduction;
@@ -44,6 +46,8 @@ class PayrollCalculator
             $employees = Employee::with(['jobRole', 'salaryLevel', 'workSchedule'])
                 ->where('is_active', true)
                 ->get();
+
+            $this->inferAbsences($employees, $start, $end);
 
             $payroll = Payroll::where('status', 'DRAFT')
                 ->where('period_start', '<=', $end->toDateString())
@@ -95,6 +99,66 @@ class PayrollCalculator
         });
     }
 
+    private function inferAbsences($employees, Carbon $start, Carbon $end): void
+    {
+        $lastDate = $end->copy();
+        if ($lastDate->gt(now()->startOfDay())) {
+            $lastDate = now()->startOfDay();
+        }
+        if ($lastDate->lt($start)) {
+            return;
+        }
+
+        $holidays = WorkCalendar::whereBetween('calendar_date', [$start->toDateString(), $lastDate->toDateString()])
+            ->whereIn('day_type', ['LIBUR', 'CUTI', 'CUTI_BERSAMA'])
+            ->pluck('calendar_date')
+            ->map(fn ($date) => Carbon::parse($date)->toDateString())
+            ->all();
+
+        foreach ($employees as $employee) {
+            $schedule = $employee->workSchedule;
+            if (! $schedule) {
+                continue;
+            }
+
+            $activeDays = $this->activeDays($schedule->active_days ?? []);
+            $cursor = Carbon::parse($employee->hire_date);
+            if ($cursor->lt($start)) {
+                $cursor = $start->copy();
+            }
+            $limit = $lastDate->copy();
+            if ($employee->termination_date) {
+                $termination = Carbon::parse($employee->termination_date);
+                if ($termination->lt($limit)) {
+                    $limit = $termination;
+                }
+            }
+
+            for (; $cursor->lte($limit); $cursor->addDay()) {
+                if (! in_array($cursor->dayOfWeekIso, $activeDays, true)) {
+                    continue;
+                }
+                if (in_array($cursor->toDateString(), $holidays, true)) {
+                    continue;
+                }
+                if (AttendanceLog::where('employee_id', $employee->id)
+                    ->where('log_date', $cursor->toDateString())
+                    ->exists()) {
+                    continue;
+                }
+
+                AttendanceLog::create([
+                    'employee_id' => $employee->id,
+                    'log_date' => $cursor->toDateString(),
+                    'presence_status' => 'ALPA',
+                    'punctuality_status' => null,
+                    'absence_weight' => 1,
+                    'is_inferred' => true,
+                ]);
+            }
+        }
+    }
+
     public function approve(Payroll $payroll, User $approver): Payroll
     {
         if ($payroll->status !== 'SUBMITTED_FOR_APPROVAL') {
@@ -122,6 +186,16 @@ class PayrollCalculator
         });
     }
 
+    private function activeDays(array $days): array
+    {
+        $names = ['senin' => 1, 'selasa' => 2, 'rabu' => 3, 'kamis' => 4, 'jumat' => 5, 'sabtu' => 6, 'minggu' => 7];
+
+        return array_map(
+            fn ($day) => is_numeric($day) ? (int) $day : ($names[strtolower((string) $day)] ?? 0),
+            $days
+        );
+    }
+
     private function calculateItem(Employee $employee, Carbon $start, Carbon $end): array
     {
         $monthlyBase = $this->baseSalary($employee, $end);
@@ -132,7 +206,11 @@ class PayrollCalculator
             ->get();
 
         $hadir = $attendance->whereIn('presence_status', ['HADIR', 'DINAS_LUAR'])->count();
-        $sickRaw = $attendance->where('presence_status', 'SAKIT')->count();
+        $sickRaw = $attendance->whereIn('presence_status', [
+            'SAKIT',
+            'SAKIT_SURAT',
+            'SAKIT_TANPA_SURAT',
+        ])->count();
 
         $allowanceDaily = $this->config('attendance_allowance_daily', $end, 10000);
         $overtimeRate = $this->config('overtime_rate_per_hour', $end, 10000);
@@ -150,16 +228,42 @@ class PayrollCalculator
             default => $monthlyBase,
         };
 
-        $overtimeHours = (float) $attendance->sum('overtime_hours');
+        $overtimeHours = (float) $attendance
+            ->where('overtime_status', 'APPROVED')
+            ->sum('overtime_hours');
         $penaltyPoints = (float) $attendance->sum('penalty_points');
 
         $positionAllowance = $this->positionAllowance($employee, $start, $end);
         $pieceRate = in_array($scheme, ['BORONGAN', 'CAMPURAN'], true)
-            ? $this->pieceRate($employee, $end)
+            ? $this->pieceRate($employee, $start, $end)
             : ['amount' => 0, 'pcs' => 0];
         $attendanceAllowance = in_array($scheme, ['BULANAN', 'CAMPURAN'], true)
             ? $hadir * $allowanceDaily
             : 0;
+
+        $penaltyCodes = $attendance->flatMap(function ($log) {
+            $codes = match ($log->presence_status) {
+                'ALPA' => ['ALPA'],
+                'IZIN' => ['IZIN'],
+                default => [],
+            };
+            if ($log->punctuality_status === 'TERLAMBAT_1') {
+                $codes[] = 'TL1';
+            }
+            if ($log->punctuality_status === 'TERLAMBAT_2') {
+                $codes[] = 'TL2';
+            }
+
+            return $codes;
+        })->unique()->values()->all();
+
+        $allowanceBlocked = $penaltyCodes !== [] && PenaltyRule::where('affects_attendance_allowance', true)
+            ->whereIn('violation_code', $penaltyCodes)
+            ->exists();
+
+        if ($allowanceBlocked) {
+            $attendanceAllowance = 0;
+        }
         $overtimeAmount = $scheme === 'BORONGAN' ? 0 : $overtimeHours * $overtimeRate;
 
         $gross = $base + $attendanceAllowance + $overtimeAmount
@@ -171,6 +275,7 @@ class PayrollCalculator
         $cashAdvance = $this->cashAdvanceDeduction($employee);
 
         $ceiling = $gross * ($ceilingPercent / 100);
+        $penaltyDeduction = min($penaltyDeduction, max(0, $ceiling - $absenceDeduction));
         $cashAdvance = max(0, min($cashAdvance, $ceiling - $absenceDeduction - $penaltyDeduction));
 
         $previousDebt = (float) (PayrollItem::with('payroll')
@@ -213,7 +318,14 @@ class PayrollCalculator
             return (float) $employee->individual_base_salary;
         }
 
-        $history = SalaryLevelHistory::where('salary_level_id', $employee->salary_level_id)
+        $assignment = EmployeeSalaryHistory::where('employee_id', $employee->id)
+            ->where('effective_date', '<=', $end->toDateString())
+            ->orderByDesc('effective_date')
+            ->first();
+
+        $salaryLevelId = $assignment?->salary_level_id ?? $employee->salary_level_id;
+
+        $history = SalaryLevelHistory::where('salary_level_id', $salaryLevelId)
             ->where('effective_date', '<=', $end->toDateString())
             ->orderByDesc('effective_date')
             ->first();
@@ -257,11 +369,14 @@ class PayrollCalculator
         return (float) $rate * ($activeDays / $workDays);
     }
 
-    private function pieceRate(Employee $employee, Carbon $end): array
+    private function pieceRate(Employee $employee, Carbon $start, Carbon $end): array
     {
         $spks = SpkProduction::with('outputs')
             ->where('tailor_employee_id', $employee->id)
-            ->where('issued_date', '<=', $end->toDateString())
+            ->whereBetween('issued_date', [
+                $start->toDateString(),
+                $end->toDateString(),
+            ])
             ->get();
 
         $total = 0;
@@ -269,6 +384,7 @@ class PayrollCalculator
         foreach ($spks as $spk) {
             foreach ($spk->outputs as $output) {
                 $rate = PieceRateRate::where('operation', $output->operation ?? 'JAHIT')
+                    ->where('is_active', true)
                     ->where('effective_date', '<=', $end->toDateString())
                     ->where(fn ($q) => $q->whereNull('item_id')->orWhere('item_id', $output->item_id))
                     ->where(fn ($q) => $q->whereNull('size')->orWhere('size', $output->size))
@@ -357,7 +473,7 @@ class PayrollCalculator
         };
 
         foreach ($attendance as $log) {
-            if ($log->presence_status === 'SAKIT') {
+            if (in_array($log->presence_status, ['SAKIT', 'SAKIT_SURAT', 'SAKIT_TANPA_SURAT'], true)) {
                 $date = Carbon::parse($log->log_date);
                 if ($previous && $previous->diffInDays($date) !== 1) {
                     $flushSick();

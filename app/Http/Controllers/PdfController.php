@@ -2,14 +2,20 @@
 
 namespace App\Http\Controllers;
 
+use App\Jobs\GeneratePayrollSlipZip;
 use App\Models\DeliveryOrder;
 use App\Models\Payroll;
 use App\Models\PayrollItem;
 use App\Models\PurchaseOrder;
 use App\Models\SpkProduction;
 use App\Services\AuditLogger;
+use App\Services\PayrollSlipZipService;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Storage;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class PdfController extends Controller
 {
@@ -27,6 +33,50 @@ class PdfController extends Controller
             'item' => $item,
             'employee' => $item->employee,
         ])->download('slip-'.$item->employee?->nip.'.pdf');
+    }
+
+    public function payrollBulk(
+        Request $request,
+        Payroll $payroll,
+        AuditLogger $audit,
+        PayrollSlipZipService $zipService
+    ): BinaryFileResponse|RedirectResponse {
+        if (! in_array($payroll->status, ['APPROVED', 'PAID'], true)) {
+            abort(404);
+        }
+
+        $count = $payroll->items()->count();
+
+        if ($count > 50) {
+            GeneratePayrollSlipZip::dispatch($payroll->id, $request->user()->id);
+            $audit->log('EXPORT', 'PAYROLL', (string) $payroll->id, [
+                'type' => 'payslip_zip_queued',
+                'items' => $count,
+            ]);
+
+            return back()->with(
+                'success',
+                'ZIP slip sedang diproses di latar belakang. Notifikasi akan muncul setelah selesai.'
+            );
+        }
+
+        $relative = $zipService->build($payroll);
+        $audit->log('EXPORT', 'PAYROLL', (string) $payroll->id, ['type' => 'payslip_zip']);
+        $safeNumber = str_replace(['/', '\\'], '-', $payroll->payroll_number);
+
+        return response()
+            ->download(Storage::disk('local')->path($relative), 'slip-'.$safeNumber.'.zip')
+            ->deleteFileAfterSend();
+    }
+
+    public function downloadSlipZip(Request $request, Payroll $payroll): BinaryFileResponse
+    {
+        $file = basename((string) $request->query('file'));
+        $path = Storage::disk('local')->path('payroll-slips/'.$file);
+
+        abort_unless(str_starts_with($file, 'slip-') && file_exists($path), 404);
+
+        return response()->download($path, $file);
     }
 
     public function purchaseOrder(PurchaseOrder $purchaseOrder, AuditLogger $audit): Response

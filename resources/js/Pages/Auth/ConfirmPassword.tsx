@@ -1,7 +1,4 @@
 import InputError from '@/Components/InputError';
-import InputLabel from '@/Components/InputLabel';
-import PrimaryButton from '@/Components/PrimaryButton';
-import TextInput from '@/Components/TextInput';
 import GuestLayout from '@/Layouts/GuestLayout';
 import { Head, useForm } from '@inertiajs/react';
 import { FormEventHandler } from 'react';
@@ -13,7 +10,6 @@ export default function ConfirmPassword() {
 
     const submit: FormEventHandler = (e) => {
         e.preventDefault();
-
         post(route('password.confirm'), {
             onFinish: () => reset('password'),
         });
@@ -21,35 +17,47 @@ export default function ConfirmPassword() {
 
     return (
         <GuestLayout>
-            <Head title="Confirm Password" />
+            <Head title="Konfirmasi Kata Sandi" />
 
-            <div className="mb-4 text-sm text-gray-600">
-                This is a secure area of the application. Please confirm your
-                password before continuing.
+            <div>
+                <h1 className="display t-strong text-2xl font-bold">
+                    Konfirmasi kata sandi
+                </h1>
+                <p className="t-muted mt-1 text-sm">
+                    Area ini terlindungi. Masukkan sandi untuk melanjutkan.
+                </p>
             </div>
 
-            <form onSubmit={submit}>
-                <div className="mt-4">
-                    <InputLabel htmlFor="password" value="Password" />
-
-                    <TextInput
+            <form onSubmit={submit} className="mt-6 space-y-4">
+                <div>
+                    <label htmlFor="password" className="label">
+                        Kata sandi
+                    </label>
+                    <input
                         id="password"
                         type="password"
                         name="password"
                         value={data.password}
-                        className="mt-1 block w-full"
-                        isFocused={true}
+                        className="input"
+                        autoComplete="current-password"
+                        autoFocus
+                        required
+                        aria-invalid={!!errors.password}
+                        aria-describedby={
+                            errors.password ? 'password-error' : undefined
+                        }
                         onChange={(e) => setData('password', e.target.value)}
                     />
-
-                    <InputError message={errors.password} className="mt-2" />
+                    <InputError id="password-error" message={errors.password} />
                 </div>
 
-                <div className="mt-4 flex items-center justify-end">
-                    <PrimaryButton className="ms-4" disabled={processing}>
-                        Confirm
-                    </PrimaryButton>
-                </div>
+                <button
+                    type="submit"
+                    className="btn btn-ink w-full"
+                    disabled={processing}
+                >
+                    Konfirmasi
+                </button>
             </form>
         </GuestLayout>
     );

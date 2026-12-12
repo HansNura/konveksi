@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="light dark">
+    <title>Presensi · Konveksi ERP</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <script src="assets/theme.js"></script>
+    <link rel="stylesheet" href="assets/shell.css">
+</head>
+<body class="font-sans antialiased" data-page="presensi">
+    <a href="#content" class="sr-only focus:not-sr-only focus:absolute focus:z-[100] focus:top-3 focus:left-3 focus:btn focus:btn-ink">Lewati ke konten</a>
+
+    <div class="min-h-screen max-w-[1440px] mx-auto p-3 sm:p-5 lg:p-6 flex flex-col gap-5 sm:gap-6">
+        <header id="topbar" class="flex flex-wrap items-center gap-2.5 justify-between"></header>
+
+        <div class="flex flex-col md:flex-row gap-5 sm:gap-6 items-start">
+            <aside id="rail" class="w-full md:w-auto flex md:flex-col justify-between items-center gap-3 shrink-0"></aside>
+
+            <main id="content" class="flex-1 w-full min-w-0 flex flex-col gap-5 sm:gap-6 fade-up">
+
+                <!-- Page header -->
+                <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+                    <div>
+                        <div class="flex items-center gap-2 text-xs t-muted mb-2">
+                            <i data-lucide="calendar-check" class="w-3.5 h-3.5"></i>
+                            <span>SDM</span><span>/</span><span class="t-body">Presensi</span>
+                        </div>
+                        <h1 class="display text-2xl sm:text-3xl font-bold t-strong">Presensi</h1>
+                        <p class="text-sm t-muted mt-1">Desember 2026 · Shift pagi 07:00–15:00 · 158 pegawai aktif</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="button" class="btn btn-soft btn-sm" data-toast="Template impor CSV diunduh">
+                            <i data-lucide="download" class="w-3.5 h-3.5"></i> Unduh Template
+                        </button>
+                        <button type="button" class="btn btn-ink btn-sm" data-goto-tab="presensi:impor">
+                            <i data-lucide="upload" class="w-3.5 h-3.5"></i> Impor Berkas
+                        </button>
+                    </div>
+                </div>
+
+                <!-- KPI ringkas -->
+                <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
+                    <div class="card p-4">
+                        <div class="flex items-center justify-between">
+                            <span class="text-[11px] font-semibold uppercase tracking-wide t-muted">Hadir</span>
+                            <span class="w-1.5 h-1.5 rounded-full" style="background:var(--ok)"></span>
+                        </div>
+                        <p class="display text-2xl font-bold t-strong num mt-2" data-count="142" data-decimals="0">142</p>
+                        <p class="text-[11px] t-muted mt-0.5">89,9% dari total</p>
+                    </div>
+                    <div class="card p-4">
+                        <div class="flex items-center justify-between">
+                            <span class="text-[11px] font-semibold uppercase tracking-wide t-muted">Terlambat</span>
+                            <span class="w-1.5 h-1.5 rounded-full" style="background:var(--warn)"></span>
+                        </div>
+                        <p class="display text-2xl font-bold t-strong num mt-2" data-count="9" data-decimals="0">9</p>
+                        <p class="text-[11px] t-muted mt-0.5">tetap dapat tunjangan hadir</p>
+                    </div>
+                    <div class="card p-4">
+                        <div class="flex items-center justify-between">
+                            <span class="text-[11px] font-semibold uppercase tracking-wide t-muted">Izin / Sakit</span>
+                            <span class="w-1.5 h-1.5 rounded-full" style="background:var(--info)"></span>
+                        </div>
+                        <p class="display text-2xl font-bold t-strong num mt-2" data-count="6" data-decimals="0">6</p>
+                        <p class="text-[11px] t-muted mt-0.5">3 surat terlampir</p>
+                    </div>
+                    <div class="card p-4">
+                        <div class="flex items-center justify-between">
+                            <span class="text-[11px] font-semibold uppercase tracking-wide t-muted">Alpa</span>
+                            <span class="w-1.5 h-1.5 rounded-full" style="background:var(--bad)"></span>
+                        </div>
+                        <p class="display text-2xl font-bold t-strong num mt-2" data-count="1" data-decimals="0">1</p>
+                        <p class="text-[11px] t-muted mt-0.5">perlu konfirmasi</p>
+                    </div>
+                    <div class="card p-4 col-span-2 md:col-span-1">
+                        <div class="flex items-center justify-between">
+                            <span class="text-[11px] font-semibold uppercase tracking-wide t-muted">Lembur</span>
+                            <span class="w-1.5 h-1.5 rounded-full" style="background:var(--violet)"></span>
+                        </div>
+                        <p class="display text-2xl font-bold t-strong num mt-2"><span data-count="27,5" data-decimals="1">27,5</span> <span class="text-xs font-semibold t-muted">jam</span></p>
+                        <p class="text-[11px] t-muted mt-0.5">Rp 10.000 / jam flat</p>
+                    </div>
+                </div>
+
+                <!-- Tabs -->
+                <div class="flex items-center justify-between gap-3 flex-wrap">
+                    <div class="pill p-1.5 inline-flex gap-1 overflow-x-auto no-scrollbar max-w-full" data-tabs="presensi" role="tablist" aria-label="Tampilan presensi">
+                        <button type="button" class="tab active" data-tab="harian" role="tab" aria-selected="true">Harian</button>
+                        <button type="button" class="tab" data-tab="rekap" role="tab" aria-selected="false">Rekap Bulanan</button>
+                        <button type="button" class="tab" data-tab="impor" role="tab" aria-selected="false">Impor Berkas</button>
+                    </div>
+                    <button type="button" class="btn btn-soft btn-sm" data-open-modal="presensiModal">
+                        <i data-lucide="plus" class="w-3.5 h-3.5"></i> Tambah Manual
+                    </button>
+                </div>
+
+                <!-- Panel: Harian -->
+                <section data-panel="presensi:harian" class="flex flex-col gap-4">
+                    <div class="subcard p-3.5 flex items-start gap-2.5">
+                        <i data-lucide="info" class="w-4 h-4 shrink-0 mt-0.5" style="color:var(--info)"></i>
+                        <p class="text-[12px] t-body">
+                            <span class="font-semibold t-strong">Status kehadiran dipisah dari ketepatan waktu.</span>
+                            Pegawai yang terlambat tetap berstatus <span class="font-semibold">Hadir</span> dan berhak atas tunjangan hadir; denda dihitung dari poin keterlambatan.
+                        </p>
+                    </div>
+
+                    <div class="card p-5 sm:p-6">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                            <div>
+                                <h2 class="display text-base font-bold t-strong">Presensi Harian</h2>
+                                <p class="text-xs t-muted mt-0.5">Selasa, 11 Desember 2026</p>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <div class="relative flex-1 sm:w-56">
+                                    <i data-lucide="search" class="w-3.5 h-3.5 t-muted absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                                    <input type="text" class="input pl-9" placeholder="Cari pegawai / divisi…" data-filter="#presensiTable" aria-label="Cari presensi">
+                                </div>
+                                <select class="select w-auto" aria-label="Filter divisi">
+                                    <option>Semua divisi</option>
+                                    <option>Cutting</option>
+                                    <option>Jahit</option>
+                                    <option>Finishing</option>
+                                    <option>Persiapan</option>
+                                    <option>Maklun</option>
+                                    <option>QC</option>
+                                </select>
+                                <button type="button" class="btn btn-soft btn-sm" data-toast="Ekspor presensi harian ke XLSX">
+                                    <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="table-wrap">
+                            <table class="data" id="presensiTable">
+                                <thead>
+                                    <tr>
+                                        <th>Pegawai</th>
+                                        <th>Divisi</th>
+                                        <th>Jadwal</th>
+                                        <th>Masuk</th>
+                                        <th>Keluar</th>
+                                        <th>Kehadiran</th>
+                                        <th>Ketepatan waktu</th>
+                                        <th>Lembur</th>
+                                        <th class="text-right">Poin</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td class="whitespace-nowrap">
+                                            <div class="flex items-center gap-2.5">
+                                                <span class="avatar avatar-ok w-8 h-8">SA</span>
+                                                <span><span class="block font-semibold t-strong">Siti Aminah</span><span class="block text-[11px] t-muted num">KRY-0041</span></span>
+                                            </div>
+                                        </td>
+                                        <td>Cutting</td>
+                                        <td class="num whitespace-nowrap">07:00–15:00</td>
+                                        <td class="num">06:52</td>
+                                        <td class="num">15:04</td>
+                                        <td><span class="chip chip-ok">Hadir</span></td>
+                                        <td><span class="status status-ok"><span class="dot"></span>Tepat</span></td>
+                                        <td class="t-muted">—</td>
+                                        <td class="text-right num font-semibold t-strong">0</td>
+                                    </tr>
+                                    <tr>
+                                        <td class="whitespace-nowrap">
+                                            <div class="flex items-center gap-2.5">
+                                                <span class="avatar avatar-info w-8 h-8">BS</span>
+                                                <span><span class="block font-semibold t-strong">Budi Santoso</span><span class="block text-[11px] t-muted num">KRY-0057</span></span>
+                                            </div>
+                                        </td>
+                                        <td>Jahit</td>
+                                        <td class="num whitespace-nowrap">07:00–15:00</td>
+                                        <td class="num">07:12</td>
+                                        <td class="num">15:10</td>
+                                        <td><span class="chip chip-ok">Hadir</span></td>
+                                        <td><span class="status status-warn"><span class="dot"></span>Telat 12 mnt</span></td>
+                                        <td class="num">1,0 jam</td>
+                                        <td class="text-right num font-semibold" style="color:var(--warn)">2</td>
+                                    </tr>
+                                    <tr>
+                                        <td class="whitespace-nowrap">
+                                            <div class="flex items-center gap-2.5">
+                                                <span class="avatar avatar-violet w-8 h-8">RW</span>
+                                                <span><span class="block font-semibold t-strong">Rina Wulandari</span><span class="block text-[11px] t-muted num">KRY-0033</span></span>
+                                            </div>
+                                        </td>
+                                        <td>Finishing</td>
+                                        <td class="num whitespace-nowrap">07:00–15:00</td>
+                                        <td class="num">07:00</td>
+                                        <td class="num">15:00</td>
+                                        <td><span class="chip chip-ok">Hadir</span></td>
+                                        <td><span class="status status-ok"><span class="dot"></span>Tepat</span></td>
+                                        <td class="t-muted">—</td>
+                                        <td class="text-right num font-semibold t-strong">0</td>
+                                    </tr>
+                                    <tr>
+                                        <td class="whitespace-nowrap">
+                                            <div class="flex items-center gap-2.5">
+                                                <span class="avatar w-8 h-8">AP</span>
+                                                <span><span class="block font-semibold t-strong">Agus Prakoso</span><span class="block text-[11px] t-muted num">KRY-0069</span></span>
+                                            </div>
+                                        </td>
+                                        <td>Persiapan</td>
+                                        <td class="num whitespace-nowrap">07:00–15:00</td>
+                                        <td class="t-muted">—</td>
+                                        <td class="t-muted">—</td>
+                                        <td><span class="chip chip-info">Izin</span></td>
+                                        <td class="t-muted">—</td>
+                                        <td class="t-muted">—</td>
+                                        <td class="text-right num font-semibold t-strong">0</td>
+                                    </tr>
+                                    <tr>
+                                        <td class="whitespace-nowrap">
+                                            <div class="flex items-center gap-2.5">
+                                                <span class="avatar avatar-brand w-8 h-8">DL</span>
+                                                <span><span class="block font-semibold t-strong">Dewi Lestari</span><span class="block text-[11px] t-muted num">KRY-0021</span></span>
+                                            </div>
+                                        </td>
+                                        <td>Maklun</td>
+                                        <td class="num whitespace-nowrap">07:00–15:00</td>
+                                        <td class="num">07:05</td>
+                                        <td class="num">16:30</td>
+                                        <td><span class="chip chip-ok">Hadir</span></td>
+                                        <td><span class="status status-warn"><span class="dot"></span>Telat 5 mnt</span></td>
+                                        <td class="num">1,5 jam</td>
+                                        <td class="text-right num font-semibold" style="color:var(--warn)">1</td>
+                                    </tr>
+                                    <tr>
+                                        <td class="whitespace-nowrap">
+                                            <div class="flex items-center gap-2.5">
+                                                <span class="avatar w-8 h-8">HG</span>
+                                                <span><span class="block font-semibold t-strong">Hendra Gunawan</span><span class="block text-[11px] t-muted num">KRY-0088</span></span>
+                                            </div>
+                                        </td>
+                                        <td>Cutting</td>
+                                        <td class="num whitespace-nowrap">07:00–15:00</td>
+                                        <td class="t-muted">—</td>
+                                        <td class="t-muted">—</td>
+                                        <td><span class="chip chip-violet">Sakit</span></td>
+                                        <td class="t-muted">—</td>
+                                        <td class="t-muted">—</td>
+                                        <td class="text-right num font-semibold t-strong">0</td>
+                                    </tr>
+                                    <tr>
+                                        <td class="whitespace-nowrap">
+                                            <div class="flex items-center gap-2.5">
+                                                <span class="avatar avatar-warn w-8 h-8">YM</span>
+                                                <span><span class="block font-semibold t-strong">Yusuf Maulana</span><span class="block text-[11px] t-muted num">KRY-0112</span></span>
+                                            </div>
+                                        </td>
+                                        <td>Jahit</td>
+                                        <td class="num whitespace-nowrap">07:00–15:00</td>
+                                        <td class="num">07:48</td>
+                                        <td class="num">15:00</td>
+                                        <td><span class="chip chip-ok">Hadir</span></td>
+                                        <td><span class="status status-bad"><span class="dot"></span>Telat 48 mnt</span></td>
+                                        <td class="t-muted">—</td>
+                                        <td class="text-right num font-semibold" style="color:var(--bad)">3</td>
+                                    </tr>
+                                    <tr>
+                                        <td class="whitespace-nowrap">
+                                            <div class="flex items-center gap-2.5">
+                                                <span class="avatar avatar-info w-8 h-8">LM</span>
+                                                <span><span class="block font-semibold t-strong">Lina Marlina</span><span class="block text-[11px] t-muted num">KRY-0074</span></span>
+                                            </div>
+                                        </td>
+                                        <td>QC</td>
+                                        <td class="num whitespace-nowrap">07:00–15:00</td>
+                                        <td class="num">06:58</td>
+                                        <td class="num">15:02</td>
+                                        <td><span class="chip chip-ok">Hadir</span></td>
+                                        <td><span class="status status-ok"><span class="dot"></span>Tepat</span></td>
+                                        <td class="t-muted">—</td>
+                                        <td class="text-right num font-semibold t-strong">0</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <div class="flex flex-col sm:flex-row items-center justify-between gap-2 mt-4 text-[11px] t-muted">
+                            <span>Menampilkan 8 dari 158 pegawai</span>
+                            <div class="flex items-center gap-1">
+                                <button type="button" class="btn btn-soft btn-xs" data-toast="Halaman sebelumnya">Sebelumnya</button>
+                                <span class="px-2 font-semibold t-body">1 / 20</span>
+                                <button type="button" class="btn btn-soft btn-xs" data-toast="Halaman berikutnya">Berikutnya</button>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Panel: Rekap -->
+                <section data-panel="presensi:rekap" hidden class="flex flex-col gap-4">
+                    <div class="card p-5 sm:p-6">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                            <div>
+                                <h2 class="display text-base font-bold t-strong">Rekap per Divisi</h2>
+                                <p class="text-xs t-muted mt-0.5">1–11 Desember 2026 · 9 hari kerja</p>
+                            </div>
+                            <button type="button" class="btn btn-soft btn-sm" data-toast="Rekap divisi diekspor">
+                                <i data-lucide="download" class="w-3.5 h-3.5"></i> Ekspor Rekap
+                            </button>
+                        </div>
+                        <div class="table-wrap">
+                            <table class="data">
+                                <thead>
+                                    <tr>
+                                        <th>Divisi</th>
+                                        <th>Pegawai</th>
+                                        <th>Hadir</th>
+                                        <th>Telat</th>
+                                        <th>Izin</th>
+                                        <th>Sakit</th>
+                                        <th>Alpa</th>
+                                        <th>Lembur</th>
+                                        <th class="text-right">Total poin</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr><td class="cell-strong">Cutting</td><td class="num">28</td><td class="num">246</td><td class="num">14</td><td class="num">3</td><td class="num">1</td><td class="num">0</td><td class="num">18 jam</td><td class="text-right num font-semibold">11</td></tr>
+                                    <tr><td class="cell-strong">Jahit</td><td class="num">54</td><td class="num">478</td><td class="num">31</td><td class="num">5</td><td class="num">2</td><td class="num">1</td><td class="num">42 jam</td><td class="text-right num font-semibold" style="color:var(--warn)">24</td></tr>
+                                    <tr><td class="cell-strong">Finishing</td><td class="num">22</td><td class="num">196</td><td class="num">8</td><td class="num">1</td><td class="num">0</td><td class="num">0</td><td class="num">9 jam</td><td class="text-right num font-semibold">6</td></tr>
+                                    <tr><td class="cell-strong">Persiapan</td><td class="num">18</td><td class="num">158</td><td class="num">6</td><td class="num">3</td><td class="num">1</td><td class="num">0</td><td class="num">12 jam</td><td class="text-right num font-semibold">8</td></tr>
+                                    <tr><td class="cell-strong">Maklun</td><td class="num">24</td><td class="num">211</td><td class="num">10</td><td class="num">2</td><td class="num">1</td><td class="num">0</td><td class="num">16 jam</td><td class="text-right num font-semibold">9</td></tr>
+                                    <tr><td class="cell-strong">QC</td><td class="num">12</td><td class="num">108</td><td class="num">2</td><td class="num">0</td><td class="num">0</td><td class="num">0</td><td class="num">4 jam</td><td class="text-right num font-semibold">2</td></tr>
+                                </tbody>
+                                <tfoot>
+                                    <tr>
+                                        <td class="cell-strong">Total</td>
+                                        <td class="num font-semibold t-strong">158</td>
+                                        <td class="num font-semibold t-strong">1.397</td>
+                                        <td class="num font-semibold t-strong">71</td>
+                                        <td class="num font-semibold t-strong">14</td>
+                                        <td class="num font-semibold t-strong">5</td>
+                                        <td class="num font-semibold t-strong">1</td>
+                                        <td class="num font-semibold t-strong">101 jam</td>
+                                        <td class="text-right num font-bold t-strong">60</td>
+                                    </tr>
+                                </tfoot>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                        <div class="card p-5">
+                            <h3 class="text-sm font-bold t-strong mb-3">Insight Keterlambatan</h3>
+                            <div class="space-y-3">
+                                <div>
+                                    <div class="flex items-center justify-between text-[11px] mb-1"><span class="t-body">Jahit</span><span class="font-semibold t-strong num">31 kejadian</span></div>
+                                    <div class="progress progress-thin"><i style="width:44%"></i></div>
+                                </div>
+                                <div>
+                                    <div class="flex items-center justify-between text-[11px] mb-1"><span class="t-body">Cutting</span><span class="font-semibold t-strong num">14 kejadian</span></div>
+                                    <div class="progress progress-thin"><i style="width:20%"></i></div>
+                                </div>
+                                <div>
+                                    <div class="flex items-center justify-between text-[11px] mb-1"><span class="t-body">Maklun</span><span class="font-semibold t-strong num">10 kejadian</span></div>
+                                    <div class="progress progress-thin"><i style="width:14%"></i></div>
+                                </div>
+                                <div>
+                                    <div class="flex items-center justify-between text-[11px] mb-1"><span class="t-body">Finishing</span><span class="font-semibold t-strong num">8 kejadian</span></div>
+                                    <div class="progress progress-thin"><i style="width:11%"></i></div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="card p-5">
+                            <h3 class="text-sm font-bold t-strong mb-3">Poin Kedisiplinan</h3>
+                            <div class="subcard p-4 flex items-center justify-between">
+                                <div>
+                                    <p class="text-[11px] t-muted">Ambang peringatan</p>
+                                    <p class="display text-2xl font-bold t-strong num">5 poin</p>
+                                </div>
+                                <div class="text-right">
+                                    <p class="text-[11px] t-muted">Pegawai di atas ambang</p>
+                                    <p class="display text-2xl font-bold num" style="color:var(--warn)">6</p>
+                                </div>
+                            </div>
+                            <p class="text-[11px] t-muted mt-3">Poin 5–9: teguran lisan · 10+: potongan sesuai tabel keputusan bertanggal efektif.</p>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Panel: Impor -->
+                <section data-panel="presensi:impor" hidden class="flex flex-col gap-4">
+                    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                        <div class="lg:col-span-5 card p-5 sm:p-6 flex flex-col gap-4">
+                            <div>
+                                <h2 class="display text-base font-bold t-strong">Berkas Presensi</h2>
+                                <p class="text-xs t-muted mt-0.5">CSV / XLSX hasil ekspor mesin fingerprint</p>
+                            </div>
+
+                            <label class="dropzone p-6 flex flex-col items-center text-center cursor-pointer">
+                                <span class="w-12 h-12 rounded-full grid place-items-center mb-3" style="background:var(--brand-soft);color:var(--brand)">
+                                    <i data-lucide="upload" class="w-5 h-5"></i>
+                                </span>
+                                <span class="text-sm font-semibold t-strong">Letakkan berkas di sini</span>
+                                <span class="text-[11px] t-muted mt-1">atau klik untuk memilih · maks. 5 MB</span>
+                                <input type="file" class="sr-only" accept=".csv,.xlsx" onchange="showToast('Berkas dipilih: presensi_des_2026.xlsx', 'ok')">
+                            </label>
+
+                            <div class="subcard p-3.5 flex items-center gap-3">
+                                <span class="w-9 h-9 rounded-lg grid place-items-center shrink-0" style="background:var(--ok-bg);color:var(--ok)"><i data-lucide="file-text" class="w-4 h-4"></i></span>
+                                <div class="min-w-0 flex-1">
+                                    <p class="text-xs font-semibold t-strong truncate">presensi_des_2026.xlsx</p>
+                                    <p class="text-[11px] t-muted">1.264 baris · 118 KB · siap dipetakan</p>
+                                </div>
+                                <button type="button" class="icon-btn icon-btn-danger" data-toast="Berkas dihapus" aria-label="Hapus berkas"><i data-lucide="x" class="w-4 h-4"></i></button>
+                            </div>
+
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="label" for="machineProfile">Profil mesin</label>
+                                    <select id="machineProfile" class="select"><option>ZKTeco K40 — Gudang</option><option>Solution X100 — Kantor</option><option>Custom</option></select>
+                                </div>
+                                <div>
+                                    <label class="label" for="dateFormat">Format tanggal</label>
+                                    <select id="dateFormat" class="select"><option>DD/MM/YYYY</option><option>YYYY-MM-DD</option><option>MM/DD/YYYY</option></select>
+                                </div>
+                                <div>
+                                    <label class="label" for="delimiter">Delimiter</label>
+                                    <select id="delimiter" class="select"><option>Koma (,)</option><option>Titik koma (;)</option><option>Tab</option></select>
+                                </div>
+                                <div>
+                                    <label class="label" for="headerRow">Baris header</label>
+                                    <input id="headerRow" type="number" class="input num" value="1" min="0">
+                                </div>
+                            </div>
+
+                            <label class="flex items-center gap-2 text-[12px] t-body cursor-pointer">
+                                <input type="checkbox" checked class="rounded border-gray-300">
+                                Lewati baris tanpa NIK
+                            </label>
+                        </div>
+
+                        <div class="lg:col-span-7 card p-5 sm:p-6 flex flex-col gap-4">
+                            <div class="flex items-center justify-between">
+                                <div>
+                                    <h2 class="display text-base font-bold t-strong">Pemetaan Kolom</h2>
+                                    <p class="text-xs t-muted mt-0.5">Cocokkan kolom file ke field sistem</p>
+                                </div>
+                                <span class="chip chip-ok">6 / 6 terpetakan</span>
+                            </div>
+
+                            <div class="table-wrap">
+                                <table class="data">
+                                    <thead><tr><th>Kolom file</th><th>Contoh</th><th>Field sistem</th><th class="text-right">Status</th></tr></thead>
+                                    <tbody>
+                                        <tr><td class="cell-strong">NIK</td><td class="num t-muted">KRY-0041</td><td><select class="select" aria-label="Field NIK"><option>employee_code</option></select></td><td class="text-right"><span class="chip chip-ok">OK</span></td></tr>
+                                        <tr><td class="cell-strong">Nama</td><td class="t-muted">Siti Aminah</td><td><select class="select" aria-label="Field nama"><option>employee_name</option></select></td><td class="text-right"><span class="chip chip-ok">OK</span></td></tr>
+                                        <tr><td class="cell-strong">Tanggal</td><td class="num t-muted">11/12/2026</td><td><select class="select" aria-label="Field tanggal"><option>date</option></select></td><td class="text-right"><span class="chip chip-warn">Cek format</span></td></tr>
+                                        <tr><td class="cell-strong">Jam Masuk</td><td class="num t-muted">06:52</td><td><select class="select" aria-label="Field masuk"><option>clock_in</option></select></td><td class="text-right"><span class="chip chip-ok">OK</span></td></tr>
+                                        <tr><td class="cell-strong">Jam Keluar</td><td class="num t-muted">15:04</td><td><select class="select" aria-label="Field keluar"><option>clock_out</option></select></td><td class="text-right"><span class="chip chip-ok">OK</span></td></tr>
+                                        <tr><td class="cell-strong">Departemen</td><td class="t-muted">Cutting</td><td><select class="select" aria-label="Field departemen"><option>department</option></select></td><td class="text-right"><span class="chip chip-ok">OK</span></td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            <div>
+                                <div class="flex items-center justify-between mb-2">
+                                    <span class="text-xs font-semibold t-strong">Pratinjau 3 baris</span>
+                                    <span class="text-[11px] t-muted">1.261 valid · 3 perlu ditinjau</span>
+                                </div>
+                                <div class="table-wrap">
+                                    <table class="data">
+                                        <thead><tr><th>NIK</th><th>Tanggal</th><th>Masuk</th><th>Keluar</th><th class="text-right">Validasi</th></tr></thead>
+                                        <tbody>
+                                            <tr><td class="num cell-strong">KRY-0041</td><td class="num">11/12/2026</td><td class="num">06:52</td><td class="num">15:04</td><td class="text-right"><span class="chip chip-ok">Valid</span></td></tr>
+                                            <tr><td class="num cell-strong">KRY-0057</td><td class="num">11/12/2026</td><td class="num">07:12</td><td class="num">15:10</td><td class="text-right"><span class="chip chip-ok">Valid</span></td></tr>
+                                            <tr><td class="num cell-strong">KRY-9999</td><td class="num">11/12/2026</td><td class="num">07:01</td><td class="num">15:00</td><td class="text-right"><span class="chip chip-bad">NIK tidak dikenal</span></td></tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+
+                            <div class="flex flex-col sm:flex-row items-center justify-between gap-2 pt-1">
+                                <p class="text-[11px] t-muted">Impor bersifat idempotent per NIK + tanggal.</p>
+                                <div class="flex items-center gap-2 w-full sm:w-auto">
+                                    <button type="button" class="btn btn-soft btn-sm flex-1 sm:flex-none" data-toast="Pemetaan direset">Reset</button>
+                                    <button type="button" class="btn btn-ink btn-sm flex-1 sm:flex-none" data-toast="Validasi selesai · 1.261 baris siap diimpor" data-toast-kind="ok">
+                                        <i data-lucide="check" class="w-3.5 h-3.5"></i> Validasi &amp; Impor
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+            </main>
+        </div>
+    </div>
+
+    <!-- Modal tambah manual -->
+    <div id="presensiModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="presensiTitle">
+        <div class="modal-panel">
+            <div class="flex items-start justify-between gap-4 mb-4">
+                <div>
+                    <h3 id="presensiTitle" class="display text-lg font-bold t-strong">Tambah Presensi Manual</h3>
+                    <p class="text-xs t-muted mt-0.5">Untuk koreksi mesin atau pegawai tanpa fingerprint.</p>
+                </div>
+                <button type="button" class="icon-btn" data-close-modal aria-label="Tutup"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <form class="space-y-4" onsubmit="event.preventDefault(); closeModal('presensiModal'); showToast('Presensi manual tersimpan', 'ok');">
+                <div>
+                    <label class="label" for="mpEmployee">Pegawai</label>
+                    <select id="mpEmployee" class="select"><option>Budi Santoso — KRY-0057</option><option>Siti Aminah — KRY-0041</option><option>Yusuf Maulana — KRY-0112</option></select>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div><label class="label" for="mpDate">Tanggal</label><input id="mpDate" type="date" class="input" value="2026-12-11"></div>
+                    <div><label class="label" for="mpStatus">Status</label><select id="mpStatus" class="select"><option>Hadir</option><option>Izin</option><option>Sakit</option><option>Alpa</option></select></div>
+                    <div><label class="label" for="mpIn">Jam masuk</label><input id="mpIn" type="time" class="input" value="07:00"></div>
+                    <div><label class="label" for="mpOut">Jam keluar</label><input id="mpOut" type="time" class="input" value="15:00"></div>
+                </div>
+                <div><label class="label" for="mpNote">Catatan koreksi</label><textarea id="mpNote" class="input input-lg" rows="3" placeholder="Contoh: mesin fingerprint offline"></textarea></div>
+                <div class="flex items-center justify-end gap-2">
+                    <button type="button" class="btn btn-soft btn-sm" data-close-modal>Batal</button>
+                    <button type="submit" class="btn btn-ink btn-sm"><i data-lucide="check" class="w-3.5 h-3.5"></i> Simpan</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="assets/shell.js"></script>
+</body>
+</html>

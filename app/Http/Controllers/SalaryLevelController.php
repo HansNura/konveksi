@@ -49,6 +49,7 @@ class SalaryLevelController extends Controller
         return Inertia::render('SalaryLevels/Index', [
             'levels' => $levels,
             'divisions' => $divisions,
+            'canManage' => request()->user()?->hasRole('ADMIN') ?? false,
         ]);
     }
 

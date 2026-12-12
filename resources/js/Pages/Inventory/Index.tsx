@@ -1,7 +1,22 @@
+import ConfirmDialog from '@/Components/ui/ConfirmDialog';
+import EmptyState from '@/Components/ui/EmptyState';
+import Field from '@/Components/ui/Field';
+import FormDialog from '@/Components/ui/FormDialog';
+import PageHeader from '@/Components/ui/PageHeader';
+import SectionHeader from '@/Components/ui/SectionHeader';
+import TablePagination from '@/Components/ui/TablePagination';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { today } from '@/lib/date';
+import { usePagination } from '@/lib/usePagination';
 import { Head, router, useForm } from '@inertiajs/react';
-import { FormEvent } from 'react';
+import {
+    ArrowLeftRight,
+    BookOpen,
+    Download,
+    PackageSearch,
+    Plus,
+} from 'lucide-react';
+import { FormEvent, useMemo, useState } from 'react';
 
 type Warehouse = {
     id: number;
@@ -30,6 +45,7 @@ type Transfer = {
 type LedgerRow = {
     id: number;
     item: string;
+    category?: string;
     warehouse: string;
     type: string;
     reference: string;
@@ -48,6 +64,7 @@ export default function InventoryIndex({
     categories,
     items,
     transfers,
+    lots,
     canManage,
     canVoid,
     ledger,
@@ -56,10 +73,48 @@ export default function InventoryIndex({
     categories: Category[];
     items: Item[];
     transfers: Transfer[];
+    lots: {
+        id: number;
+        item_id: number;
+        warehouse_id: number;
+        lot_number: string | null;
+        color_lot: string | null;
+        remaining_qty: number;
+    }[];
     canManage: boolean;
     canVoid: boolean;
     ledger: LedgerRow[];
 }) {
+    const [voidRow, setVoidRow] = useState<LedgerRow | null>(null);
+    const [voidReason, setVoidReason] = useState('');
+    const [voiding, setVoiding] = useState(false);
+    const [ledgerCategory, setLedgerCategory] = useState('');
+    const [ledgerType, setLedgerType] = useState('');
+    const [ledgerFrom, setLedgerFrom] = useState('');
+    const [ledgerTo, setLedgerTo] = useState('');
+
+    const filteredLedger = useMemo(
+        () =>
+            ledger.filter((row) => {
+                if (ledgerCategory && row.category !== ledgerCategory) {
+                    return false;
+                }
+                if (ledgerType && row.type !== ledgerType) return false;
+                if (ledgerFrom && row.created_at.slice(0, 10) < ledgerFrom) {
+                    return false;
+                }
+                if (ledgerTo && row.created_at.slice(0, 10) > ledgerTo) {
+                    return false;
+                }
+
+                return true;
+            }),
+        [ledger, ledgerCategory, ledgerType, ledgerFrom, ledgerTo],
+    );
+    const ledgerPagination = usePagination(filteredLedger);
+    const [itemOpen, setItemOpen] = useState(false);
+    const [transferOpen, setTransferOpen] = useState(false);
+
     const itemForm = useForm({
         sku: '',
         name: '',
@@ -68,24 +123,41 @@ export default function InventoryIndex({
         purchase_unit: 'ROLL',
         conversion_ratio: '100',
         last_purchase_price: '',
+        sale_price: '',
         reorder_point: '50',
         initial_qty: '0',
         warehouse_id: String(warehouses[0]?.id ?? ''),
+        parent_item_id: '',
+        color: '',
+        size: '',
+        valuation_method: 'MOVING_AVERAGE',
     });
 
     const transferForm = useForm({
         from_warehouse_id: String(warehouses[0]?.id ?? ''),
         to_warehouse_id: String(warehouses[1]?.id ?? ''),
         transfer_date: today(),
-        items: [{ item_id: '', qty: '' }],
+        items: [{ item_id: '', qty: '', lot_id: '' }],
         notes: '',
     });
+
+    const closeItemForm = () => {
+        setItemOpen(false);
+        itemForm.reset();
+    };
+
+    const closeTransferForm = () => {
+        setTransferOpen(false);
+        transferForm.reset();
+    };
 
     const submitItem = (event: FormEvent) => {
         event.preventDefault();
         itemForm.post(route('inventory.items.store'), {
-            onSuccess: () =>
-                itemForm.reset('sku', 'name', 'last_purchase_price'),
+            onSuccess: () => {
+                setItemOpen(false);
+                itemForm.reset('sku', 'name', 'last_purchase_price');
+            },
         });
     };
 
@@ -93,234 +165,738 @@ export default function InventoryIndex({
         event.preventDefault();
         transferForm.post(route('inventory.transfer'), {
             preserveScroll: true,
-            onSuccess: () =>
-                transferForm.setData('items', [{ item_id: '', qty: '' }]),
+            onSuccess: () => {
+                setTransferOpen(false);
+                transferForm.setData('items', [
+                    { item_id: '', qty: '', lot_id: '' },
+                ]);
+            },
         });
     };
 
+    const closeVoid = () => {
+        setVoidRow(null);
+        setVoidReason('');
+    };
+
+    const submitVoid = () => {
+        if (!voidRow || voidReason.trim() === '') return;
+
+        setVoiding(true);
+        router.post(
+            route('inventory.void', voidRow.id),
+            { reason: voidReason },
+            {
+                preserveScroll: true,
+                onSuccess: () => closeVoid(),
+                onFinish: () => setVoiding(false),
+            },
+        );
+    };
+
     return (
-        <AuthenticatedLayout
-            header={
-                <div>
-                    <h2 className="text-xl font-semibold text-slate-800">
-                        Inventori
-                    </h2>
-                    <p className="mt-1 text-sm text-slate-500">
-                        Tiga gudang, saldo per gudang, dan transfer stok.
-                    </p>
-                </div>
-            }
-        >
+        <AuthenticatedLayout>
             <Head title="Inventori" />
 
-            <section className="overflow-x-auto rounded-xl bg-white shadow-sm ring-1 ring-slate-200">
-                <table className="min-w-full text-sm">
-                    <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
-                        <tr>
-                            <th className="px-4 py-3">SKU / Barang</th>
-                            <th className="px-4 py-3">Kategori</th>
-                            {warehouses.map((warehouse) => (
-                                <th key={warehouse.id} className="px-4 py-3">
-                                    {warehouse.name}
-                                </th>
-                            ))}
-                            <th className="px-4 py-3">Reorder</th>
-                        </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                        {items.map((item) => (
-                            <tr key={item.id} className="hover:bg-slate-50">
-                                <td className="px-4 py-3">
-                                    <p className="font-medium text-slate-800">
-                                        {item.name}
-                                    </p>
-                                    <p className="font-mono text-xs text-slate-500">
-                                        {item.sku}
-                                    </p>
-                                </td>
-                                <td className="px-4 py-3">{item.category}</td>
-                                {warehouses.map((warehouse) => {
-                                    const stock = item.stocks.find(
-                                        (row) =>
-                                            row.warehouse_id === warehouse.id,
-                                    );
-                                    return (
-                                        <td
-                                            key={warehouse.id}
-                                            className="px-4 py-3"
-                                        >
-                                            <span
-                                                className={
-                                                    stock &&
-                                                    stock.qty <=
-                                                        item.reorder_point
-                                                        ? 'font-medium text-amber-600'
-                                                        : ''
-                                                }
-                                            >
-                                                {number(stock?.qty ?? 0)}{' '}
-                                                {item.base_unit}
-                                            </span>
-                                        </td>
-                                    );
-                                })}
-                                <td className="px-4 py-3">
-                                    {number(item.reorder_point)}
-                                </td>
-                            </tr>
-                        ))}
-                    </tbody>
-                </table>
-            </section>
+            <PageHeader
+                title="Inventori"
+                subtitle="Saldo stok tiap gudang, transfer antar gudang, dan ledger mutasi terakhir."
+                breadcrumb={[{ label: 'Inventori' }, { label: 'Stok' }]}
+                actions={
+                    <>
+                        {canManage && (
+                            <button
+                                type="button"
+                                className="btn btn-ink btn-sm"
+                                onClick={() => setItemOpen(true)}
+                            >
+                                <Plus
+                                    className="h-3.5 w-3.5"
+                                    aria-hidden="true"
+                                />
+                                Tambah Barang
+                            </button>
+                        )}
+                        {canManage && (
+                            <button
+                                type="button"
+                                className="btn btn-soft btn-sm"
+                                onClick={() => setTransferOpen(true)}
+                            >
+                                <Plus
+                                    className="h-3.5 w-3.5"
+                                    aria-hidden="true"
+                                />
+                                Transfer Stok
+                            </button>
+                        )}
+                        <a
+                            href={route('inventory.export')}
+                            className="btn btn-soft btn-sm"
+                        >
+                            <Download
+                                className="h-3.5 w-3.5"
+                                aria-hidden="true"
+                            />
+                            Ekspor Ledger
+                        </a>
+                    </>
+                }
+            />
 
-            {canManage && (
-                <div className="mt-6 grid gap-6 xl:grid-cols-2">
-                    <form
-                        onSubmit={submitItem}
-                        className="grid gap-3 rounded-xl bg-white p-5 shadow-sm ring-1 ring-slate-200 sm:grid-cols-2"
-                    >
-                        <h3 className="font-semibold text-slate-800 sm:col-span-2">
-                            Tambah Barang
-                        </h3>
-                        <input
-                            className="input"
-                            placeholder="SKU"
-                            value={itemForm.data.sku}
-                            onChange={(e) =>
-                                itemForm.setData('sku', e.target.value)
-                            }
-                        />
-                        <input
-                            className="input"
-                            placeholder="Nama barang"
-                            value={itemForm.data.name}
-                            onChange={(e) =>
-                                itemForm.setData('name', e.target.value)
-                            }
-                        />
+            <div className="flex flex-col gap-5">
+                <section className="card p-5 sm:p-6">
+                    <SectionHeader
+                        title="Stok per Gudang"
+                        description={`${items.length} barang pada ${warehouses.length} gudang · penanda kuning berarti di bawah reorder point.`}
+                    />
+
+                    <p className="table-hint">
+                        Geser ke samping untuk kolom gudang lain →
+                    </p>
+                    <div className="table-wrap">
+                        <table className="data" style={{ minWidth: 720 }}>
+                            <thead>
+                                <tr>
+                                    <th scope="col">SKU / Barang</th>
+                                    <th scope="col">Kategori</th>
+                                    {warehouses.map((warehouse) => (
+                                        <th
+                                            scope="col"
+                                            key={warehouse.id}
+                                            className="text-right"
+                                        >
+                                            {warehouse.name}
+                                        </th>
+                                    ))}
+                                    <th scope="col" className="text-right">
+                                        Reorder
+                                    </th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {items.map((item) => (
+                                    <tr key={item.id}>
+                                        <td>
+                                            <p className="t-strong font-semibold">
+                                                {item.name}
+                                            </p>
+                                            <p className="t-muted num font-mono text-[11px]">
+                                                {item.sku}
+                                            </p>
+                                        </td>
+                                        <td className="whitespace-nowrap">
+                                            {item.category ?? '—'}
+                                        </td>
+                                        {warehouses.map((warehouse) => {
+                                            const stock = item.stocks.find(
+                                                (row) =>
+                                                    row.warehouse_id ===
+                                                    warehouse.id,
+                                            );
+                                            const qty = stock?.qty ?? 0;
+                                            const low =
+                                                !!stock &&
+                                                qty <= item.reorder_point;
+
+                                            return (
+                                                <td
+                                                    key={warehouse.id}
+                                                    className="num whitespace-nowrap text-right"
+                                                >
+                                                    {low ? (
+                                                        <span className="chip chip-warn">
+                                                            {number(qty)}{' '}
+                                                            {item.base_unit}
+                                                        </span>
+                                                    ) : (
+                                                        <>
+                                                            {number(qty)}{' '}
+                                                            {item.base_unit}
+                                                        </>
+                                                    )}
+                                                </td>
+                                            );
+                                        })}
+                                        <td className="num t-body whitespace-nowrap text-right">
+                                            {number(item.reorder_point)}
+                                        </td>
+                                    </tr>
+                                ))}
+                                {items.length === 0 && (
+                                    <tr>
+                                        <td colSpan={3 + warehouses.length}>
+                                            <EmptyState
+                                                icon={PackageSearch}
+                                                title="Belum ada barang"
+                                                description={
+                                                    canManage
+                                                        ? 'Tambahkan barang lewat tombol Tambah Barang di kanan atas.'
+                                                        : 'Belum ada barang yang terdaftar di gudang.'
+                                                }
+                                            />
+                                        </td>
+                                    </tr>
+                                )}
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <section className="card p-5 sm:p-6">
+                    <SectionHeader
+                        title="Mutasi Stok"
+                        description={`${filteredLedger.length} mutasi · void membuat jurnal koreksi.`}
+                    />
+
+                    <div className="mb-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
                         <select
-                            className="input"
-                            value={itemForm.data.category_id}
-                            onChange={(e) =>
-                                itemForm.setData('category_id', e.target.value)
+                            className="select"
+                            aria-label="Filter kategori barang"
+                            value={ledgerCategory}
+                            onChange={(event) =>
+                                setLedgerCategory(event.target.value)
                             }
                         >
+                            <option value="">Semua kategori</option>
                             {categories.map((category) => (
-                                <option key={category.id} value={category.id}>
+                                <option key={category.id} value={category.name}>
                                     {category.name}
                                 </option>
                             ))}
                         </select>
                         <select
-                            className="input"
-                            value={itemForm.data.base_unit}
-                            onChange={(e) =>
-                                itemForm.setData('base_unit', e.target.value)
+                            className="select"
+                            aria-label="Filter jenis mutasi"
+                            value={ledgerType}
+                            onChange={(event) =>
+                                setLedgerType(event.target.value)
                             }
                         >
-                            {['METER', 'PCS', 'BUAH', 'KG', 'PACK'].map(
-                                (unit) => (
-                                    <option key={unit} value={unit}>
-                                        {unit}
+                            <option value="">Semua jenis</option>
+                            <option value="IN">Masuk (IN)</option>
+                            <option value="OUT">Keluar (OUT)</option>
+                            <option value="VOID">Void</option>
+                            <option value="GOODS_RECEIPT">Penerimaan</option>
+                            <option value="TRANSFER_IN">Transfer masuk</option>
+                            <option value="TRANSFER_OUT">
+                                Transfer keluar
+                            </option>
+                            <option value="PRODUCTION_IN">
+                                Produksi masuk
+                            </option>
+                            <option value="PRODUCTION_OUT">
+                                Produksi keluar
+                            </option>
+                            <option value="OPNAME_ADJUSTMENT">Opname</option>
+                        </select>
+                        <input
+                            className="input"
+                            type="date"
+                            aria-label="Mutasi dari tanggal"
+                            value={ledgerFrom}
+                            onChange={(event) =>
+                                setLedgerFrom(event.target.value)
+                            }
+                        />
+                        <input
+                            className="input"
+                            type="date"
+                            aria-label="Mutasi sampai tanggal"
+                            value={ledgerTo}
+                            onChange={(event) =>
+                                setLedgerTo(event.target.value)
+                            }
+                        />
+                    </div>
+
+                    <p className="table-hint">
+                        Geser ke samping untuk kolom lain →
+                    </p>
+                    <div className="table-wrap">
+                        <table className="data" style={{ minWidth: 860 }}>
+                            <thead>
+                                <tr>
+                                    <th scope="col">Waktu</th>
+                                    <th scope="col">Item</th>
+                                    <th scope="col">Gudang</th>
+                                    <th scope="col">Tipe</th>
+                                    <th scope="col">Ref</th>
+                                    <th scope="col" className="text-right">
+                                        Masuk
+                                    </th>
+                                    <th scope="col" className="text-right">
+                                        Keluar
+                                    </th>
+                                    <th scope="col" className="text-right">
+                                        Aksi
+                                    </th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {ledgerPagination.paged.map((row) => (
+                                    <tr key={row.id}>
+                                        <td className="num t-muted whitespace-nowrap text-[11px]">
+                                            {row.created_at}
+                                        </td>
+                                        <td className="t-strong whitespace-nowrap font-semibold">
+                                            {row.item}
+                                        </td>
+                                        <td className="whitespace-nowrap">
+                                            {row.warehouse}
+                                        </td>
+                                        <td>
+                                            <span className="chip chip-neutral">
+                                                {row.type}
+                                            </span>
+                                        </td>
+                                        <td className="num t-muted whitespace-nowrap font-mono text-[11px]">
+                                            {row.reference}
+                                        </td>
+                                        <td
+                                            className="num whitespace-nowrap text-right"
+                                            style={{ color: 'var(--ok)' }}
+                                        >
+                                            {row.qty_in > 0
+                                                ? number(row.qty_in)
+                                                : '—'}
+                                        </td>
+                                        <td
+                                            className="num whitespace-nowrap text-right"
+                                            style={{ color: 'var(--bad)' }}
+                                        >
+                                            {row.qty_out > 0
+                                                ? number(row.qty_out)
+                                                : '—'}
+                                        </td>
+                                        <td className="whitespace-nowrap text-right">
+                                            {canVoid &&
+                                                row.type !==
+                                                    'VOID_REVERSAL' && (
+                                                    <button
+                                                        type="button"
+                                                        className="btn btn-danger btn-xs"
+                                                        aria-label={`Void transaksi ${row.reference}`}
+                                                        onClick={() =>
+                                                            setVoidRow(row)
+                                                        }
+                                                    >
+                                                        Void
+                                                    </button>
+                                                )}
+                                        </td>
+                                    </tr>
+                                ))}
+                                {filteredLedger.length === 0 && (
+                                    <tr>
+                                        <td colSpan={8}>
+                                            <EmptyState
+                                                icon={BookOpen}
+                                                title="Ledger masih kosong"
+                                                description="Mutasi stok dari penerimaan, transfer, dan produksi akan muncul di sini."
+                                            />
+                                        </td>
+                                    </tr>
+                                )}
+                            </tbody>
+                        </table>
+                    </div>
+                    <TablePagination
+                        page={ledgerPagination.page}
+                        pageCount={ledgerPagination.pageCount}
+                        total={ledgerPagination.total}
+                        perPage={ledgerPagination.perPage}
+                        start={ledgerPagination.start}
+                        onPageChange={ledgerPagination.setPage}
+                        onPerPageChange={ledgerPagination.setPerPage}
+                        label="mutasi"
+                    />
+                </section>
+
+                <section className="card p-5 sm:p-6">
+                    <SectionHeader
+                        title="Transfer Terakhir"
+                        description={`${transfers.length} transfer terbaru.`}
+                    />
+
+                    {transfers.length === 0 ? (
+                        <EmptyState
+                            icon={ArrowLeftRight}
+                            title="Belum ada transfer"
+                            description="Transfer stok antar gudang akan tercatat di sini."
+                        />
+                    ) : (
+                        <ul className="flex flex-col gap-2">
+                            {transfers.map((transfer) => (
+                                <li key={transfer.id} className="subcard p-3">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span className="num t-strong font-mono text-[11px] font-semibold">
+                                            {transfer.transfer_number}
+                                        </span>
+                                        <span className="num t-muted text-[11px]">
+                                            {transfer.transfer_date}
+                                        </span>
+                                    </div>
+                                    <p className="t-body mt-1 flex flex-wrap items-center gap-1.5 text-xs">
+                                        <span>{transfer.from_warehouse}</span>
+                                        <ArrowLeftRight
+                                            className="h-3 w-3 shrink-0"
+                                            aria-hidden="true"
+                                        />
+                                        <span>{transfer.to_warehouse}</span>
+                                    </p>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </section>
+            </div>
+
+            {canManage && (
+                <FormDialog
+                    open={itemOpen}
+                    title="Tambah Barang"
+                    description="Barang baru langsung memperoleh saldo awal di gudang terpilih."
+                    submitLabel="Simpan Barang"
+                    processing={itemForm.processing}
+                    onClose={closeItemForm}
+                    onSubmit={submitItem}
+                >
+                    <div className="grid gap-3 sm:grid-cols-2">
+                        <Field
+                            label="SKU"
+                            htmlFor="item-sku"
+                            error={itemForm.errors.sku}
+                        >
+                            <input
+                                id="item-sku"
+                                className="input"
+                                value={itemForm.data.sku}
+                                onChange={(e) =>
+                                    itemForm.setData('sku', e.target.value)
+                                }
+                                placeholder="cth. KTN-001"
+                            />
+                        </Field>
+                        <Field
+                            label="Nama barang"
+                            htmlFor="item-name"
+                            error={itemForm.errors.name}
+                        >
+                            <input
+                                id="item-name"
+                                className="input"
+                                value={itemForm.data.name}
+                                onChange={(e) =>
+                                    itemForm.setData('name', e.target.value)
+                                }
+                                placeholder="cth. Kain Cotton Combed"
+                            />
+                        </Field>
+                        <Field
+                            label="Kategori"
+                            htmlFor="item-category"
+                            error={itemForm.errors.category_id}
+                        >
+                            <select
+                                id="item-category"
+                                className="select"
+                                value={itemForm.data.category_id}
+                                onChange={(e) =>
+                                    itemForm.setData(
+                                        'category_id',
+                                        e.target.value,
+                                    )
+                                }
+                            >
+                                {categories.map((category) => (
+                                    <option
+                                        key={category.id}
+                                        value={category.id}
+                                    >
+                                        {category.name}
                                     </option>
+                                ))}
+                            </select>
+                        </Field>
+                        <Field
+                            label="Satuan dasar"
+                            htmlFor="item-base-unit"
+                            error={itemForm.errors.base_unit}
+                        >
+                            <select
+                                id="item-base-unit"
+                                className="select"
+                                value={itemForm.data.base_unit}
+                                onChange={(e) =>
+                                    itemForm.setData(
+                                        'base_unit',
+                                        e.target.value,
+                                    )
+                                }
+                            >
+                                {['METER', 'PCS', 'BUAH', 'KG', 'PACK'].map(
+                                    (unit) => (
+                                        <option key={unit} value={unit}>
+                                            {unit}
+                                        </option>
+                                    ),
+                                )}
+                            </select>
+                        </Field>
+                        <Field
+                            label="Satuan beli"
+                            htmlFor="item-purchase-unit"
+                            error={itemForm.errors.purchase_unit}
+                        >
+                            <input
+                                id="item-purchase-unit"
+                                className="input"
+                                value={itemForm.data.purchase_unit}
+                                onChange={(e) =>
+                                    itemForm.setData(
+                                        'purchase_unit',
+                                        e.target.value,
+                                    )
+                                }
+                                placeholder="cth. ROLL"
+                            />
+                        </Field>
+                        <Field
+                            label="Rasio konversi"
+                            htmlFor="item-conversion-ratio"
+                            hint="Jumlah satuan dasar per satuan beli."
+                            error={itemForm.errors.conversion_ratio}
+                        >
+                            <input
+                                id="item-conversion-ratio"
+                                type="number"
+                                className="input"
+                                value={itemForm.data.conversion_ratio}
+                                onChange={(e) =>
+                                    itemForm.setData(
+                                        'conversion_ratio',
+                                        e.target.value,
+                                    )
+                                }
+                            />
+                        </Field>
+                        <Field
+                            label="Harga beli terakhir"
+                            htmlFor="item-last-price"
+                            error={itemForm.errors.last_purchase_price}
+                        >
+                            <input
+                                id="item-last-price"
+                                type="number"
+                                className="input"
+                                value={itemForm.data.last_purchase_price}
+                                onChange={(e) =>
+                                    itemForm.setData(
+                                        'last_purchase_price',
+                                        e.target.value,
+                                    )
+                                }
+                                placeholder="0"
+                            />
+                        </Field>
+                        <Field
+                            label="Reorder point"
+                            htmlFor="item-reorder-point"
+                            error={itemForm.errors.reorder_point}
+                        >
+                            <input
+                                id="item-reorder-point"
+                                type="number"
+                                className="input"
+                                value={itemForm.data.reorder_point}
+                                onChange={(e) =>
+                                    itemForm.setData(
+                                        'reorder_point',
+                                        e.target.value,
+                                    )
+                                }
+                            />
+                        </Field>
+                        <Field
+                            label="Harga jual"
+                            htmlFor="item-sale-price"
+                            error={itemForm.errors.sale_price}
+                        >
+                            <input
+                                id="item-sale-price"
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                className="input"
+                                placeholder="Opsional"
+                                value={itemForm.data.sale_price}
+                                onChange={(e) =>
+                                    itemForm.setData(
+                                        'sale_price',
+                                        e.target.value,
+                                    )
+                                }
+                            />
+                        </Field>
+                        <Field
+                            label="Warna"
+                            htmlFor="item-color"
+                            error={itemForm.errors.color}
+                        >
+                            <input
+                                id="item-color"
+                                className="input"
+                                placeholder="cth. Putih"
+                                value={itemForm.data.color}
+                                onChange={(e) =>
+                                    itemForm.setData('color', e.target.value)
+                                }
+                            />
+                        </Field>
+                        <Field
+                            label="Ukuran"
+                            htmlFor="item-size"
+                            error={itemForm.errors.size}
+                        >
+                            <input
+                                id="item-size"
+                                className="input"
+                                placeholder="cth. M / 2m"
+                                value={itemForm.data.size}
+                                onChange={(e) =>
+                                    itemForm.setData('size', e.target.value)
+                                }
+                            />
+                        </Field>
+                        <Field
+                            label="Varian induk"
+                            htmlFor="item-parent"
+                            error={itemForm.errors.parent_item_id}
+                        >
+                            <select
+                                id="item-parent"
+                                className="select"
+                                value={itemForm.data.parent_item_id}
+                                onChange={(e) =>
+                                    itemForm.setData(
+                                        'parent_item_id',
+                                        e.target.value,
+                                    )
+                                }
+                            >
+                                <option value="">— bukan varian —</option>
+                                {items.map((item) => (
+                                    <option key={item.id} value={item.id}>
+                                        {item.sku} · {item.name}
+                                    </option>
+                                ))}
+                            </select>
+                        </Field>
+                        <Field
+                            label="Metode valuasi"
+                            htmlFor="item-valuation"
+                            error={itemForm.errors.valuation_method}
+                        >
+                            <select
+                                id="item-valuation"
+                                className="select"
+                                value={itemForm.data.valuation_method}
+                                onChange={(e) =>
+                                    itemForm.setData(
+                                        'valuation_method',
+                                        e.target.value,
+                                    )
+                                }
+                            >
+                                <option value="MOVING_AVERAGE">
+                                    Rata-rata bergerak
+                                </option>
+                            </select>
+                        </Field>
+                        <Field
+                            label="Gudang awal"
+                            htmlFor="item-warehouse"
+                            error={itemForm.errors.warehouse_id}
+                        >
+                            <select
+                                id="item-warehouse"
+                                className="select"
+                                value={itemForm.data.warehouse_id}
+                                onChange={(e) =>
+                                    itemForm.setData(
+                                        'warehouse_id',
+                                        e.target.value,
+                                    )
+                                }
+                            >
+                                {warehouses.map((warehouse) => (
+                                    <option
+                                        key={warehouse.id}
+                                        value={warehouse.id}
+                                    >
+                                        {warehouse.name}
+                                    </option>
+                                ))}
+                            </select>
+                        </Field>
+                        <Field
+                            label="Qty awal"
+                            htmlFor="item-initial-qty"
+                            error={itemForm.errors.initial_qty}
+                        >
+                            <input
+                                id="item-initial-qty"
+                                type="number"
+                                className="input"
+                                value={itemForm.data.initial_qty}
+                                onChange={(e) =>
+                                    itemForm.setData(
+                                        'initial_qty',
+                                        e.target.value,
+                                    )
+                                }
+                            />
+                        </Field>
+                    </div>
+
+                    {Object.entries(itemForm.errors).length > 0 && (
+                        <div className="mt-3 flex flex-col gap-1" role="alert">
+                            {Object.entries(itemForm.errors).map(
+                                ([key, error]) => (
+                                    <p
+                                        key={key}
+                                        className="text-[11px] font-medium"
+                                        style={{ color: 'var(--bad)' }}
+                                    >
+                                        {error}
+                                    </p>
                                 ),
                             )}
-                        </select>
-                        <input
-                            className="input"
-                            placeholder="Satuan beli (ROLL)"
-                            value={itemForm.data.purchase_unit}
-                            onChange={(e) =>
-                                itemForm.setData(
-                                    'purchase_unit',
-                                    e.target.value,
-                                )
-                            }
-                        />
-                        <input
-                            className="input"
-                            type="number"
-                            placeholder="Rasio konversi"
-                            value={itemForm.data.conversion_ratio}
-                            onChange={(e) =>
-                                itemForm.setData(
-                                    'conversion_ratio',
-                                    e.target.value,
-                                )
-                            }
-                        />
-                        <input
-                            className="input"
-                            type="number"
-                            placeholder="Harga beli"
-                            value={itemForm.data.last_purchase_price}
-                            onChange={(e) =>
-                                itemForm.setData(
-                                    'last_purchase_price',
-                                    e.target.value,
-                                )
-                            }
-                        />
-                        <input
-                            className="input"
-                            type="number"
-                            placeholder="Reorder point"
-                            value={itemForm.data.reorder_point}
-                            onChange={(e) =>
-                                itemForm.setData(
-                                    'reorder_point',
-                                    e.target.value,
-                                )
-                            }
-                        />
-                        <select
-                            className="input"
-                            value={itemForm.data.warehouse_id}
-                            onChange={(e) =>
-                                itemForm.setData('warehouse_id', e.target.value)
-                            }
-                        >
-                            {warehouses.map((warehouse) => (
-                                <option key={warehouse.id} value={warehouse.id}>
-                                    {warehouse.name}
-                                </option>
-                            ))}
-                        </select>
-                        <input
-                            className="input"
-                            type="number"
-                            placeholder="Qty awal"
-                            value={itemForm.data.initial_qty}
-                            onChange={(e) =>
-                                itemForm.setData('initial_qty', e.target.value)
-                            }
-                        />
-                        <button
-                            className="btn-primary sm:col-span-2"
-                            disabled={itemForm.processing}
-                        >
-                            Simpan Barang
-                        </button>
-                        {Object.values(itemForm.errors).map((error) => (
-                            <p
-                                key={error}
-                                className="text-xs text-red-600 sm:col-span-2"
-                            >
-                                {error}
-                            </p>
-                        ))}
-                    </form>
+                        </div>
+                    )}
+                </FormDialog>
+            )}
 
-                    <form
-                        onSubmit={submitTransfer}
-                        className="space-y-3 rounded-xl bg-white p-5 shadow-sm ring-1 ring-slate-200"
-                    >
-                        <h3 className="font-semibold text-slate-800">
-                            Transfer Stok
-                        </h3>
-                        <div className="grid grid-cols-2 gap-3">
+            {canManage && (
+                <FormDialog
+                    open={transferOpen}
+                    title="Transfer Stok"
+                    description="Pindahkan saldo antar gudang."
+                    submitLabel="Simpan Transfer"
+                    processing={transferForm.processing}
+                    onClose={closeTransferForm}
+                    onSubmit={submitTransfer}
+                >
+                    <div className="grid gap-3 sm:grid-cols-2">
+                        <Field
+                            label="Dari gudang"
+                            htmlFor="transfer-from"
+                            error={transferForm.errors.from_warehouse_id}
+                        >
                             <select
-                                className="input"
+                                id="transfer-from"
+                                className="select"
                                 value={transferForm.data.from_warehouse_id}
                                 onChange={(e) =>
                                     transferForm.setData(
@@ -334,12 +910,19 @@ export default function InventoryIndex({
                                         key={warehouse.id}
                                         value={warehouse.id}
                                     >
-                                        Dari: {warehouse.name}
+                                        {warehouse.name}
                                     </option>
                                 ))}
                             </select>
+                        </Field>
+                        <Field
+                            label="Ke gudang"
+                            htmlFor="transfer-to"
+                            error={transferForm.errors.to_warehouse_id}
+                        >
                             <select
-                                className="input"
+                                id="transfer-to"
+                                className="select"
                                 value={transferForm.data.to_warehouse_id}
                                 onChange={(e) =>
                                     transferForm.setData(
@@ -353,180 +936,204 @@ export default function InventoryIndex({
                                         key={warehouse.id}
                                         value={warehouse.id}
                                     >
-                                        Ke: {warehouse.name}
+                                        {warehouse.name}
                                     </option>
                                 ))}
                             </select>
+                        </Field>
+                        <Field
+                            label="Tanggal transfer"
+                            htmlFor="transfer-date"
+                            className="sm:col-span-2"
+                            error={transferForm.errors.transfer_date}
+                        >
+                            <input
+                                id="transfer-date"
+                                type="date"
+                                className="input"
+                                value={transferForm.data.transfer_date}
+                                onChange={(e) =>
+                                    transferForm.setData(
+                                        'transfer_date',
+                                        e.target.value,
+                                    )
+                                }
+                            />
+                        </Field>
+                        <Field
+                            label="Barang"
+                            htmlFor="transfer-item"
+                            className="sm:col-span-2"
+                            error={transferForm.errors.items}
+                        >
+                            <select
+                                id="transfer-item"
+                                className="select"
+                                value={transferForm.data.items[0].item_id}
+                                onChange={(e) =>
+                                    transferForm.setData('items', [
+                                        {
+                                            item_id: e.target.value,
+                                            qty: transferForm.data.items[0].qty,
+                                            lot_id: '',
+                                        },
+                                    ])
+                                }
+                            >
+                                <option value="">Pilih barang</option>
+                                {items.map((item) => (
+                                    <option key={item.id} value={item.id}>
+                                        {item.name} ({item.sku})
+                                    </option>
+                                ))}
+                            </select>
+                        </Field>
+                        <Field
+                            label="Qty"
+                            htmlFor="transfer-qty"
+                            className="sm:col-span-2"
+                            hint="Dalam satuan dasar barang."
+                        >
+                            <input
+                                id="transfer-qty"
+                                type="number"
+                                step="0.01"
+                                className="input"
+                                value={transferForm.data.items[0].qty}
+                                onChange={(e) =>
+                                    transferForm.setData('items', [
+                                        {
+                                            item_id:
+                                                transferForm.data.items[0]
+                                                    .item_id,
+                                            qty: e.target.value,
+                                            lot_id: transferForm.data.items[0]
+                                                .lot_id,
+                                        },
+                                    ])
+                                }
+                            />
+                        </Field>
+                        <Field
+                            label="Lot (opsional)"
+                            htmlFor="transfer-lot"
+                            error={transferForm.errors.items}
+                        >
+                            <select
+                                id="transfer-lot"
+                                className="select"
+                                value={transferForm.data.items[0].lot_id}
+                                onChange={(e) =>
+                                    transferForm.setData('items', [
+                                        {
+                                            item_id:
+                                                transferForm.data.items[0]
+                                                    .item_id,
+                                            qty: transferForm.data.items[0].qty,
+                                            lot_id: e.target.value,
+                                        },
+                                    ])
+                                }
+                            >
+                                <option value="">Tanpa lot</option>
+                                {lots
+                                    .filter(
+                                        (lot) =>
+                                            String(lot.item_id) ===
+                                                transferForm.data.items[0]
+                                                    .item_id &&
+                                            String(lot.warehouse_id) ===
+                                                transferForm.data
+                                                    .from_warehouse_id,
+                                    )
+                                    .map((lot) => (
+                                        <option key={lot.id} value={lot.id}>
+                                            {lot.lot_number ?? `Lot ${lot.id}`}
+                                            {lot.color_lot
+                                                ? ` · ${lot.color_lot}`
+                                                : ''}{' '}
+                                            ({lot.remaining_qty})
+                                        </option>
+                                    ))}
+                            </select>
+                        </Field>
+                        <Field
+                            label="Catatan"
+                            htmlFor="transfer-notes"
+                            className="sm:col-span-2"
+                            error={transferForm.errors.notes}
+                        >
+                            <textarea
+                                id="transfer-notes"
+                                rows={2}
+                                className="input"
+                                value={transferForm.data.notes}
+                                onChange={(e) =>
+                                    transferForm.setData(
+                                        'notes',
+                                        e.target.value,
+                                    )
+                                }
+                            />
+                        </Field>
+                    </div>
+
+                    {Object.entries(transferForm.errors).length > 0 && (
+                        <div className="mt-3 flex flex-col gap-1" role="alert">
+                            {Object.entries(transferForm.errors).map(
+                                ([key, error]) => (
+                                    <p
+                                        key={key}
+                                        className="text-[11px] font-medium"
+                                        style={{ color: 'var(--bad)' }}
+                                    >
+                                        {error}
+                                    </p>
+                                ),
+                            )}
                         </div>
-                        <input
-                            type="date"
-                            className="input"
-                            value={transferForm.data.transfer_date}
-                            onChange={(e) =>
-                                transferForm.setData(
-                                    'transfer_date',
-                                    e.target.value,
-                                )
-                            }
-                        />
-                        <select
-                            className="input"
-                            value={transferForm.data.items[0].item_id}
-                            onChange={(e) =>
-                                transferForm.setData('items', [
-                                    {
-                                        item_id: e.target.value,
-                                        qty: transferForm.data.items[0].qty,
-                                    },
-                                ])
-                            }
-                        >
-                            <option value="">Pilih barang</option>
-                            {items.map((item) => (
-                                <option key={item.id} value={item.id}>
-                                    {item.name} ({item.sku})
-                                </option>
-                            ))}
-                        </select>
-                        <input
-                            type="number"
-                            step="0.01"
-                            className="input"
-                            placeholder="Qty"
-                            value={transferForm.data.items[0].qty}
-                            onChange={(e) =>
-                                transferForm.setData('items', [
-                                    {
-                                        item_id:
-                                            transferForm.data.items[0].item_id,
-                                        qty: e.target.value,
-                                    },
-                                ])
-                            }
-                        />
-                        <input
-                            className="input"
-                            placeholder="Catatan"
-                            value={transferForm.data.notes}
-                            onChange={(e) =>
-                                transferForm.setData('notes', e.target.value)
-                            }
-                        />
-                        <button
-                            className="btn-primary w-full"
-                            disabled={transferForm.processing}
-                        >
-                            Simpan Transfer
-                        </button>
-                        {Object.values(transferForm.errors).map((error) => (
-                            <p key={error} className="text-xs text-red-600">
-                                {error}
-                            </p>
-                        ))}
-                    </form>
-                </div>
+                    )}
+                </FormDialog>
             )}
 
-            <section className="mt-6 rounded-xl bg-white p-5 shadow-sm ring-1 ring-slate-200">
-                <h3 className="mb-3 font-semibold text-slate-800">
-                    Transfer Terakhir
-                </h3>
-                {transfers.length === 0 ? (
-                    <p className="text-sm text-slate-500">
-                        Belum ada transfer.
+            <ConfirmDialog
+                open={voidRow !== null}
+                title="Void transaksi ledger?"
+                description={
+                    voidRow
+                        ? `Transaksi ${voidRow.reference} akan dibalik dengan jurnal koreksi.`
+                        : undefined
+                }
+                confirmLabel="Void Transaksi"
+                tone="danger"
+                processing={voiding}
+                onConfirm={submitVoid}
+                onClose={closeVoid}
+            >
+                <Field
+                    label="Alasan void"
+                    htmlFor="void-reason"
+                    hint="Alasan wajib diisi dan ikut tercatat di ledger."
+                >
+                    <textarea
+                        id="void-reason"
+                        rows={3}
+                        className="input"
+                        value={voidReason}
+                        onChange={(e) => setVoidReason(e.target.value)}
+                        placeholder="cth. Salah input qty penerimaan"
+                    />
+                </Field>
+                {voidReason.trim() === '' && (
+                    <p
+                        className="mt-2 text-[11px] font-medium"
+                        style={{ color: 'var(--bad)' }}
+                        role="alert"
+                    >
+                        Alasan void belum diisi.
                     </p>
-                ) : (
-                    <ul className="divide-y divide-slate-100 text-sm">
-                        {transfers.map((transfer) => (
-                            <li
-                                key={transfer.id}
-                                className="flex justify-between py-2"
-                            >
-                                <span className="font-mono text-xs">
-                                    {transfer.transfer_number}
-                                </span>
-                                <span>
-                                    {transfer.from_warehouse} →{' '}
-                                    {transfer.to_warehouse}
-                                </span>
-                                <span className="text-slate-500">
-                                    {transfer.transfer_date}
-                                </span>
-                            </li>
-                        ))}
-                    </ul>
                 )}
-            </section>
-
-            <section className="mt-6 rounded-xl bg-white p-5 shadow-sm ring-1 ring-slate-200">
-                <h3 className="mb-3 font-semibold text-slate-800">
-                    Ledger Terakhir
-                </h3>
-                <div className="overflow-x-auto">
-                    <table className="min-w-full text-sm">
-                        <thead className="text-left text-xs uppercase text-slate-500">
-                            <tr>
-                                <th className="py-2 pe-3">Waktu</th>
-                                <th className="py-2 pe-3">Item</th>
-                                <th className="py-2 pe-3">Gudang</th>
-                                <th className="py-2 pe-3">Tipe</th>
-                                <th className="py-2 pe-3">Ref</th>
-                                <th className="py-2 pe-3">In</th>
-                                <th className="py-2 pe-3">Out</th>
-                                <th className="py-2" />
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100">
-                            {ledger.map((row) => (
-                                <tr key={row.id}>
-                                    <td className="py-2 pe-3 text-xs">
-                                        {row.created_at}
-                                    </td>
-                                    <td className="py-2 pe-3">{row.item}</td>
-                                    <td className="py-2 pe-3">
-                                        {row.warehouse}
-                                    </td>
-                                    <td className="py-2 pe-3">{row.type}</td>
-                                    <td className="py-2 pe-3 font-mono text-xs">
-                                        {row.reference}
-                                    </td>
-                                    <td className="py-2 pe-3">
-                                        {number(row.qty_in)}
-                                    </td>
-                                    <td className="py-2 pe-3">
-                                        {number(row.qty_out)}
-                                    </td>
-                                    <td className="py-2 text-right">
-                                        {canVoid &&
-                                            row.type !== 'VOID_REVERSAL' && (
-                                                <button
-                                                    className="text-xs font-medium text-red-600"
-                                                    onClick={() => {
-                                                        const reason =
-                                                            prompt(
-                                                                'Alasan void:',
-                                                            );
-                                                        if (reason) {
-                                                            router.post(
-                                                                route(
-                                                                    'inventory.void',
-                                                                    row.id,
-                                                                ),
-                                                                { reason },
-                                                            );
-                                                        }
-                                                    }}
-                                                >
-                                                    Void
-                                                </button>
-                                            )}
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
-            </section>
+            </ConfirmDialog>
         </AuthenticatedLayout>
     );
 }

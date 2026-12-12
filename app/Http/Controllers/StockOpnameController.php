@@ -21,6 +21,9 @@ class StockOpnameController extends Controller
 {
     public function index(): Response
     {
+        $blindCount = request()->user()?->hasRole('GUDANG')
+            && ! request()->user()?->hasAnyRole(['ADMIN', 'ADMIN_GUDANG', 'DIREKSI']);
+
         return Inertia::render('Opname/Index', [
             'warehouses' => Warehouse::orderBy('code')->get(),
             'items' => InventoryItem::with('stocks')->orderBy('sku')->get()->map(fn ($item) => [
@@ -28,7 +31,7 @@ class StockOpnameController extends Controller
                 'name' => $item->name,
                 'sku' => $item->sku,
                 'base_unit' => $item->base_unit,
-                'stocks' => $item->stocks->map(fn ($stock) => [
+                'stocks' => $blindCount ? [] : $item->stocks->map(fn ($stock) => [
                     'warehouse_id' => $stock->warehouse_id,
                     'qty' => (float) $stock->qty,
                 ]),
@@ -55,6 +58,7 @@ class StockOpnameController extends Controller
                 ]),
             'canApprove' => request()->user()?->hasRole('DIREKSI') ?? false,
             'canCreate' => request()->user()?->hasAnyRole(['ADMIN_GUDANG', 'GUDANG']) ?? false,
+            'showSystemStock' => ! $blindCount,
         ]);
     }
 
@@ -103,7 +107,7 @@ class StockOpnameController extends Controller
                     'snapshot_at' => now(),
                     'physical_stock_qty' => $physical,
                     'discrepancy_qty' => $difference,
-                    'reason' => $row['reason'] ?? 'KOREKSI',
+                    'reason' => $row['reason'] ?? null,
                     'unit_cost' => (float) $stock->avg_cost,
                     'discrepancy_valuation' => $value,
                 ]);
@@ -142,7 +146,14 @@ class StockOpnameController extends Controller
                     ->firstOrFail();
 
                 $newQty = (float) $stock->qty + (float) $item->discrepancy_qty;
-                $stock->update(['qty' => max(0, $newQty)]);
+
+                if ($newQty < -0.0001) {
+                    throw ValidationException::withMessages([
+                        'items' => "Stok {$item->item?->sku} akan menjadi negatif. Lakukan opname ulang atau koreksi mutasi terlebih dahulu.",
+                    ]);
+                }
+
+                $stock->update(['qty' => $newQty]);
 
                 $ledger = InventoryLedger::create([
                     'item_id' => $item->item_id,

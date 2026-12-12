@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="light dark">
+    <title>Stock Opname · Konveksi ERP</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <script src="assets/theme.js"></script>
+    <link rel="stylesheet" href="assets/shell.css">
+</head>
+<body class="font-sans antialiased" data-page="opname">
+    <a href="#content" class="sr-only focus:not-sr-only focus:absolute focus:z-[100] focus:top-3 focus:left-3 focus:btn focus:btn-ink">Lewati ke konten</a>
+
+    <div class="min-h-screen max-w-[1440px] mx-auto p-3 sm:p-5 lg:p-6 flex flex-col gap-5 sm:gap-6">
+        <header id="topbar" class="flex flex-wrap items-center gap-2.5 justify-between"></header>
+
+        <div class="flex flex-col md:flex-row gap-5 sm:gap-6 items-start">
+            <aside id="rail" class="w-full md:w-auto flex md:flex-col justify-between items-center gap-3 shrink-0"></aside>
+
+            <main id="content" class="flex-1 w-full min-w-0 flex flex-col gap-5 sm:gap-6 fade-up">
+
+                <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+                    <div>
+                        <div class="flex items-center gap-2 text-xs t-muted mb-2">
+                            <i data-lucide="clipboard-check" class="w-3.5 h-3.5"></i>
+                            <span>Gudang</span><span>/</span><span class="t-body">Stock Opname</span>
+                        </div>
+                        <h1 class="display text-2xl sm:text-3xl font-bold t-strong">Stock Opname</h1>
+                        <p class="text-sm t-muted mt-1">Blind count · penyesuaian berbasis delta · approval berjenjang</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="button" class="btn btn-soft btn-sm" data-toast="Rekap opname diekspor">
+                            <i data-lucide="download" class="w-3.5 h-3.5"></i> Ekspor
+                        </button>
+                        <button type="button" class="btn btn-ink btn-sm" data-open-modal="opnameModal">
+                            <i data-lucide="plus" class="w-3.5 h-3.5"></i> Mulai Sesi
+                        </button>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                    <div class="card p-4 sm:p-5">
+                        <div class="flex items-center justify-between"><span class="text-xs font-medium t-body">Sesi Aktif</span><span class="w-7 h-7 rounded-full grid place-items-center" style="background:var(--info-bg);color:var(--info)"><i data-lucide="activity" class="w-3.5 h-3.5"></i></span></div>
+                        <p class="display text-2xl font-bold t-strong num mt-3">2</p>
+                        <p class="text-[11px] t-muted mt-1">kain &amp; aksesoris</p>
+                    </div>
+                    <div class="card p-4 sm:p-5">
+                        <div class="flex items-center justify-between"><span class="text-xs font-medium t-body">Item Dihitung</span><span class="w-7 h-7 rounded-full grid place-items-center" style="background:var(--surface-2);color:var(--text-2)"><i data-lucide="boxes" class="w-3.5 h-3.5"></i></span></div>
+                        <p class="display text-2xl font-bold t-strong num mt-3">84 <span class="text-sm t-muted">/ 120</span></p>
+                        <p class="text-[11px] t-muted mt-1">70% progres hitung</p>
+                    </div>
+                    <div class="card p-4 sm:p-5">
+                        <div class="flex items-center justify-between"><span class="text-xs font-medium t-body">Nilai Selisih</span><span class="w-7 h-7 rounded-full grid place-items-center" style="background:var(--warn-bg);color:var(--warn)"><i data-lucide="trending-down" class="w-3.5 h-3.5"></i></span></div>
+                        <p class="display text-2xl font-bold t-strong num mt-3">-Rp 1,8 jt</p>
+                        <p class="text-[11px] t-muted mt-1">6 item berbeda</p>
+                    </div>
+                    <div class="card p-4 sm:p-5">
+                        <div class="flex items-center justify-between"><span class="text-xs font-medium t-body">Tahap Approval</span><span class="w-7 h-7 rounded-full grid place-items-center" style="background:var(--violet-bg);color:var(--violet)"><i data-lucide="shield-check" class="w-3.5 h-3.5"></i></span></div>
+                        <p class="display text-xl font-bold t-strong mt-3">Admin Gudang</p>
+                        <p class="text-[11px] t-muted mt-1">menuju Direksi</p>
+                    </div>
+                </div>
+
+                <div class="subcard p-3.5 flex items-start gap-2.5">
+                    <i data-lucide="lock" class="w-4 h-4 shrink-0 mt-0.5" style="color:var(--info)"></i>
+                    <p class="text-[12px] t-body">
+                        <span class="font-semibold t-strong">Blind count:</span> penghitung tidak melihat stok sistem.
+                        Penyesuaian disimpan sebagai <span class="font-semibold">delta</span> dan tidak menimpa mutasi sah selama menunggu persetujuan.
+                    </p>
+                </div>
+
+                <div class="pill p-1.5 inline-flex gap-1 overflow-x-auto no-scrollbar max-w-full self-start" data-tabs="opname" role="tablist" aria-label="Tampilan opname">
+                    <button type="button" class="tab active" data-tab="aktif" role="tab" aria-selected="true">Sesi Aktif</button>
+                    <button type="button" class="tab" data-tab="menunggu" role="tab" aria-selected="false"><span class="sm:hidden">Menunggu</span><span class="hidden sm:inline">Menunggu Persetujuan</span></button>
+                    <button type="button" class="tab" data-tab="riwayat" role="tab" aria-selected="false">Riwayat</button>
+                </div>
+
+                <!-- Panel: Aktif -->
+                <section data-panel="opname:aktif" class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+                    <div class="lg:col-span-8 card p-5 sm:p-6">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                            <div>
+                                <h2 class="display text-base font-bold t-strong">Sesi OP-2026-0044</h2>
+                                <p class="text-xs t-muted mt-0.5">Gudang Aksesoris · 11 Des 2026 · blind count</p>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <span class="chip chip-info">84 / 120 dihitung</span>
+                                <button type="button" class="icon-btn" data-toast="Menyimpan progres hitung" aria-label="Simpan progres"><i data-lucide="save" class="w-4 h-4"></i></button>
+                            </div>
+                        </div>
+
+                        <div class="table-wrap">
+                            <table class="data">
+                                <thead><tr><th>Item</th><th>Lokasi</th><th>Stok sistem</th><th>Hasil hitung</th><th>Delta</th><th>Nilai delta</th><th>Status</th></tr></thead>
+                                <tbody>
+                                    <tr>
+                                        <td class="cell-strong whitespace-nowrap">Benang jahit hitam</td><td>Rak A1</td>
+                                        <td class="num t-muted" title="Tersembunyi selama blind count">•••</td>
+                                        <td class="num font-semibold t-strong">18</td>
+                                        <td><span class="chip chip-bad">-12</span></td>
+                                        <td class="num" style="color:var(--bad)">-Rp 120 rb</td>
+                                        <td><span class="status status-warn"><span class="dot"></span>Menunggu</span></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="cell-strong whitespace-nowrap">Kancing 18L</td><td>Rak A2</td>
+                                        <td class="num t-muted" title="Tersembunyi selama blind count">•••</td>
+                                        <td class="num font-semibold t-strong">240</td>
+                                        <td><span class="chip chip-bad">-60</span></td>
+                                        <td class="num" style="color:var(--bad)">-Rp 24 rb</td>
+                                        <td><span class="status status-warn"><span class="dot"></span>Menunggu</span></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="cell-strong whitespace-nowrap">Kain Drill Navy · A21</td><td>Rak B1</td>
+                                        <td class="num t-muted" title="Tersembunyi selama blind count">•••</td>
+                                        <td class="num font-semibold t-strong">94</td>
+                                        <td><span class="chip chip-warn">-2</span></td>
+                                        <td class="num" style="color:var(--warn)">-Rp 90 rb</td>
+                                        <td><span class="status status-warn"><span class="dot"></span>Menunggu</span></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="cell-strong whitespace-nowrap">Kain Cotton Combed · B07</td><td>Rak B2</td>
+                                        <td class="num t-muted" title="Tersembunyi selama blind count">•••</td>
+                                        <td class="num font-semibold t-strong">1.244</td>
+                                        <td><span class="chip chip-ok">+4</span></td>
+                                        <td class="num" style="color:var(--ok)">+Rp 100 rb</td>
+                                        <td><span class="status status-warn"><span class="dot"></span>Menunggu</span></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="cell-strong whitespace-nowrap">Resleting YKK 20 cm</td><td>Rak C1</td>
+                                        <td class="num t-muted" title="Tersembunyi selama blind count">•••</td>
+                                        <td class="num font-semibold t-strong">2.398</td>
+                                        <td><span class="chip chip-warn">-2</span></td>
+                                        <td class="num" style="color:var(--warn)">-Rp 3 rb</td>
+                                        <td><span class="status status-warn"><span class="dot"></span>Menunggu</span></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="cell-strong whitespace-nowrap">Kain Twill Grey · C12</td><td>Rak B3</td>
+                                        <td class="num t-muted" title="Tersembunyi selama blind count">•••</td>
+                                        <td class="num font-semibold t-strong">640</td>
+                                        <td><span class="chip chip-ok">0</span></td>
+                                        <td class="num t-muted">—</td>
+                                        <td><span class="status status-ok"><span class="dot"></span>Cocok</span></td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <div class="flex flex-col sm:flex-row items-center justify-between gap-2 mt-4">
+                            <p class="text-[11px] t-muted">Stok sistem dibuka setelah sesi disetujui.</p>
+                            <button type="button" class="btn btn-ink btn-sm w-full sm:w-auto" data-toast="Sesi diajukan ke Admin Gudang" data-toast-kind="ok">
+                                <i data-lucide="send" class="w-3.5 h-3.5"></i> Ajukan Persetujuan
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="lg:col-span-4 flex flex-col gap-4">
+                        <div class="card p-5">
+                            <h3 class="display text-sm font-bold t-strong mb-4">Alur Persetujuan</h3>
+                            <div class="flex flex-col gap-0">
+                                <div class="flex items-start gap-3">
+                                    <span class="w-7 h-7 rounded-full grid place-items-center shrink-0 text-white" style="background:var(--ok)"><i data-lucide="check" class="w-3.5 h-3.5"></i></span>
+                                    <div class="pb-5">
+                                        <p class="text-[12px] font-semibold t-strong">Staf Gudang</p>
+                                        <p class="text-[11px] t-muted">Hitung fisik selesai · 11 Des 10:40</p>
+                                    </div>
+                                </div>
+                                <div class="flex items-start gap-3">
+                                    <span class="w-7 h-7 rounded-full grid place-items-center shrink-0" style="background:var(--warn-bg);color:var(--warn)"><i data-lucide="clock" class="w-3.5 h-3.5"></i></span>
+                                    <div class="pb-5">
+                                        <p class="text-[12px] font-semibold t-strong">Admin Gudang <span class="chip chip-warn ml-1">Sekarang</span></p>
+                                        <p class="text-[11px] t-muted">Meninjau delta &amp; nilai penyesuaian</p>
+                                    </div>
+                                </div>
+                                <div class="flex items-start gap-3">
+                                    <span class="w-7 h-7 rounded-full grid place-items-center shrink-0" style="background:var(--surface-2);color:var(--text-3)"><i data-lucide="shield-check" class="w-3.5 h-3.5"></i></span>
+                                    <div>
+                                        <p class="text-[12px] font-semibold t-body">Direksi</p>
+                                        <p class="text-[11px] t-muted">Persetujuan akhir &amp; posting delta</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="card p-5">
+                            <h3 class="display text-sm font-bold t-strong mb-3">Ringkasan Sesi</h3>
+                            <div class="space-y-2">
+                                <div class="subcard p-3 flex items-center justify-between"><span class="text-[12px] t-body">Gudang</span><span class="text-[12px] font-semibold t-strong">Aksesoris</span></div>
+                                <div class="subcard p-3 flex items-center justify-between"><span class="text-[12px] t-body">Item</span><span class="text-[12px] font-semibold t-strong num">120</span></div>
+                                <div class="subcard p-3 flex items-center justify-between"><span class="text-[12px] t-body">Selisih</span><span class="text-[12px] font-semibold num" style="color:var(--bad)">-Rp 1,8 jt</span></div>
+                                <div class="subcard p-3 flex items-center justify-between"><span class="text-[12px] t-body">Metode</span><span class="chip chip-info">Blind count</span></div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Panel: Menunggu -->
+                <section data-panel="opname:menunggu" hidden>
+                    <div class="card p-5 sm:p-6">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                            <div>
+                                <h2 class="display text-base font-bold t-strong">Menunggu Persetujuan</h2>
+                                <p class="text-xs t-muted mt-0.5">Delta belum diposting ke saldo gudang</p>
+                            </div>
+                            <span class="chip chip-warn">2 sesi</span>
+                        </div>
+                        <div class="table-wrap">
+                            <table class="data">
+                                <thead><tr><th>Sesi</th><th>Gudang</th><th>Diajukan</th><th>Item selisih</th><th>Nilai delta</th><th>Tahap</th><th class="text-right">Aksi</th></tr></thead>
+                                <tbody>
+                                    <tr>
+                                        <td class="cell-strong num">OP-2026-0044</td><td>Aksesoris</td><td class="t-muted whitespace-nowrap">11 Des · 10:40</td><td class="num">6</td><td class="num font-semibold" style="color:var(--bad)">-Rp 1,8 jt</td><td><span class="chip chip-warn">Admin Gudang</span></td>
+                                        <td class="text-right"><div class="flex items-center justify-end gap-1.5"><button type="button" class="btn btn-soft btn-xs" data-toast="Sesi dikembalikan untuk hitung ulang">Kembalikan</button><button type="button" class="btn btn-ink btn-xs" data-toast="Delta disetujui &amp; diposting ke ledger" data-toast-kind="ok">Setujui</button></div></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="cell-strong num">OP-2026-0043</td><td>Kain</td><td class="t-muted whitespace-nowrap">10 Des · 16:20</td><td class="num">3</td><td class="num font-semibold" style="color:var(--ok)">+Rp 100 rb</td><td><span class="chip chip-violet">Direksi</span></td>
+                                        <td class="text-right"><div class="flex items-center justify-end gap-1.5"><button type="button" class="btn btn-soft btn-xs" data-toast="Sesi dikembalikan ke Admin Gudang">Kembalikan</button><button type="button" class="btn btn-ink btn-xs" data-toast="Delta kain disetujui Direksi" data-toast-kind="ok">Setujui</button></div></td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Panel: Riwayat -->
+                <section data-panel="opname:riwayat" hidden>
+                    <div class="card p-5 sm:p-6">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                            <div>
+                                <h2 class="display text-base font-bold t-strong">Riwayat Opname</h2>
+                                <p class="text-xs t-muted mt-0.5">Sesi yang sudah diposting</p>
+                            </div>
+                            <button type="button" class="btn btn-soft btn-sm" data-toast="Riwayat opname diekspor"><i data-lucide="download" class="w-3.5 h-3.5"></i> Ekspor</button>
+                        </div>
+                        <div class="table-wrap">
+                            <table class="data">
+                                <thead><tr><th>Sesi</th><th>Gudang</th><th>Tanggal</th><th>Item</th><th>Nilai delta</th><th>Disetujui</th><th>Status</th></tr></thead>
+                                <tbody>
+                                    <tr><td class="cell-strong num">OP-2026-0042</td><td>Barang Jadi</td><td class="t-muted whitespace-nowrap">02 Des 2026</td><td class="num">22</td><td class="num" style="color:var(--ok)">+Rp 240 rb</td><td class="t-muted">03 Des · Direksi</td><td><span class="chip chip-ok">Diposting</span></td></tr>
+                                    <tr><td class="cell-strong num">OP-2026-0041</td><td>Aksesoris</td><td class="t-muted whitespace-nowrap">28 Nov 2026</td><td class="num">64</td><td class="num" style="color:var(--bad)">-Rp 620 rb</td><td class="t-muted">29 Nov · Direksi</td><td><span class="chip chip-ok">Diposting</span></td></tr>
+                                    <tr><td class="cell-strong num">OP-2026-0040</td><td>Kain</td><td class="t-muted whitespace-nowrap">21 Nov 2026</td><td class="num">38</td><td class="num" style="color:var(--bad)">-Rp 1,1 jt</td><td class="t-muted">22 Nov · Direksi</td><td><span class="chip chip-ok">Diposting</span></td></tr>
+                                    <tr><td class="cell-strong num">OP-2026-0039</td><td>Barang Jadi</td><td class="t-muted whitespace-nowrap">14 Nov 2026</td><td class="num">18</td><td class="num" style="color:var(--ok)">+Rp 80 rb</td><td class="t-muted">15 Nov · Direksi</td><td><span class="chip chip-ok">Diposting</span></td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+            </main>
+        </div>
+    </div>
+
+    <!-- Modal mulai sesi -->
+    <div id="opnameModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="opnameTitle">
+        <div class="modal-panel">
+            <div class="flex items-start justify-between gap-4 mb-4">
+                <div>
+                    <h3 id="opnameTitle" class="display text-lg font-bold t-strong">Mulai Sesi Opname</h3>
+                    <p class="text-xs t-muted mt-0.5">Penghitung tidak akan melihat stok sistem (blind count).</p>
+                </div>
+                <button type="button" class="icon-btn" data-close-modal aria-label="Tutup"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <form class="space-y-4" onsubmit="event.preventDefault(); closeModal('opnameModal'); showToast('Sesi opname baru dibuat', 'ok');">
+                <div class="grid grid-cols-2 gap-3">
+                    <div><label class="label" for="opWh">Gudang</label><select id="opWh" class="select"><option>Gudang Aksesoris</option><option>Gudang Kain</option><option>Gudang Barang Jadi</option></select></div>
+                    <div><label class="label" for="opDate">Tanggal</label><input id="opDate" type="date" class="input" value="2026-12-11"></div>
+                    <div><label class="label" for="opMethod">Metode</label><select id="opMethod" class="select"><option>Blind count</option></select></div>
+                    <div><label class="label" for="opAssignee">Penghitung</label><select id="opAssignee" class="select"><option>Staf Gudang — Bayu</option><option>Staf Gudang — Rizky</option></select></div>
+                </div>
+                <div class="subcard p-3 text-[11px] t-muted">Seluruh SKU di gudang terpilih akan masuk daftar hitung. Delta dibuat sebagai draft sampai disetujui.</div>
+                <div class="flex items-center justify-end gap-2">
+                    <button type="button" class="btn btn-soft btn-sm" data-close-modal>Batal</button>
+                    <button type="submit" class="btn btn-ink btn-sm"><i data-lucide="clipboard-check" class="w-3.5 h-3.5"></i> Mulai Sesi</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="assets/shell.js"></script>
+</body>
+</html>

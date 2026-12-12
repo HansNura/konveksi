@@ -1,6 +1,13 @@
+import ConfirmDialog from '@/Components/ui/ConfirmDialog';
+import EmptyState from '@/Components/ui/EmptyState';
+import Field from '@/Components/ui/Field';
+import FormDialog from '@/Components/ui/FormDialog';
+import PageHeader from '@/Components/ui/PageHeader';
+import SectionHeader from '@/Components/ui/SectionHeader';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { today } from '@/lib/date';
 import { Head, router } from '@inertiajs/react';
+import { ClipboardList, Plus } from 'lucide-react';
 import { FormEvent, useState } from 'react';
 
 type Warehouse = { id: number; name: string };
@@ -29,18 +36,29 @@ type Opname = {
     }[];
 };
 
+const opnameStatus: Record<string, { label: string; className: string }> = {
+    WAITING_APPROVAL: {
+        label: 'Menunggu persetujuan',
+        className: 'chip chip-warn',
+    },
+    APPROVED: { label: 'Disetujui', className: 'chip chip-ok' },
+    REJECTED: { label: 'Ditolak', className: 'chip chip-bad' },
+};
+
 export default function OpnameIndex({
     warehouses,
     items,
     opnames,
     canApprove,
     canCreate,
+    showSystemStock,
 }: {
     warehouses: Warehouse[];
     items: Item[];
     opnames: Opname[];
     canApprove: boolean;
     canCreate: boolean;
+    showSystemStock: boolean;
 }) {
     const [warehouseId, setWarehouseId] = useState(
         String(warehouses[0]?.id ?? ''),
@@ -48,10 +66,24 @@ export default function OpnameIndex({
     const [physical, setPhysical] = useState<Record<number, string>>({});
     const [reasons, setReasons] = useState<Record<number, string>>({});
     const [date, setDate] = useState(today());
+    const [submitError, setSubmitError] = useState<string | null>(null);
+    const [opnameOpen, setOpnameOpen] = useState(false);
+    const [rejectTarget, setRejectTarget] = useState<Opname | null>(null);
+    const [rejectionNotes, setRejectionNotes] = useState('');
+    const [rejectError, setRejectError] = useState(false);
+    const [approveTarget, setApproveTarget] = useState<Opname | null>(null);
 
     const stockFor = (item: Item) =>
         item.stocks.find((stock) => stock.warehouse_id === Number(warehouseId))
             ?.qty ?? 0;
+
+    const closeOpnameForm = () => {
+        setOpnameOpen(false);
+        setPhysical({});
+        setReasons({});
+        setSubmitError(null);
+        setDate(today());
+    };
 
     const submit = (event: FormEvent) => {
         event.preventDefault();
@@ -60,218 +92,402 @@ export default function OpnameIndex({
             .map(([id, value]) => ({
                 item_id: Number(id),
                 physical_stock_qty: value,
-                reason: reasons[Number(id)] ?? 'KOREKSI',
+                reason: reasons[Number(id)] ?? '',
             }));
 
         if (rows.length === 0) {
-            alert('Isi minimal satu stok fisik.');
+            setSubmitError('Isi minimal satu stok fisik.');
             return;
         }
 
-        router.post(route('opname.store'), {
-            warehouse_id: warehouseId,
-            opname_date: date,
-            items: rows,
+        setSubmitError(null);
+
+        router.post(
+            route('opname.store'),
+            {
+                warehouse_id: warehouseId,
+                opname_date: date,
+                items: rows,
+            },
+            {
+                onSuccess: () => closeOpnameForm(),
+            },
+        );
+    };
+
+    const cancelReject = () => {
+        setRejectTarget(null);
+        setRejectionNotes('');
+        setRejectError(false);
+    };
+
+    const approveOpname = () => {
+        if (!approveTarget) return;
+
+        router.post(route('opname.approve', approveTarget.id));
+        setApproveTarget(null);
+    };
+
+    const rejectOpname = () => {
+        if (!rejectTarget) return;
+
+        if (rejectionNotes.trim() === '') {
+            setRejectError(true);
+            return;
+        }
+
+        router.post(route('opname.reject', rejectTarget.id), {
+            rejection_notes: rejectionNotes,
         });
+
+        cancelReject();
     };
 
     return (
-        <AuthenticatedLayout
-            header={
-                <div>
-                    <h2 className="text-xl font-semibold text-slate-800">
-                        Stock Opname
-                    </h2>
-                    <p className="mt-1 text-sm text-slate-500">
-                        Blind count per gudang; approval Direksi menerapkan
-                        delta.
-                    </p>
-                </div>
-            }
-        >
+        <AuthenticatedLayout>
             <Head title="Stock Opname" />
 
-            {canCreate && (
-                <form
-                    onSubmit={submit}
-                    className="rounded-xl bg-white p-5 shadow-sm ring-1 ring-slate-200"
-                >
-                    <div className="mb-4 flex flex-wrap gap-3">
-                        <select
-                            className="input max-w-[220px]"
-                            value={warehouseId}
-                            onChange={(e) => {
-                                setWarehouseId(e.target.value);
-                                setPhysical({});
-                            }}
+            <PageHeader
+                title="Stock Opname"
+                subtitle="Blind count per gudang; approval Direksi menerapkan delta."
+                breadcrumb={[{ label: 'Inventori' }, { label: 'Stock Opname' }]}
+                actions={
+                    canCreate && (
+                        <button
+                            type="button"
+                            className="btn btn-ink btn-sm"
+                            onClick={() => setOpnameOpen(true)}
                         >
-                            {warehouses.map((warehouse) => (
-                                <option key={warehouse.id} value={warehouse.id}>
-                                    {warehouse.name}
-                                </option>
-                            ))}
-                        </select>
-                        <input
-                            type="date"
-                            className="input max-w-[180px]"
-                            value={date}
-                            onChange={(e) => setDate(e.target.value)}
-                        />
-                        <button className="btn-primary">Ajukan Opname</button>
+                            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                            Buat Opname
+                        </button>
+                    )
+                }
+            />
+
+            <section className="card p-5 sm:p-6">
+                <SectionHeader
+                    title="Sesi Opname"
+                    description={`${opnames.length} sesi tercatat · approval Direksi menerapkan selisih`}
+                />
+
+                {opnames.length === 0 ? (
+                    <EmptyState
+                        icon={ClipboardList}
+                        title="Belum ada sesi opname"
+                        description={
+                            canCreate
+                                ? 'Ajukan hitung fisik pertama lewat tombol Buat Opname di kanan atas.'
+                                : 'Belum ada sesi stock opname yang tercatat.'
+                        }
+                    />
+                ) : (
+                    <div className="space-y-3">
+                        {opnames.map((opname) => {
+                            const status = opnameStatus[opname.status] ?? {
+                                label: opname.status,
+                                className: 'chip chip-neutral',
+                            };
+
+                            return (
+                                <div key={opname.id} className="subcard p-4">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <div className="min-w-0">
+                                            <p className="num t-muted font-mono text-xs">
+                                                {opname.number}
+                                            </p>
+                                            <p className="t-strong font-semibold">
+                                                {opname.warehouse} ·{' '}
+                                                <span className="num">
+                                                    {opname.date}
+                                                </span>
+                                            </p>
+                                        </div>
+                                        <div className="flex flex-wrap items-center justify-end gap-2">
+                                            <span className={status.className}>
+                                                {status.label}
+                                            </span>
+                                            {canApprove &&
+                                                opname.status ===
+                                                    'WAITING_APPROVAL' && (
+                                                    <>
+                                                        <button
+                                                            type="button"
+                                                            className="btn btn-ink btn-xs"
+                                                            aria-label={`Setujui opname ${opname.number}`}
+                                                            onClick={() =>
+                                                                setApproveTarget(
+                                                                    opname,
+                                                                )
+                                                            }
+                                                        >
+                                                            Setujui
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            className="btn btn-danger btn-xs"
+                                                            aria-label={`Tolak opname ${opname.number}`}
+                                                            onClick={() => {
+                                                                setRejectTarget(
+                                                                    opname,
+                                                                );
+                                                                setRejectionNotes(
+                                                                    '',
+                                                                );
+                                                                setRejectError(
+                                                                    false,
+                                                                );
+                                                            }}
+                                                        >
+                                                            Tolak
+                                                        </button>
+                                                    </>
+                                                )}
+                                        </div>
+                                    </div>
+
+                                    <div className="t-muted mt-2 space-y-0.5 text-xs">
+                                        {opname.items.map((item, index) => (
+                                            <div key={index}>
+                                                {item.sku}:{' '}
+                                                <span className="num">
+                                                    {showSystemStock &&
+                                                        `sistem ${item.system} → `}
+                                                    fisik {item.physical} (
+                                                    {item.difference})
+                                                </span>{' '}
+                                                · {item.reason ?? '—'}
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
+                )}
+            </section>
+
+            {canCreate && (
+                <FormDialog
+                    open={opnameOpen}
+                    title="Hitung Fisik"
+                    description="Masukkan hasil hitung fisik per barang pada gudang terpilih."
+                    submitLabel="Ajukan Opname"
+                    size="xl"
+                    onClose={closeOpnameForm}
+                    onSubmit={submit}
+                >
+                    <div className="grid gap-3 sm:grid-cols-2">
+                        <Field label="Gudang" htmlFor="opname-warehouse">
+                            <select
+                                id="opname-warehouse"
+                                className="select"
+                                value={warehouseId}
+                                onChange={(e) => {
+                                    setWarehouseId(e.target.value);
+                                    setPhysical({});
+                                }}
+                            >
+                                {warehouses.map((warehouse) => (
+                                    <option
+                                        key={warehouse.id}
+                                        value={warehouse.id}
+                                    >
+                                        {warehouse.name}
+                                    </option>
+                                ))}
+                            </select>
+                        </Field>
+
+                        <Field label="Tanggal opname" htmlFor="opname-date">
+                            <input
+                                id="opname-date"
+                                type="date"
+                                className="input"
+                                value={date}
+                                onChange={(e) => setDate(e.target.value)}
+                            />
+                        </Field>
                     </div>
 
-                    <div className="overflow-x-auto">
-                        <table className="min-w-full text-sm">
-                            <thead className="text-left text-xs uppercase text-slate-500">
-                                <tr>
-                                    <th className="py-2 pe-3">SKU</th>
-                                    <th className="py-2 pe-3">Barang</th>
-                                    <th className="py-2 pe-3">Stok Sistem</th>
-                                    <th className="py-2 pe-3">Fisik</th>
-                                    <th className="py-2">Alasan</th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-100">
-                                {items.map((item) => (
-                                    <tr key={item.id}>
-                                        <td className="py-2 pe-3 font-mono text-xs">
-                                            {item.sku}
-                                        </td>
-                                        <td className="py-2 pe-3">
-                                            {item.name}
-                                        </td>
-                                        <td className="py-2 pe-3">
-                                            {stockFor(item)} {item.base_unit}
-                                        </td>
-                                        <td className="py-2 pe-3">
-                                            <input
-                                                className="input max-w-[120px]"
-                                                type="number"
-                                                step="0.01"
-                                                value={physical[item.id] ?? ''}
-                                                onChange={(e) =>
-                                                    setPhysical({
-                                                        ...physical,
-                                                        [item.id]:
-                                                            e.target.value,
-                                                    })
-                                                }
-                                            />
-                                        </td>
-                                        <td className="py-2">
-                                            <select
-                                                className="input max-w-[160px]"
-                                                value={
-                                                    reasons[item.id] ??
-                                                    'KOREKSI'
-                                                }
-                                                onChange={(e) =>
-                                                    setReasons({
-                                                        ...reasons,
-                                                        [item.id]:
-                                                            e.target.value,
-                                                    })
-                                                }
-                                            >
-                                                <option value="KOREKSI">
-                                                    Koreksi Hitung
-                                                </option>
-                                                <option value="SUSUT">
-                                                    Susut
-                                                </option>
-                                                <option value="CACAT">
-                                                    Cacat
-                                                </option>
-                                                <option value="RUSAK">
-                                                    Rusak
-                                                </option>
-                                                <option value="HILANG">
-                                                    Hilang
-                                                </option>
-                                            </select>
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
+                    {submitError && (
+                        <p
+                            className="mt-3 text-xs font-medium"
+                            style={{ color: 'var(--bad)' }}
+                            role="alert"
+                        >
+                            {submitError}
+                        </p>
+                    )}
+
+                    <div className="mt-4">
+                        {items.length === 0 ? (
+                            <EmptyState
+                                icon={ClipboardList}
+                                title="Belum ada barang"
+                                description="Belum ada barang yang dapat dihitung pada gudang ini."
+                            />
+                        ) : (
+                            <>
+                                <p className="table-hint">
+                                    Geser ke samping untuk kolom lain →
+                                </p>
+                                <div className="table-wrap">
+                                    <table className="data">
+                                        <thead>
+                                            <tr>
+                                                <th scope="col">SKU</th>
+                                                <th scope="col">Barang</th>
+                                                {showSystemStock && (
+                                                    <th
+                                                        scope="col"
+                                                        className="text-right"
+                                                    >
+                                                        Stok Sistem
+                                                    </th>
+                                                )}
+                                                <th scope="col">Fisik</th>
+                                                <th scope="col">Alasan</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {items.map((item) => (
+                                                <tr key={item.id}>
+                                                    <td className="num t-muted whitespace-nowrap">
+                                                        {item.sku}
+                                                    </td>
+                                                    <td className="t-strong">
+                                                        {item.name}
+                                                    </td>
+                                                    {showSystemStock && (
+                                                        <td className="num whitespace-nowrap text-right">
+                                                            {stockFor(item)}{' '}
+                                                            {item.base_unit}
+                                                        </td>
+                                                    )}
+                                                    <td>
+                                                        <input
+                                                            className="input num max-w-[120px]"
+                                                            type="number"
+                                                            step="0.01"
+                                                            aria-label={`Stok fisik ${item.sku}`}
+                                                            value={
+                                                                physical[
+                                                                    item.id
+                                                                ] ?? ''
+                                                            }
+                                                            onChange={(e) =>
+                                                                setPhysical({
+                                                                    ...physical,
+                                                                    [item.id]:
+                                                                        e.target
+                                                                            .value,
+                                                                })
+                                                            }
+                                                        />
+                                                    </td>
+                                                    <td>
+                                                        <select
+                                                            className="select max-w-[160px]"
+                                                            aria-label={`Alasan penyesuaian ${item.sku}`}
+                                                            value={
+                                                                reasons[
+                                                                    item.id
+                                                                ] ?? ''
+                                                            }
+                                                            onChange={(e) =>
+                                                                setReasons({
+                                                                    ...reasons,
+                                                                    [item.id]:
+                                                                        e.target
+                                                                            .value,
+                                                                })
+                                                            }
+                                                        >
+                                                            <option value="">
+                                                                — pilih alasan —
+                                                            </option>
+                                                            <option value="KOREKSI">
+                                                                Koreksi Hitung
+                                                            </option>
+                                                            <option value="SUSUT">
+                                                                Susut
+                                                            </option>
+                                                            <option value="CACAT">
+                                                                Cacat
+                                                            </option>
+                                                            <option value="RUSAK">
+                                                                Rusak
+                                                            </option>
+                                                            <option value="HILANG">
+                                                                Hilang
+                                                            </option>
+                                                        </select>
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </>
+                        )}
                     </div>
-                </form>
+                </FormDialog>
             )}
 
-            <div className="mt-6 space-y-3">
-                {opnames.map((opname) => (
-                    <section
-                        key={opname.id}
-                        className="rounded-xl bg-white p-4 shadow-sm ring-1 ring-slate-200"
-                    >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div>
-                                <p className="font-mono text-xs text-slate-500">
-                                    {opname.number}
-                                </p>
-                                <p className="font-semibold text-slate-800">
-                                    {opname.warehouse} · {opname.date}
-                                </p>
-                            </div>
-                            <div className="flex items-center gap-2">
-                                <span className="rounded-full bg-slate-100 px-2 py-1 text-xs">
-                                    {opname.status}
-                                </span>
-                                {canApprove &&
-                                    opname.status === 'WAITING_APPROVAL' && (
-                                        <>
-                                            <button
-                                                className="btn-primary"
-                                                onClick={() =>
-                                                    router.post(
-                                                        route(
-                                                            'opname.approve',
-                                                            opname.id,
-                                                        ),
-                                                    )
-                                                }
-                                            >
-                                                Setujui
-                                            </button>
-                                            <button
-                                                className="btn-secondary text-red-600"
-                                                onClick={() => {
-                                                    const note =
-                                                        prompt(
-                                                            'Alasan penolakan:',
-                                                        );
-                                                    if (note) {
-                                                        router.post(
-                                                            route(
-                                                                'opname.reject',
-                                                                opname.id,
-                                                            ),
-                                                            {
-                                                                rejection_notes:
-                                                                    note,
-                                                            },
-                                                        );
-                                                    }
-                                                }}
-                                            >
-                                                Tolak
-                                            </button>
-                                        </>
-                                    )}
-                            </div>
-                        </div>
-                        <div className="mt-2 text-xs text-slate-500">
-                            {opname.items.map((item, index) => (
-                                <div key={index}>
-                                    {item.sku}: sistem {item.system} → fisik{' '}
-                                    {item.physical} ({item.difference}) ·{' '}
-                                    {item.reason}
-                                </div>
-                            ))}
-                        </div>
-                    </section>
-                ))}
-            </div>
+            <ConfirmDialog
+                open={approveTarget !== null}
+                title="Setujui opname?"
+                description={
+                    approveTarget
+                        ? `${approveTarget.number} · ${approveTarget.items.length} baris · valuasi selisih ${new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(approveTarget.valuation)}. Stok akan disesuaikan permanen.`
+                        : undefined
+                }
+                confirmLabel="Setujui & Sesuaikan Stok"
+                onConfirm={approveOpname}
+                onClose={() => setApproveTarget(null)}
+            >
+                <p className="t-muted text-xs">
+                    Tindakan ini tercatat di audit trail dan tidak dapat
+                    dibatalkan.
+                </p>
+            </ConfirmDialog>
+
+            <ConfirmDialog
+                open={rejectTarget !== null}
+                title="Tolak opname?"
+                description={
+                    rejectTarget
+                        ? `Sesi ${rejectTarget.number} akan ditolak dan dikembalikan ke gudang.`
+                        : undefined
+                }
+                confirmLabel="Tolak opname"
+                tone="danger"
+                onConfirm={rejectOpname}
+                onClose={cancelReject}
+            >
+                <Field
+                    label="Alasan penolakan"
+                    htmlFor="rejection-notes"
+                    error={
+                        rejectError
+                            ? 'Alasan penolakan wajib diisi.'
+                            : undefined
+                    }
+                    hint="Alasan dikirim ke Admin Gudang melalui notifikasi."
+                >
+                    <textarea
+                        id="rejection-notes"
+                        className="input"
+                        rows={3}
+                        value={rejectionNotes}
+                        onChange={(e) => {
+                            setRejectionNotes(e.target.value);
+                            setRejectError(false);
+                        }}
+                    />
+                </Field>
+            </ConfirmDialog>
         </AuthenticatedLayout>
     );
 }

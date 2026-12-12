@@ -1,6 +1,12 @@
+import EmptyState from '@/Components/ui/EmptyState';
+import Field from '@/Components/ui/Field';
+import FormDialog from '@/Components/ui/FormDialog';
+import PageHeader from '@/Components/ui/PageHeader';
+import SectionHeader from '@/Components/ui/SectionHeader';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { today } from '@/lib/date';
 import { Head, useForm } from '@inertiajs/react';
+import { Coins, Plus } from 'lucide-react';
 import { FormEvent, useState } from 'react';
 
 type Rate = {
@@ -28,6 +34,7 @@ export default function PieceRatesIndex({
     canManage: boolean;
 }) {
     const [editing, setEditing] = useState<Rate | null>(null);
+    const [formOpen, setFormOpen] = useState(false);
     const form = useForm({
         name: '',
         operation: operations[0] ?? 'JAHIT',
@@ -39,6 +46,12 @@ export default function PieceRatesIndex({
         is_active: true,
     });
 
+    const closeForm = () => {
+        setFormOpen(false);
+        setEditing(null);
+        form.reset();
+    };
+
     const submit = (event: FormEvent) => {
         event.preventDefault();
         if (editing) {
@@ -46,11 +59,15 @@ export default function PieceRatesIndex({
                 onSuccess: () => {
                     setEditing(null);
                     form.reset();
+                    closeForm();
                 },
             });
         } else {
             form.post(route('piece-rates.store'), {
-                onSuccess: () => form.reset('name', 'rate_per_pcs'),
+                onSuccess: () => {
+                    form.reset('name', 'rate_per_pcs');
+                    closeForm();
+                },
             });
         }
     };
@@ -67,166 +84,326 @@ export default function PieceRatesIndex({
             effective_date: rate.effective_date,
             is_active: rate.is_active,
         });
+        setFormOpen(true);
+    };
+
+    const openCreate = () => {
+        setEditing(null);
+        form.reset();
+        setFormOpen(true);
     };
 
     return (
-        <AuthenticatedLayout
-            header={
-                <div>
-                    <h2 className="text-xl font-semibold text-slate-800">
-                        Tarif Borongan
-                    </h2>
-                    <p className="mt-1 text-sm text-slate-500">
-                        Tarif per operasi, model, dan ukuran.
-                    </p>
-                </div>
-            }
-        >
+        <AuthenticatedLayout>
             <Head title="Tarif Borongan" />
-            <div className="grid gap-6 xl:grid-cols-[1fr_380px]">
-                <div className="overflow-x-auto rounded-xl bg-white shadow-sm ring-1 ring-slate-200">
-                    <table className="min-w-full text-sm">
-                        <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
-                            <tr>
-                                <th className="px-4 py-3">Nama</th>
-                                <th className="px-4 py-3">Operasi</th>
-                                <th className="px-4 py-3">Tarif</th>
-                                <th className="px-4 py-3">Reject</th>
-                                <th className="px-4 py-3">Efektif</th>
-                                <th className="px-4 py-3" />
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100">
-                            {rates.map((rate) => (
-                                <tr key={rate.id}>
-                                    <td className="px-4 py-3">{rate.name}</td>
-                                    <td className="px-4 py-3">
-                                        {rate.operation}
-                                    </td>
-                                    <td className="px-4 py-3">
-                                        Rp{' '}
-                                        {Number(
-                                            rate.rate_per_pcs,
-                                        ).toLocaleString('id-ID')}
-                                    </td>
-                                    <td className="px-4 py-3">
-                                        Rp{' '}
-                                        {Number(
-                                            rate.reject_deduction_rate,
-                                        ).toLocaleString('id-ID')}
-                                    </td>
-                                    <td className="px-4 py-3">
-                                        {rate.effective_date}
-                                    </td>
-                                    <td className="px-4 py-3 text-right">
-                                        {canManage && (
-                                            <button
-                                                className="text-sm text-indigo-600"
-                                                onClick={() => startEdit(rate)}
-                                            >
-                                                Ubah
-                                            </button>
-                                        )}
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
-                {canManage && (
-                    <form
-                        onSubmit={submit}
-                        className="space-y-3 rounded-xl bg-white p-5 shadow-sm ring-1 ring-slate-200"
-                    >
-                        <h3 className="font-semibold text-slate-800">
-                            {editing ? 'Ubah Tarif' : 'Tambah Tarif'}
-                        </h3>
-                        <input
-                            className="input"
-                            placeholder="Nama tarif"
-                            value={form.data.name}
-                            onChange={(e) =>
-                                form.setData('name', e.target.value)
-                            }
-                        />
-                        <select
-                            className="input"
-                            value={form.data.operation}
-                            onChange={(e) =>
-                                form.setData('operation', e.target.value)
-                            }
-                        >
-                            {operations.map((operation) => (
-                                <option key={operation} value={operation}>
-                                    {operation}
-                                </option>
-                            ))}
-                        </select>
-                        <select
-                            className="input"
-                            value={form.data.item_id}
-                            onChange={(e) =>
-                                form.setData('item_id', e.target.value)
-                            }
-                        >
-                            <option value="">Semua model</option>
-                            {items.map((item) => (
-                                <option key={item.id} value={item.id}>
-                                    {item.sku} · {item.name}
-                                </option>
-                            ))}
-                        </select>
-                        <input
-                            className="input"
-                            placeholder="Ukuran (opsional)"
-                            value={form.data.size}
-                            onChange={(e) =>
-                                form.setData('size', e.target.value)
-                            }
-                        />
-                        <input
-                            className="input"
-                            type="number"
-                            placeholder="Tarif per pcs"
-                            value={form.data.rate_per_pcs}
-                            onChange={(e) =>
-                                form.setData('rate_per_pcs', e.target.value)
-                            }
-                        />
-                        <input
-                            className="input"
-                            type="number"
-                            placeholder="Potongan reject"
-                            value={form.data.reject_deduction_rate}
-                            onChange={(e) =>
-                                form.setData(
-                                    'reject_deduction_rate',
-                                    e.target.value,
-                                )
-                            }
-                        />
-                        <input
-                            className="input"
-                            type="date"
-                            value={form.data.effective_date}
-                            onChange={(e) =>
-                                form.setData('effective_date', e.target.value)
-                            }
-                        />
+
+            <PageHeader
+                title="Tarif Borongan"
+                subtitle="Tarif per operasi, model, dan ukuran."
+                breadcrumb={[{ label: 'SDM' }, { label: 'Tarif Borongan' }]}
+                actions={
+                    canManage ? (
                         <button
-                            className="btn-primary w-full"
-                            disabled={form.processing}
+                            type="button"
+                            className="btn btn-ink btn-sm"
+                            onClick={openCreate}
                         >
-                            {editing ? 'Simpan' : 'Tambah'}
+                            <Plus className="h-3.5 w-3.5" />
+                            Tarif Baru
                         </button>
-                        {Object.values(form.errors).map((error) => (
-                            <p key={error} className="text-xs text-red-600">
-                                {error}
-                            </p>
-                        ))}
-                    </form>
-                )}
+                    ) : undefined
+                }
+            />
+
+            <div className="flex flex-col gap-5">
+                <section className="card min-w-0 p-5 sm:p-6">
+                    <SectionHeader
+                        title="Daftar Tarif"
+                        description={`${rates.length} tarif borongan`}
+                    />
+
+                    <p className="table-hint">
+                        Geser ke samping untuk kolom lain →
+                    </p>
+
+                    <div className="table-wrap">
+                        <table className="data">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Nama</th>
+                                    <th scope="col">Operasi</th>
+                                    <th scope="col" className="text-right">
+                                        Tarif
+                                    </th>
+                                    <th scope="col" className="text-right">
+                                        Reject
+                                    </th>
+                                    <th scope="col">Efektif</th>
+                                    <th scope="col" className="text-right">
+                                        Aksi
+                                    </th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {rates.map((rate) => (
+                                    <tr key={rate.id}>
+                                        <td>
+                                            <p className="t-strong font-semibold">
+                                                {rate.name}
+                                            </p>
+                                            <span className="t-muted text-[11px]">
+                                                {rate.is_active
+                                                    ? 'Aktif'
+                                                    : 'Nonaktif'}
+                                                {rate.size
+                                                    ? ` · Ukuran ${rate.size}`
+                                                    : ''}
+                                            </span>
+                                        </td>
+                                        <td>
+                                            <span className="chip chip-neutral">
+                                                {rate.operation}
+                                            </span>
+                                        </td>
+                                        <td className="num t-strong whitespace-nowrap text-right font-semibold">
+                                            Rp{' '}
+                                            {Number(
+                                                rate.rate_per_pcs,
+                                            ).toLocaleString('id-ID')}
+                                        </td>
+                                        <td className="num t-body whitespace-nowrap text-right">
+                                            Rp{' '}
+                                            {Number(
+                                                rate.reject_deduction_rate,
+                                            ).toLocaleString('id-ID')}
+                                        </td>
+                                        <td className="t-body whitespace-nowrap">
+                                            {rate.effective_date}
+                                        </td>
+                                        <td className="text-right">
+                                            {canManage && (
+                                                <button
+                                                    type="button"
+                                                    className="btn btn-ghost btn-xs"
+                                                    onClick={() =>
+                                                        startEdit(rate)
+                                                    }
+                                                >
+                                                    Ubah
+                                                </button>
+                                            )}
+                                        </td>
+                                    </tr>
+                                ))}
+
+                                {rates.length === 0 && (
+                                    <tr>
+                                        <td colSpan={6}>
+                                            <EmptyState
+                                                icon={Coins}
+                                                title="Belum ada tarif borongan"
+                                                description="Tambahkan tarif per operasi agar upah borongan dapat dihitung otomatis."
+                                            />
+                                        </td>
+                                    </tr>
+                                )}
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
             </div>
+
+            {canManage && (
+                <FormDialog
+                    open={formOpen}
+                    title={editing ? 'Ubah Tarif' : 'Tambah Tarif'}
+                    description="Tarif per potong untuk satu operasi produksi."
+                    submitLabel={editing ? 'Simpan perubahan' : 'Simpan'}
+                    processing={form.processing}
+                    size="lg"
+                    onClose={closeForm}
+                    onSubmit={submit}
+                >
+                    <div className="grid gap-3 sm:grid-cols-2">
+                        <Field
+                            label="Nama Tarif"
+                            htmlFor="rate-name"
+                            error={form.errors.name}
+                            className="sm:col-span-2"
+                        >
+                            <input
+                                id="rate-name"
+                                className="input"
+                                value={form.data.name}
+                                aria-invalid={!!form.errors.name}
+                                aria-describedby={
+                                    form.errors.name
+                                        ? 'rate-name-error'
+                                        : undefined
+                                }
+                                onChange={(e) =>
+                                    form.setData('name', e.target.value)
+                                }
+                            />
+                        </Field>
+
+                        <Field
+                            label="Operasi"
+                            htmlFor="rate-operation"
+                            error={form.errors.operation}
+                            className="sm:col-span-2"
+                        >
+                            <select
+                                id="rate-operation"
+                                className="select"
+                                value={form.data.operation}
+                                aria-invalid={!!form.errors.operation}
+                                aria-describedby={
+                                    form.errors.operation
+                                        ? 'rate-operation-error'
+                                        : undefined
+                                }
+                                onChange={(e) =>
+                                    form.setData('operation', e.target.value)
+                                }
+                            >
+                                {operations.map((operation) => (
+                                    <option key={operation} value={operation}>
+                                        {operation}
+                                    </option>
+                                ))}
+                            </select>
+                        </Field>
+
+                        <Field
+                            label="Model"
+                            htmlFor="rate-item"
+                            error={form.errors.item_id}
+                            hint="Kosongkan untuk semua model."
+                            className="sm:col-span-2"
+                        >
+                            <select
+                                id="rate-item"
+                                className="select"
+                                value={form.data.item_id}
+                                aria-invalid={!!form.errors.item_id}
+                                aria-describedby={
+                                    form.errors.item_id
+                                        ? 'rate-item-error'
+                                        : undefined
+                                }
+                                onChange={(e) =>
+                                    form.setData('item_id', e.target.value)
+                                }
+                            >
+                                <option value="">Semua model</option>
+                                {items.map((item) => (
+                                    <option key={item.id} value={item.id}>
+                                        {item.sku} · {item.name}
+                                    </option>
+                                ))}
+                            </select>
+                        </Field>
+
+                        <Field
+                            label="Ukuran"
+                            htmlFor="rate-size"
+                            error={form.errors.size}
+                            hint="Opsional, mis. S / M / L."
+                        >
+                            <input
+                                id="rate-size"
+                                className="input"
+                                value={form.data.size}
+                                aria-invalid={!!form.errors.size}
+                                aria-describedby={
+                                    form.errors.size
+                                        ? 'rate-size-error'
+                                        : undefined
+                                }
+                                onChange={(e) =>
+                                    form.setData('size', e.target.value)
+                                }
+                            />
+                        </Field>
+
+                        <Field
+                            label="Efektif"
+                            htmlFor="rate-effective-date"
+                            error={form.errors.effective_date}
+                        >
+                            <input
+                                id="rate-effective-date"
+                                type="date"
+                                className="input"
+                                value={form.data.effective_date}
+                                aria-invalid={!!form.errors.effective_date}
+                                aria-describedby={
+                                    form.errors.effective_date
+                                        ? 'rate-effective-date-error'
+                                        : undefined
+                                }
+                                onChange={(e) =>
+                                    form.setData(
+                                        'effective_date',
+                                        e.target.value,
+                                    )
+                                }
+                            />
+                        </Field>
+
+                        <Field
+                            label="Tarif per pcs (Rp)"
+                            htmlFor="rate-per-pcs"
+                            error={form.errors.rate_per_pcs}
+                        >
+                            <input
+                                id="rate-per-pcs"
+                                type="number"
+                                className="input num"
+                                value={form.data.rate_per_pcs}
+                                aria-invalid={!!form.errors.rate_per_pcs}
+                                aria-describedby={
+                                    form.errors.rate_per_pcs
+                                        ? 'rate-per-pcs-error'
+                                        : undefined
+                                }
+                                onChange={(e) =>
+                                    form.setData('rate_per_pcs', e.target.value)
+                                }
+                            />
+                        </Field>
+
+                        <Field
+                            label="Potongan reject (Rp)"
+                            htmlFor="rate-reject"
+                            error={form.errors.reject_deduction_rate}
+                            hint="Dipotong per pcs yang reject."
+                        >
+                            <input
+                                id="rate-reject"
+                                type="number"
+                                className="input num"
+                                value={form.data.reject_deduction_rate}
+                                aria-invalid={
+                                    !!form.errors.reject_deduction_rate
+                                }
+                                aria-describedby={
+                                    form.errors.reject_deduction_rate
+                                        ? 'rate-reject-error'
+                                        : undefined
+                                }
+                                onChange={(e) =>
+                                    form.setData(
+                                        'reject_deduction_rate',
+                                        e.target.value,
+                                    )
+                                }
+                            />
+                        </Field>
+                    </div>
+                </FormDialog>
+            )}
         </AuthenticatedLayout>
     );
 }

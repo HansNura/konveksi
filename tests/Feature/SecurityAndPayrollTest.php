@@ -158,9 +158,10 @@ class SecurityAndPayrollTest extends TestCase
         $admin = User::where('username', 'admin_konveksi')->firstOrFail();
         $employee = Employee::where('nip', 'EMP002')->firstOrFail();
 
+        $logDate = now()->startOfMonth()->addDay()->toDateString();
         AttendanceLog::create([
             'employee_id' => $employee->id,
-            'log_date' => now()->startOfMonth()->addDay()->toDateString(),
+            'log_date' => $logDate,
             'presence_status' => 'ALPA',
             'absence_weight' => 1,
             'penalty_points' => 5,
@@ -169,8 +170,8 @@ class SecurityAndPayrollTest extends TestCase
         ]);
 
         $this->actingAs($admin)->post('/payroll/generate', [
-            'period_start' => now()->startOfMonth()->toDateString(),
-            'period_end' => now()->endOfMonth()->toDateString(),
+            'period_start' => $logDate,
+            'period_end' => $logDate,
         ])->assertRedirect();
 
         $item = Payroll::firstOrFail()->items()->where('employee_id', $employee->id)->firstOrFail();
@@ -211,16 +212,17 @@ class SecurityAndPayrollTest extends TestCase
         $admin = User::where('username', 'admin_konveksi')->firstOrFail();
         $employee = Employee::where('nip', 'EMP004')->firstOrFail();
 
+        $logDate = now()->startOfMonth()->addDay()->toDateString();
         AttendanceLog::create([
             'employee_id' => $employee->id,
-            'log_date' => now()->startOfMonth()->addDay()->toDateString(),
+            'log_date' => $logDate,
             'presence_status' => 'DINAS_LUAR',
             'absence_weight' => 0,
         ]);
 
         $this->actingAs($admin)->post('/payroll/generate', [
-            'period_start' => now()->startOfMonth()->toDateString(),
-            'period_end' => now()->endOfMonth()->toDateString(),
+            'period_start' => $logDate,
+            'period_end' => $logDate,
         ])->assertRedirect();
 
         $item = Payroll::firstOrFail()->items()->where('employee_id', $employee->id)->firstOrFail();

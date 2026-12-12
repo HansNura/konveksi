@@ -1,4 +1,3 @@
-import PrimaryButton from '@/Components/PrimaryButton';
 import GuestLayout from '@/Layouts/GuestLayout';
 import { Head, Link, useForm } from '@inertiajs/react';
 import { FormEventHandler } from 'react';
@@ -8,43 +7,48 @@ export default function VerifyEmail({ status }: { status?: string }) {
 
     const submit: FormEventHandler = (e) => {
         e.preventDefault();
-
         post(route('verification.send'));
     };
 
     return (
         <GuestLayout>
-            <Head title="Email Verification" />
+            <Head title="Verifikasi Email" />
 
-            <div className="mb-4 text-sm text-gray-600">
-                Thanks for signing up! Before getting started, could you verify
-                your email address by clicking on the link we just emailed to
-                you? If you didn't receive the email, we will gladly send you
-                another.
+            <div>
+                <h1 className="display t-strong text-2xl font-bold">
+                    Verifikasi email
+                </h1>
+                <p className="t-muted mt-1 text-sm">
+                    Klik tautan verifikasi yang kami kirim ke email Anda. Bila
+                    belum diterima, kirim ulang di bawah.
+                </p>
             </div>
 
             {status === 'verification-link-sent' && (
-                <div className="mb-4 text-sm font-medium text-green-600">
-                    A new verification link has been sent to the email address
-                    you provided during registration.
+                <div
+                    className="chip chip-ok mt-4 w-full justify-center"
+                    role="status"
+                >
+                    Tautan verifikasi baru telah dikirim.
                 </div>
             )}
 
-            <form onSubmit={submit}>
-                <div className="mt-4 flex items-center justify-between">
-                    <PrimaryButton disabled={processing}>
-                        Resend Verification Email
-                    </PrimaryButton>
-
-                    <Link
-                        href={route('logout')}
-                        method="post"
-                        as="button"
-                        className="rounded-md text-sm text-gray-600 underline hover:text-gray-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
-                    >
-                        Log Out
-                    </Link>
-                </div>
+            <form onSubmit={submit} className="mt-6 space-y-3">
+                <button
+                    type="submit"
+                    className="btn btn-ink w-full"
+                    disabled={processing}
+                >
+                    Kirim ulang verifikasi
+                </button>
+                <Link
+                    href={route('logout')}
+                    method="post"
+                    as="button"
+                    className="btn btn-soft w-full"
+                >
+                    Keluar
+                </Link>
             </form>
         </GuestLayout>
     );

@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="light dark">
+    <title>Jejak Audit · Konveksi ERP</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <script src="assets/theme.js"></script>
+    <link rel="stylesheet" href="assets/shell.css">
+</head>
+<body class="font-sans antialiased" data-page="audit">
+    <a href="#content" class="sr-only focus:not-sr-only focus:absolute focus:z-[100] focus:top-3 focus:left-3 focus:btn focus:btn-ink">Lewati ke konten</a>
+
+    <div class="min-h-screen max-w-[1440px] mx-auto p-3 sm:p-5 lg:p-6 flex flex-col gap-5 sm:gap-6">
+        <header id="topbar" class="flex flex-wrap items-center gap-2.5 justify-between"></header>
+
+        <div class="flex flex-col md:flex-row gap-5 sm:gap-6 items-start">
+            <aside id="rail" class="w-full md:w-auto flex md:flex-col justify-between items-center gap-3 shrink-0"></aside>
+
+            <main id="content" class="flex-1 w-full min-w-0 flex flex-col gap-5 sm:gap-6 fade-up">
+
+                <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+                    <div>
+                        <div class="flex items-center gap-2 text-xs t-muted mb-2">
+                            <i data-lucide="shield-check" class="w-3.5 h-3.5"></i>
+                            <span>Sistem</span><span>/</span><span class="t-body">Jejak Audit</span>
+                        </div>
+                        <h1 class="display text-2xl sm:text-3xl font-bold t-strong">Jejak Audit</h1>
+                        <p class="text-sm t-muted mt-1">Append-only · ditegakkan trigger database · pembacaan massal tercatat</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <div class="pill flex items-center gap-2 px-3.5 py-2">
+                            <i data-lucide="calendar" class="w-3.5 h-3.5 t-muted"></i>
+                            <select class="bg-transparent border-0 outline-none text-[13px] font-medium t-body pr-1 cursor-pointer" aria-label="Filter tanggal audit">
+                                <option>Hari ini</option><option>7 hari terakhir</option><option>30 hari terakhir</option>
+                            </select>
+                        </div>
+                        <button type="button" class="btn btn-ink btn-sm" data-toast="Log audit diekspor ke CSV" data-toast-kind="ok">
+                            <i data-lucide="download" class="w-3.5 h-3.5"></i> Ekspor Log
+                        </button>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                    <div class="card p-4 sm:p-5">
+                        <div class="flex items-center justify-between"><span class="text-xs font-medium t-body">Event Hari Ini</span><span class="w-7 h-7 rounded-full grid place-items-center" style="background:var(--info-bg);color:var(--info)"><i data-lucide="activity" class="w-3.5 h-3.5"></i></span></div>
+                        <p class="display text-2xl font-bold t-strong num mt-3">128</p>
+                        <p class="text-[11px] t-muted mt-1">43 aktor unik</p>
+                    </div>
+                    <div class="card p-4 sm:p-5">
+                        <div class="flex items-center justify-between"><span class="text-xs font-medium t-body">Ekspor Data</span><span class="w-7 h-7 rounded-full grid place-items-center" style="background:var(--violet-bg);color:var(--violet)"><i data-lucide="download" class="w-3.5 h-3.5"></i></span></div>
+                        <p class="display text-2xl font-bold t-strong num mt-3">4</p>
+                        <p class="text-[11px] t-muted mt-1">payroll &amp; audit</p>
+                    </div>
+                    <div class="card p-4 sm:p-5">
+                        <div class="flex items-center justify-between"><span class="text-xs font-medium t-body">Login Gagal</span><span class="w-7 h-7 rounded-full grid place-items-center" style="background:var(--bad-bg);color:var(--bad)"><i data-lucide="lock" class="w-3.5 h-3.5"></i></span></div>
+                        <p class="display text-2xl font-bold t-strong num mt-3">2</p>
+                        <p class="text-[11px] t-muted mt-1">1 akun terkunci</p>
+                    </div>
+                    <div class="card p-4 sm:p-5">
+                        <div class="flex items-center justify-between"><span class="text-xs font-medium t-body">Mutasi Gudang</span><span class="w-7 h-7 rounded-full grid place-items-center" style="background:var(--ok-bg);color:var(--ok)"><i data-lucide="boxes" class="w-3.5 h-3.5"></i></span></div>
+                        <p class="display text-2xl font-bold t-strong num mt-3">36</p>
+                        <p class="text-[11px] t-muted mt-1">semua ber-idempotency key</p>
+                    </div>
+                </div>
+
+                <div class="subcard p-3.5 flex items-start gap-2.5">
+                    <i data-lucide="lock" class="w-4 h-4 shrink-0 mt-0.5" style="color:var(--info)"></i>
+                    <p class="text-[12px] t-body">
+                        <span class="font-semibold t-strong">Append-only.</span>
+                        Trigger database menolak <span class="font-semibold">UPDATE</span> dan <span class="font-semibold">DELETE</span> pada tabel audit. Setiap ekspor dan pembacaan massal data gaji juga dicatat.
+                    </p>
+                </div>
+
+                <div class="pill p-1.5 inline-flex gap-1 overflow-x-auto no-scrollbar max-w-full self-start" data-tabs="audit" role="tablist" aria-label="Tampilan audit">
+                    <button type="button" class="tab active" data-tab="jejak" role="tab" aria-selected="true">Jejak Audit</button>
+                    <button type="button" class="tab" data-tab="akses" role="tab" aria-selected="false">Ekspor &amp; Akses</button>
+                </div>
+
+                <!-- Panel: Jejak -->
+                <section data-panel="audit:jejak" class="flex flex-col gap-4">
+                    <div class="card p-5 sm:p-6">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                            <div>
+                                <h2 class="display text-base font-bold t-strong">Log Aktivitas</h2>
+                                <p class="text-xs t-muted mt-0.5">11 Desember 2026 · urut terbaru</p>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <div class="relative flex-1 sm:w-56">
+                                    <i data-lucide="search" class="w-3.5 h-3.5 t-muted absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                                    <input type="text" class="input pl-9" placeholder="Cari aktor / entitas…" data-filter="#auditTable" aria-label="Cari log audit">
+                                </div>
+                                <select class="select w-auto" aria-label="Filter aksi"><option>Semua aksi</option><option>CREATE</option><option>UPDATE</option><option>APPROVE</option><option>EXPORT</option></select>
+                            </div>
+                        </div>
+                        <div class="table-wrap">
+                            <table class="data" id="auditTable">
+                                <thead><tr><th>Waktu</th><th>Aktor</th><th>Aksi</th><th>Entitas</th><th>IP</th><th>Detail</th><th class="text-right"></th></tr></thead>
+                                <tbody>
+                                    <tr>
+                                        <td class="num t-muted whitespace-nowrap">11 Des · 14:32</td>
+                                        <td class="cell-strong whitespace-nowrap">admin_gudang</td>
+                                        <td><span class="chip chip-warn">UPDATE</span></td>
+                                        <td class="num whitespace-nowrap">stock_adjustments · OP-0044</td>
+                                        <td class="num t-muted">10.0.0.24</td>
+                                        <td class="t-muted whitespace-nowrap">delta -12 pcs · benang hitam</td>
+                                        <td class="text-right"><button type="button" class="icon-btn" data-open-modal="auditDetail" aria-label="Lihat detail"><i data-lucide="more-horizontal" class="w-4 h-4"></i></button></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="num t-muted whitespace-nowrap">11 Des · 14:20</td>
+                                        <td class="cell-strong whitespace-nowrap">direksi</td>
+                                        <td><span class="chip chip-ok">APPROVE</span></td>
+                                        <td class="num whitespace-nowrap">payroll_periods · Des 2026</td>
+                                        <td class="num t-muted">10.0.0.8</td>
+                                        <td class="t-muted whitespace-nowrap">take home pay Rp 128,4 jt</td>
+                                        <td class="text-right"><button type="button" class="icon-btn" data-open-modal="auditDetail" aria-label="Lihat detail"><i data-lucide="more-horizontal" class="w-4 h-4"></i></button></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="num t-muted whitespace-nowrap">11 Des · 13:05</td>
+                                        <td class="cell-strong whitespace-nowrap">mandor</td>
+                                        <td><span class="chip chip-info">CREATE</span></td>
+                                        <td class="num whitespace-nowrap">spk · SPK-2026-0891</td>
+                                        <td class="num t-muted">10.0.0.31</td>
+                                        <td class="t-muted whitespace-nowrap">480 pcs · kain 1.200 m</td>
+                                        <td class="text-right"><button type="button" class="icon-btn" data-open-modal="auditDetail" aria-label="Lihat detail"><i data-lucide="more-horizontal" class="w-4 h-4"></i></button></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="num t-muted whitespace-nowrap">11 Des · 12:12</td>
+                                        <td class="cell-strong whitespace-nowrap">admin_absensi</td>
+                                        <td><span class="chip chip-violet">IMPORT</span></td>
+                                        <td class="num whitespace-nowrap">attendance_imports · 1.264 baris</td>
+                                        <td class="num t-muted">10.0.0.19</td>
+                                        <td class="t-muted whitespace-nowrap">presensi_des_2026.xlsx</td>
+                                        <td class="text-right"><button type="button" class="icon-btn" data-open-modal="auditDetail" aria-label="Lihat detail"><i data-lucide="more-horizontal" class="w-4 h-4"></i></button></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="num t-muted whitespace-nowrap">11 Des · 11:40</td>
+                                        <td class="cell-strong whitespace-nowrap">gudang</td>
+                                        <td><span class="chip chip-info">CREATE</span></td>
+                                        <td class="num whitespace-nowrap">deliveries · SJ-2026-0312</td>
+                                        <td class="num t-muted">10.0.0.27</td>
+                                        <td class="t-muted whitespace-nowrap">620 pcs · CV Berkah Jaya</td>
+                                        <td class="text-right"><button type="button" class="icon-btn" data-open-modal="auditDetail" aria-label="Lihat detail"><i data-lucide="more-horizontal" class="w-4 h-4"></i></button></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="num t-muted whitespace-nowrap">11 Des · 10:04</td>
+                                        <td class="cell-strong whitespace-nowrap">system</td>
+                                        <td><span class="chip chip-neutral">TRIGGER</span></td>
+                                        <td class="num whitespace-nowrap">audit_log · append_only</td>
+                                        <td class="num t-muted">10.0.0.1</td>
+                                        <td class="t-muted whitespace-nowrap">menolak UPDATE pada log</td>
+                                        <td class="text-right"><button type="button" class="icon-btn" data-open-modal="auditDetail" aria-label="Lihat detail"><i data-lucide="more-horizontal" class="w-4 h-4"></i></button></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="num t-muted whitespace-nowrap">11 Des · 09:12</td>
+                                        <td class="cell-strong whitespace-nowrap">admin</td>
+                                        <td><span class="chip chip-neutral">EXPORT</span></td>
+                                        <td class="num whitespace-nowrap">payroll · xlsx</td>
+                                        <td class="num t-muted">10.0.0.12</td>
+                                        <td class="t-muted whitespace-nowrap">158 baris data gaji dibaca</td>
+                                        <td class="text-right"><button type="button" class="icon-btn" data-open-modal="auditDetail" aria-label="Lihat detail"><i data-lucide="more-horizontal" class="w-4 h-4"></i></button></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="num t-muted whitespace-nowrap">10 Des · 17:48</td>
+                                        <td class="cell-strong whitespace-nowrap">unknown</td>
+                                        <td><span class="chip chip-bad">LOGIN_FAILED</span></td>
+                                        <td class="num whitespace-nowrap">auth · direksi</td>
+                                        <td class="num t-muted">103.20.4.88</td>
+                                        <td class="t-muted whitespace-nowrap">percobaan ke-5 · akun terkunci</td>
+                                        <td class="text-right"><button type="button" class="icon-btn" data-open-modal="auditDetail" aria-label="Lihat detail"><i data-lucide="more-horizontal" class="w-4 h-4"></i></button></td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <div class="flex flex-col sm:flex-row items-center justify-between gap-2 mt-4 text-[11px] t-muted">
+                            <span>Menampilkan 8 dari 128 event</span>
+                            <div class="flex items-center gap-1">
+                                <button type="button" class="btn btn-soft btn-xs" data-toast="Halaman sebelumnya">Sebelumnya</button>
+                                <span class="px-2 font-semibold t-body">1 / 16</span>
+                                <button type="button" class="btn btn-soft btn-xs" data-toast="Halaman berikutnya">Berikutnya</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                        <div class="card p-5">
+                            <h3 class="text-sm font-bold t-strong mb-3">Event per Peran</h3>
+                            <div class="space-y-3">
+                                <div><div class="flex items-center justify-between text-[11px] mb-1"><span class="t-body">ADMIN_GUDANG</span><span class="font-semibold t-strong num">42</span></div><div class="progress progress-thin"><i style="width:72%"></i></div></div>
+                                <div><div class="flex items-center justify-between text-[11px] mb-1"><span class="t-body">ADMIN</span><span class="font-semibold t-strong num">31</span></div><div class="progress progress-thin"><i style="width:54%"></i></div></div>
+                                <div><div class="flex items-center justify-between text-[11px] mb-1"><span class="t-body">GUDANG</span><span class="font-semibold t-strong num">28</span></div><div class="progress progress-thin"><i style="width:48%"></i></div></div>
+                                <div><div class="flex items-center justify-between text-[11px] mb-1"><span class="t-body">MANDOR</span><span class="font-semibold t-strong num">18</span></div><div class="progress progress-thin"><i style="width:31%"></i></div></div>
+                                <div><div class="flex items-center justify-between text-[11px] mb-1"><span class="t-body">DIREKSI</span><span class="font-semibold t-strong num">9</span></div><div class="progress progress-thin"><i style="width:16%"></i></div></div>
+                            </div>
+                        </div>
+                        <div class="card p-5">
+                            <h3 class="text-sm font-bold t-strong mb-3">Keamanan Akun</h3>
+                            <div class="space-y-2">
+                                <div class="subcard p-3 flex items-center justify-between"><span class="text-[12px] t-body">Account lockout</span><span class="chip chip-ok">5x gagal</span></div>
+                                <div class="subcard p-3 flex items-center justify-between"><span class="text-[12px] t-body">Rate limit login</span><span class="chip chip-ok">Aktif</span></div>
+                                <div class="subcard p-3 flex items-center justify-between"><span class="text-[12px] t-body">Session timeout</span><span class="chip chip-info">Per peran</span></div>
+                                <div class="subcard p-3 flex items-center justify-between"><span class="text-[12px] t-body">Admin ≠ Direksi</span><span class="chip chip-ok">Policy aktif</span></div>
+                            </div>
+                            <p class="text-[11px] t-muted mt-3">Admin tidak dapat mengelola akun Direksi. Reset sandi mewajibkan ganti saat login berikutnya.</p>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Panel: Akses -->
+                <section data-panel="audit:akses" hidden class="flex flex-col gap-4">
+                    <div class="card p-5 sm:p-6">
+                        <div class="flex items-center justify-between mb-4">
+                            <div>
+                                <h2 class="display text-base font-bold t-strong">Ekspor &amp; Pembacaan Massal</h2>
+                                <p class="text-xs t-muted mt-0.5">Setiap unduhan data sensitif tercatat</p>
+                            </div>
+                            <span class="chip chip-violet">4 hari ini</span>
+                        </div>
+                        <div class="table-wrap">
+                            <table class="data">
+                                <thead><tr><th>Waktu</th><th>Aktor</th><th>Jenis</th><th>Cakupan</th><th>Baris</th><th>Status</th></tr></thead>
+                                <tbody>
+                                    <tr><td class="num t-muted whitespace-nowrap">11 Des · 09:12</td><td class="cell-strong">admin</td><td><span class="chip chip-neutral">XLSX</span></td><td class="t-muted">Payroll Desember 2026</td><td class="num">158</td><td><span class="status status-ok"><span class="dot"></span>Sukses</span></td></tr>
+                                    <tr><td class="num t-muted whitespace-nowrap">10 Des · 16:40</td><td class="cell-strong">direksi</td><td><span class="chip chip-neutral">PDF</span></td><td class="t-muted">Slip gaji · 158 pegawai</td><td class="num">158</td><td><span class="status status-ok"><span class="dot"></span>Sukses</span></td></tr>
+                                    <tr><td class="num t-muted whitespace-nowrap">10 Des · 14:02</td><td class="cell-strong">admin_gudang</td><td><span class="chip chip-neutral">CSV</span></td><td class="t-muted">Mutasi stok 30 hari</td><td class="num">2.410</td><td><span class="status status-ok"><span class="dot"></span>Sukses</span></td></tr>
+                                    <tr><td class="num t-muted whitespace-nowrap">10 Des · 08:15</td><td class="cell-strong">unknown</td><td><span class="chip chip-bad">LOGIN</span></td><td class="t-muted">auth · direksi</td><td class="num">—</td><td><span class="status status-bad"><span class="dot"></span>Gagal</span></td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <div class="card p-5"><p class="text-[11px] font-semibold uppercase tracking-wide t-muted">Total ekspor bulan ini</p><p class="display text-2xl font-bold t-strong num mt-2">26</p><p class="text-[11px] t-muted mt-1">payroll, audit, mutasi</p></div>
+                        <div class="card p-5"><p class="text-[11px] font-semibold uppercase tracking-wide t-muted">Percobaan login gagal</p><p class="display text-2xl font-bold num mt-2" style="color:var(--bad)">2</p><p class="text-[11px] t-muted mt-1">1 akun terkunci sementara</p></div>
+                        <div class="card p-5"><p class="text-[11px] font-semibold uppercase tracking-wide t-muted">Retensi log</p><p class="display text-2xl font-bold t-strong mt-2">Permanen</p><p class="text-[11px] t-muted mt-1">append-only, tanpa hapus</p></div>
+                    </div>
+                </section>
+
+            </main>
+        </div>
+    </div>
+
+    <!-- Modal detail audit -->
+    <div id="auditDetail" class="modal" role="dialog" aria-modal="true" aria-labelledby="auditDetailTitle">
+        <div class="modal-panel">
+            <div class="flex items-start justify-between gap-4 mb-4">
+                <div>
+                    <h3 id="auditDetailTitle" class="display text-lg font-bold t-strong">Detail Log</h3>
+                    <p class="text-xs t-muted mt-0.5">Payload immutable · tidak dapat diubah</p>
+                </div>
+                <button type="button" class="icon-btn" data-close-modal aria-label="Tutup"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <div class="subcard p-4 font-mono text-[11px] leading-relaxed t-body overflow-x-auto">
+<pre class="whitespace-pre">{
+  "id": 84213,
+  "timestamp": "2026-12-11T14:32:10+07:00",
+  "actor": "admin_gudang",
+  "role": "ADMIN_GUDANG",
+  "action": "UPDATE",
+  "entity": "stock_adjustments",
+  "entity_id": "OP-2026-0044",
+  "ip": "10.0.0.24",
+  "changes": { "delta": -12, "reason": "selisih hitung" },
+  "idempotency_key": "adj_9f2c1e..."
+}</pre>
+            </div>
+            <div class="flex items-center justify-end gap-2 mt-4">
+                <button type="button" class="btn btn-soft btn-sm" data-close-modal>Tutup</button>
+                <button type="button" class="btn btn-ink btn-sm" data-toast="Payload disalin ke clipboard" data-close-modal data-toast-kind="ok">Salin JSON</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="assets/shell.js"></script>
+</body>
+</html>

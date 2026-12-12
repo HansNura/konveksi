@@ -13,6 +13,7 @@ use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -32,6 +33,7 @@ class DeliveryController extends Controller
                     'warehouse' => $order->warehouse?->name,
                     'date' => $order->delivery_date,
                     'status' => $order->status,
+                    'pdf_url' => URL::temporarySignedRoute('delivery.pdf', now()->addMinutes(60), ['deliveryOrder' => $order->id]),
                     'items' => $order->items->map(fn ($item) => [
                         'name' => $item->item?->name,
                         'sku' => $item->item?->sku,
@@ -43,6 +45,7 @@ class DeliveryController extends Controller
             'warehouses' => Warehouse::where('warehouse_type', 'BARANG_JADI')->get(),
             'items' => InventoryItem::whereHas('category', fn ($q) => $q->where('code', 'JDI'))->orderBy('sku')->get(),
             'canCreate' => request()->user()?->hasAnyRole(['ADMIN', 'ADMIN_GUDANG', 'GUDANG']) ?? false,
+            'canManage' => request()->user()?->hasAnyRole(['ADMIN', 'ADMIN_GUDANG', 'GUDANG']) ?? false,
         ]);
     }
 
@@ -129,9 +132,54 @@ class DeliveryController extends Controller
         return back()->with('success', 'Surat Jalan berhasil diterbitkan.');
     }
 
+    public function cancel(DeliveryOrder $deliveryOrder): RedirectResponse
+    {
+        if ($deliveryOrder->status !== 'PREPARED') {
+            return back()->withErrors(['status' => 'Hanya surat jalan PREPARED yang dapat dibatalkan.']);
+        }
+
+        DB::transaction(function () use ($deliveryOrder) {
+            $deliveryOrder->load('items');
+            foreach ($deliveryOrder->items as $item) {
+                $stock = InventoryStock::firstOrCreate(
+                    ['warehouse_id' => $deliveryOrder->warehouse_id, 'item_id' => $item->item_id],
+                    ['qty' => 0, 'avg_cost' => 0]
+                );
+                $stock->increment('qty', $item->shipped_qty);
+                InventoryLedger::create([
+                    'item_id' => $item->item_id,
+                    'warehouse_id' => $deliveryOrder->warehouse_id,
+                    'transaction_type' => 'DISPATCH_CANCEL',
+                    'reference_type' => 'delivery_orders',
+                    'reference_id' => $deliveryOrder->id,
+                    'reference_number' => $deliveryOrder->do_number,
+                    'qty_in' => $item->shipped_qty,
+                    'qty_out' => 0,
+                    'balance_after' => (float) $stock->fresh()->qty,
+                    'unit_cost' => (float) $stock->avg_cost,
+                    'created_by' => request()->user()->id,
+                ]);
+            }
+
+            $deliveryOrder->update(['status' => 'CANCELLED']);
+        });
+
+        return back()->with('success', 'Surat jalan dibatalkan dan stok dikembalikan.');
+    }
+
     public function updateStatus(Request $request, DeliveryOrder $deliveryOrder): RedirectResponse
     {
         $data = $request->validate(['status' => ['required', 'in:IN_TRANSIT,DELIVERED,RETURNED']]);
+
+        $allowed = [
+            'PREPARED' => ['IN_TRANSIT'],
+            'IN_TRANSIT' => ['DELIVERED', 'RETURNED'],
+            'DELIVERED' => ['RETURNED'],
+        ];
+
+        if (! in_array($data['status'], $allowed[$deliveryOrder->status] ?? [], true)) {
+            return back()->withErrors(['status' => 'Transisi status pengiriman tidak valid.']);
+        }
 
         if ($deliveryOrder->status === 'RETURNED') {
             return back()->withErrors(['status' => 'Surat jalan yang sudah diretur tidak dapat diubah lagi.']);

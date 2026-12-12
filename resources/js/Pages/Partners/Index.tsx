@@ -1,6 +1,12 @@
+import EmptyState from '@/Components/ui/EmptyState';
+import Field from '@/Components/ui/Field';
+import FormDialog from '@/Components/ui/FormDialog';
+import PageHeader from '@/Components/ui/PageHeader';
+import SectionHeader from '@/Components/ui/SectionHeader';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { Head, useForm } from '@inertiajs/react';
-import { FormEvent } from 'react';
+import { Plus, Store, Users } from 'lucide-react';
+import { FormEvent, useState } from 'react';
 
 type Vendor = {
     id: number;
@@ -8,6 +14,7 @@ type Vendor = {
     name: string;
     pic_name?: string;
     phone?: string;
+    address?: string;
     term_of_payment?: string;
     is_active: boolean;
 };
@@ -25,11 +32,18 @@ type Customer = {
 export default function PartnersIndex({
     vendors,
     customers,
+    canManage,
 }: {
     vendors: Vendor[];
     customers: Customer[];
     canManage: boolean;
 }) {
+    const [vendorOpen, setVendorOpen] = useState(false);
+    const [customerOpen, setCustomerOpen] = useState(false);
+    const [editingVendor, setEditingVendor] = useState<Vendor | null>(null);
+    const [editingCustomer, setEditingCustomer] = useState<Customer | null>(
+        null,
+    );
     const vendorForm = useForm({
         code: '',
         name: '',
@@ -37,6 +51,7 @@ export default function PartnersIndex({
         phone: '',
         address: '',
         term_of_payment: 'CASH',
+        is_active: true,
     });
     const customerForm = useForm({
         code: '',
@@ -45,183 +60,609 @@ export default function PartnersIndex({
         phone: '',
         shipping_address: '',
         email: '',
+        is_active: true,
     });
+
+    const closeVendorForm = () => {
+        setVendorOpen(false);
+        setEditingVendor(null);
+        vendorForm.reset();
+    };
+
+    const closeCustomerForm = () => {
+        setCustomerOpen(false);
+        setEditingCustomer(null);
+        customerForm.reset();
+    };
+
+    const openCreateVendor = () => {
+        setEditingVendor(null);
+        vendorForm.reset();
+        setVendorOpen(true);
+    };
+
+    const openCreateCustomer = () => {
+        setEditingCustomer(null);
+        customerForm.reset();
+        setCustomerOpen(true);
+    };
+
+    const editVendor = (vendor: Vendor) => {
+        setEditingVendor(vendor);
+        vendorForm.setData({
+            code: vendor.code,
+            name: vendor.name,
+            pic_name: vendor.pic_name ?? '',
+            phone: vendor.phone ?? '',
+            address: vendor.address ?? '',
+            term_of_payment: vendor.term_of_payment ?? 'CASH',
+            is_active: vendor.is_active,
+        });
+        setVendorOpen(true);
+    };
+
+    const editCustomer = (customer: Customer) => {
+        setEditingCustomer(customer);
+        customerForm.setData({
+            code: customer.code,
+            name: customer.name,
+            pic_name: customer.pic_name ?? '',
+            phone: customer.phone ?? '',
+            shipping_address: customer.shipping_address ?? '',
+            email: customer.email ?? '',
+            is_active: customer.is_active,
+        });
+        setCustomerOpen(true);
+    };
 
     const submitVendor = (event: FormEvent) => {
         event.preventDefault();
-        vendorForm.post(route('partners.vendors.store'), {
-            onSuccess: () => vendorForm.reset(),
-        });
+        const options = {
+            onSuccess: () => {
+                vendorForm.reset();
+                closeVendorForm();
+            },
+        };
+
+        if (editingVendor) {
+            vendorForm.put(
+                route('partners.vendors.update', editingVendor.id),
+                options,
+            );
+            return;
+        }
+
+        vendorForm.post(route('partners.vendors.store'), options);
     };
     const submitCustomer = (event: FormEvent) => {
         event.preventDefault();
-        customerForm.post(route('partners.customers.store'), {
-            onSuccess: () => customerForm.reset(),
-        });
+        const options = {
+            onSuccess: () => {
+                customerForm.reset();
+                closeCustomerForm();
+            },
+        };
+
+        if (editingCustomer) {
+            customerForm.put(
+                route('partners.customers.update', editingCustomer.id),
+                options,
+            );
+            return;
+        }
+
+        customerForm.post(route('partners.customers.store'), options);
     };
 
     return (
-        <AuthenticatedLayout
-            header={
-                <div>
-                    <h2 className="text-xl font-semibold text-slate-800">
-                        Vendor & Pelanggan
-                    </h2>
-                    <p className="mt-1 text-sm text-slate-500">
-                        Direktori mitra pengadaan dan pengiriman.
-                    </p>
-                </div>
-            }
-        >
+        <AuthenticatedLayout>
             <Head title="Vendor & Pelanggan" />
-            <div className="grid gap-6 xl:grid-cols-2">
-                <section className="rounded-xl bg-white p-5 shadow-sm ring-1 ring-slate-200">
-                    <h3 className="mb-3 font-semibold text-slate-800">
-                        Vendor
-                    </h3>
-                    <ul className="divide-y divide-slate-100 text-sm">
-                        {vendors.map((vendor) => (
-                            <li key={vendor.id} className="py-2">
-                                <p className="font-medium">{vendor.name}</p>
-                                <p className="text-xs text-slate-500">
-                                    {vendor.code} · {vendor.pic_name} ·{' '}
-                                    {vendor.term_of_payment}
-                                </p>
-                            </li>
-                        ))}
-                    </ul>
-                    <form onSubmit={submitVendor} className="mt-4 grid gap-2">
-                        <input
-                            className="input"
-                            placeholder="Kode vendor"
-                            value={vendorForm.data.code}
-                            onChange={(e) =>
-                                vendorForm.setData('code', e.target.value)
-                            }
-                        />
-                        <input
-                            className="input"
-                            placeholder="Nama vendor"
-                            value={vendorForm.data.name}
-                            onChange={(e) =>
-                                vendorForm.setData('name', e.target.value)
-                            }
-                        />
-                        <input
-                            className="input"
-                            placeholder="PIC"
-                            value={vendorForm.data.pic_name}
-                            onChange={(e) =>
-                                vendorForm.setData('pic_name', e.target.value)
-                            }
-                        />
-                        <input
-                            className="input"
-                            placeholder="Telepon"
-                            value={vendorForm.data.phone}
-                            onChange={(e) =>
-                                vendorForm.setData('phone', e.target.value)
-                            }
-                        />
-                        <input
-                            className="input"
-                            placeholder="Term of payment"
-                            value={vendorForm.data.term_of_payment}
-                            onChange={(e) =>
-                                vendorForm.setData(
-                                    'term_of_payment',
-                                    e.target.value,
-                                )
-                            }
-                        />
-                        <button className="btn-primary">Tambah Vendor</button>
-                        {Object.values(vendorForm.errors).map((error) => (
-                            <p key={error} className="text-xs text-red-600">
-                                {error}
-                            </p>
-                        ))}
-                    </form>
+
+            <PageHeader
+                title="Vendor & Pelanggan"
+                subtitle="Direktori mitra pengadaan dan pengiriman."
+                breadcrumb={[{ label: 'Inventori' }, { label: 'Mitra' }]}
+            />
+
+            <div className="grid items-start gap-5 xl:grid-cols-2">
+                <section className="card min-w-0 p-5 sm:p-6">
+                    <SectionHeader
+                        title="Vendor"
+                        description="Pemasok bahan, jasa, dan subkon."
+                        action={
+                            <>
+                                <span className="chip chip-neutral">
+                                    {vendors.length} vendor
+                                </span>
+                                {canManage && (
+                                    <button
+                                        type="button"
+                                        className="btn btn-ink btn-sm"
+                                        onClick={openCreateVendor}
+                                    >
+                                        <Plus className="h-3.5 w-3.5" />
+                                        Tambah Vendor
+                                    </button>
+                                )}
+                            </>
+                        }
+                    />
+
+                    <p className="table-hint">
+                        Geser ke samping untuk kolom lain →
+                    </p>
+
+                    <div className="table-wrap">
+                        <table className="data">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Nama</th>
+                                    <th scope="col">Kontak</th>
+                                    <th scope="col">Status</th>
+                                    <th scope="col" className="text-right">
+                                        Aksi
+                                    </th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {vendors.map((vendor) => (
+                                    <tr key={vendor.id}>
+                                        <td>
+                                            <p className="t-strong font-semibold">
+                                                {vendor.name}
+                                            </p>
+                                            <p className="t-muted font-mono text-[11px]">
+                                                {vendor.code} ·{' '}
+                                                {vendor.term_of_payment ?? '—'}
+                                            </p>
+                                        </td>
+                                        <td>
+                                            <p className="t-body">
+                                                {vendor.pic_name ?? '—'}
+                                            </p>
+                                            <p className="t-muted text-[11px]">
+                                                {vendor.phone ?? '—'}
+                                            </p>
+                                        </td>
+                                        <td>
+                                            <span
+                                                className={`chip ${
+                                                    vendor.is_active
+                                                        ? 'chip-ok'
+                                                        : 'chip-neutral'
+                                                }`}
+                                            >
+                                                {vendor.is_active
+                                                    ? 'Aktif'
+                                                    : 'Nonaktif'}
+                                            </span>
+                                        </td>
+                                        <td className="text-right">
+                                            {canManage && (
+                                                <button
+                                                    type="button"
+                                                    className="btn btn-ghost btn-xs"
+                                                    onClick={() =>
+                                                        editVendor(vendor)
+                                                    }
+                                                >
+                                                    Ubah
+                                                </button>
+                                            )}
+                                        </td>
+                                    </tr>
+                                ))}
+
+                                {vendors.length === 0 && (
+                                    <tr>
+                                        <td colSpan={4}>
+                                            <EmptyState
+                                                icon={Store}
+                                                title="Belum ada vendor"
+                                                description="Vendor pengadaan yang ditambahkan akan tampil di sini."
+                                            />
+                                        </td>
+                                    </tr>
+                                )}
+                            </tbody>
+                        </table>
+                    </div>
                 </section>
 
-                <section className="rounded-xl bg-white p-5 shadow-sm ring-1 ring-slate-200">
-                    <h3 className="mb-3 font-semibold text-slate-800">
-                        Pelanggan
-                    </h3>
-                    <ul className="divide-y divide-slate-100 text-sm">
-                        {customers.map((customer) => (
-                            <li key={customer.id} className="py-2">
-                                <p className="font-medium">{customer.name}</p>
-                                <p className="text-xs text-slate-500">
-                                    {customer.code} · {customer.pic_name} ·{' '}
-                                    {customer.phone}
-                                </p>
-                            </li>
-                        ))}
-                    </ul>
-                    <form onSubmit={submitCustomer} className="mt-4 grid gap-2">
-                        <input
-                            className="input"
-                            placeholder="Kode pelanggan"
-                            value={customerForm.data.code}
-                            onChange={(e) =>
-                                customerForm.setData('code', e.target.value)
-                            }
-                        />
-                        <input
-                            className="input"
-                            placeholder="Nama pelanggan"
-                            value={customerForm.data.name}
-                            onChange={(e) =>
-                                customerForm.setData('name', e.target.value)
-                            }
-                        />
-                        <input
-                            className="input"
-                            placeholder="PIC"
-                            value={customerForm.data.pic_name}
-                            onChange={(e) =>
-                                customerForm.setData('pic_name', e.target.value)
-                            }
-                        />
-                        <input
-                            className="input"
-                            placeholder="Telepon"
-                            value={customerForm.data.phone}
-                            onChange={(e) =>
-                                customerForm.setData('phone', e.target.value)
-                            }
-                        />
-                        <input
-                            className="input"
-                            placeholder="Alamat kirim"
-                            value={customerForm.data.shipping_address}
-                            onChange={(e) =>
-                                customerForm.setData(
-                                    'shipping_address',
-                                    e.target.value,
-                                )
-                            }
-                        />
-                        <input
-                            className="input"
-                            type="email"
-                            placeholder="Email"
-                            value={customerForm.data.email}
-                            onChange={(e) =>
-                                customerForm.setData('email', e.target.value)
-                            }
-                        />
-                        <button className="btn-primary">
-                            Tambah Pelanggan
-                        </button>
-                        {Object.values(customerForm.errors).map((error) => (
-                            <p key={error} className="text-xs text-red-600">
-                                {error}
-                            </p>
-                        ))}
-                    </form>
+                <section className="card min-w-0 p-5 sm:p-6">
+                    <SectionHeader
+                        title="Pelanggan"
+                        description="Pembeli produk dan penerima kiriman."
+                        action={
+                            <>
+                                <span className="chip chip-neutral">
+                                    {customers.length} pelanggan
+                                </span>
+                                {canManage && (
+                                    <button
+                                        type="button"
+                                        className="btn btn-ink btn-sm"
+                                        onClick={openCreateCustomer}
+                                    >
+                                        <Plus className="h-3.5 w-3.5" />
+                                        Tambah Pelanggan
+                                    </button>
+                                )}
+                            </>
+                        }
+                    />
+
+                    <p className="table-hint">
+                        Geser ke samping untuk kolom lain →
+                    </p>
+
+                    <div className="table-wrap">
+                        <table className="data">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Nama</th>
+                                    <th scope="col">Kontak</th>
+                                    <th scope="col">Status</th>
+                                    <th scope="col" className="text-right">
+                                        Aksi
+                                    </th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {customers.map((customer) => (
+                                    <tr key={customer.id}>
+                                        <td>
+                                            <p className="t-strong font-semibold">
+                                                {customer.name}
+                                            </p>
+                                            <p className="t-muted font-mono text-[11px]">
+                                                {customer.code}
+                                            </p>
+                                        </td>
+                                        <td>
+                                            <p className="t-body">
+                                                {customer.pic_name ?? '—'} ·{' '}
+                                                {customer.phone ?? '—'}
+                                            </p>
+                                            <p className="t-muted text-[11px]">
+                                                {customer.shipping_address ??
+                                                    customer.email ??
+                                                    '—'}
+                                            </p>
+                                        </td>
+                                        <td>
+                                            <span
+                                                className={`chip ${
+                                                    customer.is_active
+                                                        ? 'chip-ok'
+                                                        : 'chip-neutral'
+                                                }`}
+                                            >
+                                                {customer.is_active
+                                                    ? 'Aktif'
+                                                    : 'Nonaktif'}
+                                            </span>
+                                        </td>
+                                        <td className="text-right">
+                                            {canManage && (
+                                                <button
+                                                    type="button"
+                                                    className="btn btn-ghost btn-xs"
+                                                    onClick={() =>
+                                                        editCustomer(customer)
+                                                    }
+                                                >
+                                                    Ubah
+                                                </button>
+                                            )}
+                                        </td>
+                                    </tr>
+                                ))}
+
+                                {customers.length === 0 && (
+                                    <tr>
+                                        <td colSpan={4}>
+                                            <EmptyState
+                                                icon={Users}
+                                                title="Belum ada pelanggan"
+                                                description="Pelanggan yang ditambahkan akan tampil di sini."
+                                            />
+                                        </td>
+                                    </tr>
+                                )}
+                            </tbody>
+                        </table>
+                    </div>
                 </section>
             </div>
+
+            {canManage && (
+                <FormDialog
+                    open={vendorOpen}
+                    title={editingVendor ? 'Ubah Vendor' : 'Tambah Vendor'}
+                    description="Vendor pengadaan bahan, jasa, dan subkon."
+                    submitLabel="Simpan"
+                    processing={vendorForm.processing}
+                    size="lg"
+                    onClose={closeVendorForm}
+                    onSubmit={submitVendor}
+                >
+                    <div className="grid gap-3 sm:grid-cols-2">
+                        <Field
+                            label="Kode vendor"
+                            htmlFor="vendor-code"
+                            error={vendorForm.errors.code}
+                        >
+                            <input
+                                id="vendor-code"
+                                className="input"
+                                value={vendorForm.data.code}
+                                aria-invalid={!!vendorForm.errors.code}
+                                aria-describedby={
+                                    vendorForm.errors.code
+                                        ? 'vendor-code-error'
+                                        : undefined
+                                }
+                                onChange={(e) =>
+                                    vendorForm.setData('code', e.target.value)
+                                }
+                            />
+                        </Field>
+
+                        <Field
+                            label="Nama vendor"
+                            htmlFor="vendor-name"
+                            error={vendorForm.errors.name}
+                        >
+                            <input
+                                id="vendor-name"
+                                className="input"
+                                value={vendorForm.data.name}
+                                aria-invalid={!!vendorForm.errors.name}
+                                aria-describedby={
+                                    vendorForm.errors.name
+                                        ? 'vendor-name-error'
+                                        : undefined
+                                }
+                                onChange={(e) =>
+                                    vendorForm.setData('name', e.target.value)
+                                }
+                            />
+                        </Field>
+
+                        <Field
+                            label="PIC"
+                            htmlFor="vendor-pic"
+                            error={vendorForm.errors.pic_name}
+                        >
+                            <input
+                                id="vendor-pic"
+                                className="input"
+                                value={vendorForm.data.pic_name}
+                                aria-invalid={!!vendorForm.errors.pic_name}
+                                aria-describedby={
+                                    vendorForm.errors.pic_name
+                                        ? 'vendor-pic-error'
+                                        : undefined
+                                }
+                                onChange={(e) =>
+                                    vendorForm.setData(
+                                        'pic_name',
+                                        e.target.value,
+                                    )
+                                }
+                            />
+                        </Field>
+
+                        <Field
+                            label="Telepon"
+                            htmlFor="vendor-phone"
+                            error={vendorForm.errors.phone}
+                        >
+                            <input
+                                id="vendor-phone"
+                                className="input"
+                                value={vendorForm.data.phone}
+                                aria-invalid={!!vendorForm.errors.phone}
+                                aria-describedby={
+                                    vendorForm.errors.phone
+                                        ? 'vendor-phone-error'
+                                        : undefined
+                                }
+                                onChange={(e) =>
+                                    vendorForm.setData('phone', e.target.value)
+                                }
+                            />
+                        </Field>
+
+                        <Field
+                            label="Term of payment"
+                            htmlFor="vendor-term"
+                            error={vendorForm.errors.term_of_payment}
+                            hint="Mis. CASH, NET 14, NET 30."
+                            className="sm:col-span-2"
+                        >
+                            <input
+                                id="vendor-term"
+                                className="input"
+                                value={vendorForm.data.term_of_payment}
+                                aria-invalid={
+                                    !!vendorForm.errors.term_of_payment
+                                }
+                                aria-describedby={
+                                    vendorForm.errors.term_of_payment
+                                        ? 'vendor-term-error'
+                                        : undefined
+                                }
+                                onChange={(e) =>
+                                    vendorForm.setData(
+                                        'term_of_payment',
+                                        e.target.value,
+                                    )
+                                }
+                            />
+                        </Field>
+                    </div>
+                </FormDialog>
+            )}
+
+            {canManage && (
+                <FormDialog
+                    open={customerOpen}
+                    title={
+                        editingCustomer ? 'Ubah Pelanggan' : 'Tambah Pelanggan'
+                    }
+                    description="Pembeli produk dan penerima kiriman."
+                    submitLabel="Simpan"
+                    processing={customerForm.processing}
+                    size="lg"
+                    onClose={closeCustomerForm}
+                    onSubmit={submitCustomer}
+                >
+                    <div className="grid gap-3 sm:grid-cols-2">
+                        <Field
+                            label="Kode pelanggan"
+                            htmlFor="customer-code"
+                            error={customerForm.errors.code}
+                        >
+                            <input
+                                id="customer-code"
+                                className="input"
+                                value={customerForm.data.code}
+                                aria-invalid={!!customerForm.errors.code}
+                                aria-describedby={
+                                    customerForm.errors.code
+                                        ? 'customer-code-error'
+                                        : undefined
+                                }
+                                onChange={(e) =>
+                                    customerForm.setData('code', e.target.value)
+                                }
+                            />
+                        </Field>
+
+                        <Field
+                            label="Nama pelanggan"
+                            htmlFor="customer-name"
+                            error={customerForm.errors.name}
+                        >
+                            <input
+                                id="customer-name"
+                                className="input"
+                                value={customerForm.data.name}
+                                aria-invalid={!!customerForm.errors.name}
+                                aria-describedby={
+                                    customerForm.errors.name
+                                        ? 'customer-name-error'
+                                        : undefined
+                                }
+                                onChange={(e) =>
+                                    customerForm.setData('name', e.target.value)
+                                }
+                            />
+                        </Field>
+
+                        <Field
+                            label="PIC"
+                            htmlFor="customer-pic"
+                            error={customerForm.errors.pic_name}
+                        >
+                            <input
+                                id="customer-pic"
+                                className="input"
+                                value={customerForm.data.pic_name}
+                                aria-invalid={!!customerForm.errors.pic_name}
+                                aria-describedby={
+                                    customerForm.errors.pic_name
+                                        ? 'customer-pic-error'
+                                        : undefined
+                                }
+                                onChange={(e) =>
+                                    customerForm.setData(
+                                        'pic_name',
+                                        e.target.value,
+                                    )
+                                }
+                            />
+                        </Field>
+
+                        <Field
+                            label="Telepon"
+                            htmlFor="customer-phone"
+                            error={customerForm.errors.phone}
+                        >
+                            <input
+                                id="customer-phone"
+                                className="input"
+                                value={customerForm.data.phone}
+                                aria-invalid={!!customerForm.errors.phone}
+                                aria-describedby={
+                                    customerForm.errors.phone
+                                        ? 'customer-phone-error'
+                                        : undefined
+                                }
+                                onChange={(e) =>
+                                    customerForm.setData(
+                                        'phone',
+                                        e.target.value,
+                                    )
+                                }
+                            />
+                        </Field>
+
+                        <Field
+                            label="Email"
+                            htmlFor="customer-email"
+                            error={customerForm.errors.email}
+                        >
+                            <input
+                                id="customer-email"
+                                type="email"
+                                className="input"
+                                value={customerForm.data.email}
+                                aria-invalid={!!customerForm.errors.email}
+                                aria-describedby={
+                                    customerForm.errors.email
+                                        ? 'customer-email-error'
+                                        : undefined
+                                }
+                                onChange={(e) =>
+                                    customerForm.setData(
+                                        'email',
+                                        e.target.value,
+                                    )
+                                }
+                            />
+                        </Field>
+
+                        <Field
+                            label="Alamat kirim"
+                            htmlFor="customer-address"
+                            error={customerForm.errors.shipping_address}
+                        >
+                            <input
+                                id="customer-address"
+                                className="input"
+                                value={customerForm.data.shipping_address}
+                                aria-invalid={
+                                    !!customerForm.errors.shipping_address
+                                }
+                                aria-describedby={
+                                    customerForm.errors.shipping_address
+                                        ? 'customer-address-error'
+                                        : undefined
+                                }
+                                onChange={(e) =>
+                                    customerForm.setData(
+                                        'shipping_address',
+                                        e.target.value,
+                                    )
+                                }
+                            />
+                        </Field>
+                    </div>
+                </FormDialog>
+            )}
         </AuthenticatedLayout>
     );
 }

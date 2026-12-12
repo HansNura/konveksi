@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
+use App\Models\AuditTrailLog;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -33,7 +34,23 @@ class AuthenticatedSessionController extends Controller
 
         $request->session()->regenerate();
 
+        AuditTrailLog::create([
+            'user_id' => $request->user()->id,
+            'action' => 'LOGIN_SUCCESS',
+            'module' => 'AUTH',
+            'record_id' => (string) $request->user()->id,
+            'ip_address' => $request->ip(),
+            'user_agent' => substr((string) $request->userAgent(), 0, 500),
+        ]);
+
         return redirect()->intended(route('dashboard', absolute: false));
+    }
+
+    public function extend(Request $request): RedirectResponse
+    {
+        $request->session()->put('last_activity_at', now()->timestamp);
+
+        return back();
     }
 
     /**

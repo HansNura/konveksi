@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="light dark">
+    <title>Produksi · Konveksi ERP</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <script src="assets/theme.js"></script>
+    <link rel="stylesheet" href="assets/shell.css">
+</head>
+<body class="font-sans antialiased" data-page="produksi">
+    <a href="#content" class="sr-only focus:not-sr-only focus:absolute focus:z-[100] focus:top-3 focus:left-3 focus:btn focus:btn-ink">Lewati ke konten</a>
+
+    <div class="min-h-screen max-w-[1440px] mx-auto p-3 sm:p-5 lg:p-6 flex flex-col gap-5 sm:gap-6">
+        <header id="topbar" class="flex flex-wrap items-center gap-2.5 justify-between"></header>
+
+        <div class="flex flex-col md:flex-row gap-5 sm:gap-6 items-start">
+            <aside id="rail" class="w-full md:w-auto flex md:flex-col justify-between items-center gap-3 shrink-0"></aside>
+
+            <main id="content" class="flex-1 w-full min-w-0 flex flex-col gap-5 sm:gap-6 fade-up">
+
+                <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+                    <div>
+                        <div class="flex items-center gap-2 text-xs t-muted mb-2">
+                            <i data-lucide="scissors" class="w-3.5 h-3.5"></i>
+                            <span>Produksi</span><span>/</span><span class="t-body">SPK</span>
+                        </div>
+                        <h1 class="display text-2xl sm:text-3xl font-bold t-strong">Produksi</h1>
+                        <p class="text-sm t-muted mt-1">SPK · hasil jahit good/reject · rekonsiliasi kain</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="button" class="btn btn-soft btn-sm" data-toast="Rekap produksi diekspor">
+                            <i data-lucide="download" class="w-3.5 h-3.5"></i> Ekspor
+                        </button>
+                        <button type="button" class="btn btn-ink btn-sm" data-open-modal="spkModal">
+                            <i data-lucide="plus" class="w-3.5 h-3.5"></i> Buat SPK
+                        </button>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 lg:grid-cols-5 gap-3">
+                    <div class="card p-4">
+                        <span class="text-[11px] font-semibold uppercase tracking-wide t-muted">SPK Berjalan</span>
+                        <p class="display text-2xl font-bold t-strong num mt-2">24</p>
+                        <p class="text-[11px] t-muted mt-0.5">4 jatuh tempo minggu ini</p>
+                    </div>
+                    <div class="card p-4">
+                        <span class="text-[11px] font-semibold uppercase tracking-wide t-muted">Target</span>
+                        <p class="display text-2xl font-bold t-strong num mt-2">4.800 <span class="text-xs t-muted">pcs</span></p>
+                        <p class="text-[11px] t-muted mt-0.5">semua SPK aktif</p>
+                    </div>
+                    <div class="card p-4">
+                        <span class="text-[11px] font-semibold uppercase tracking-wide t-muted">Good</span>
+                        <p class="display text-2xl font-bold num mt-2" style="color:var(--ok)">3.940</p>
+                        <p class="text-[11px] t-muted mt-0.5">82,1% dari target</p>
+                    </div>
+                    <div class="card p-4">
+                        <span class="text-[11px] font-semibold uppercase tracking-wide t-muted">Reject</span>
+                        <p class="display text-2xl font-bold num mt-2" style="color:var(--bad)">62</p>
+                        <p class="text-[11px] t-muted mt-0.5">1,55% dari output</p>
+                    </div>
+                    <div class="card p-4 col-span-2 lg:col-span-1">
+                        <span class="text-[11px] font-semibold uppercase tracking-wide t-muted">Selisih Kain</span>
+                        <p class="display text-2xl font-bold num mt-2" style="color:var(--warn)">3</p>
+                        <p class="text-[11px] t-muted mt-0.5">SPK perlu ditinjau</p>
+                    </div>
+                </div>
+
+                <div class="pill p-1.5 inline-flex gap-1 overflow-x-auto no-scrollbar max-w-full self-start" data-tabs="produksi" role="tablist" aria-label="Tampilan produksi">
+                    <button type="button" class="tab active" data-tab="spk" role="tab" aria-selected="true"><span class="sm:hidden">SPK</span><span class="hidden sm:inline">SPK Aktif</span></button>
+                    <button type="button" class="tab" data-tab="hasil" role="tab" aria-selected="false"><span class="sm:hidden">Hasil</span><span class="hidden sm:inline">Hasil Jahit</span></button>
+                    <button type="button" class="tab" data-tab="rekonsiliasi" role="tab" aria-selected="false"><span class="sm:hidden">Selisih</span><span class="hidden sm:inline">Rekonsiliasi</span></button>
+                </div>
+
+                <!-- Panel: SPK -->
+                <section data-panel="produksi:spk">
+                    <div class="card p-5 sm:p-6">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                            <div>
+                                <h2 class="display text-base font-bold t-strong">Surat Perintah Kerja</h2>
+                                <p class="text-xs t-muted mt-0.5">Target per ukuran · progress hasil jahit</p>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <div class="relative flex-1 sm:w-52">
+                                    <i data-lucide="search" class="w-3.5 h-3.5 t-muted absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                                    <input type="text" class="input pl-9" placeholder="Cari SPK / model…" data-filter="#spkTable" aria-label="Cari SPK">
+                                </div>
+                                <select class="select w-auto" aria-label="Filter status SPK"><option>Semua status</option><option>Berjalan</option><option>Selesai</option><option>Terlambat</option></select>
+                            </div>
+                        </div>
+                        <div class="table-wrap">
+                            <table class="data" id="spkTable">
+                                <thead><tr><th>No. SPK</th><th>Model</th><th>Penjahit</th><th>Target</th><th>Progress</th><th>Tenggat</th><th>Status</th><th class="text-right"></th></tr></thead>
+                                <tbody>
+                                    <tr>
+                                        <td class="cell-strong num whitespace-nowrap">SPK-2026-0891</td>
+                                        <td class="whitespace-nowrap">Kemeja PDH</td>
+                                        <td class="whitespace-nowrap">Ibu Sari</td>
+                                        <td class="num whitespace-nowrap">480 pcs</td>
+                                        <td class="min-w-[140px]"><div class="flex items-center gap-2"><div class="progress progress-thin flex-1"><i style="width:67%"></i></div><span class="text-[11px] num t-muted">320</span></div></td>
+                                        <td class="t-muted whitespace-nowrap">14 Des</td>
+                                        <td><span class="status status-info"><span class="dot"></span>Berjalan</span></td>
+                                        <td class="text-right"><button type="button" class="icon-btn" data-toast="Membuka SPK-2026-0891" aria-label="Buka SPK"><i data-lucide="more-horizontal" class="w-4 h-4"></i></button></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="cell-strong num whitespace-nowrap">SPK-2026-0890</td>
+                                        <td class="whitespace-nowrap">Seragam Lapangan</td>
+                                        <td class="whitespace-nowrap">Pak Joko</td>
+                                        <td class="num whitespace-nowrap">600 pcs</td>
+                                        <td class="min-w-[140px]"><div class="flex items-center gap-2"><div class="progress progress-thin flex-1"><i style="width:65%"></i></div><span class="text-[11px] num t-muted">390</span></div></td>
+                                        <td class="t-muted whitespace-nowrap">16 Des</td>
+                                        <td><span class="status status-info"><span class="dot"></span>Berjalan</span></td>
+                                        <td class="text-right"><button type="button" class="icon-btn" data-toast="Membuka SPK-2026-0890" aria-label="Buka SPK"><i data-lucide="more-horizontal" class="w-4 h-4"></i></button></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="cell-strong num whitespace-nowrap">SPK-2026-0889</td>
+                                        <td class="whitespace-nowrap">Kaos Polo</td>
+                                        <td class="whitespace-nowrap">Ibu Nia</td>
+                                        <td class="num whitespace-nowrap">300 pcs</td>
+                                        <td class="min-w-[140px]"><div class="flex items-center gap-2"><div class="progress progress-thin flex-1"><i style="width:95%"></i></div><span class="text-[11px] num t-muted">285</span></div></td>
+                                        <td class="t-muted whitespace-nowrap">12 Des</td>
+                                        <td><span class="status status-ok"><span class="dot"></span>Hampir selesai</span></td>
+                                        <td class="text-right"><button type="button" class="icon-btn" data-toast="Membuka SPK-2026-0889" aria-label="Buka SPK"><i data-lucide="more-horizontal" class="w-4 h-4"></i></button></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="cell-strong num whitespace-nowrap">SPK-2026-0888</td>
+                                        <td class="whitespace-nowrap">Celana Chino</td>
+                                        <td class="whitespace-nowrap">Pak Dedi</td>
+                                        <td class="num whitespace-nowrap">420 pcs</td>
+                                        <td class="min-w-[140px]"><div class="flex items-center gap-2"><div class="progress progress-thin flex-1"><i style="width:50%"></i></div><span class="text-[11px] num t-muted">210</span></div></td>
+                                        <td class="t-muted whitespace-nowrap">18 Des</td>
+                                        <td><span class="status status-info"><span class="dot"></span>Berjalan</span></td>
+                                        <td class="text-right"><button type="button" class="icon-btn" data-toast="Membuka SPK-2026-0888" aria-label="Buka SPK"><i data-lucide="more-horizontal" class="w-4 h-4"></i></button></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="cell-strong num whitespace-nowrap">SPK-2026-0887</td>
+                                        <td class="whitespace-nowrap">Kemeja PDH</td>
+                                        <td class="whitespace-nowrap">Ibu Sari</td>
+                                        <td class="num whitespace-nowrap">240 pcs</td>
+                                        <td class="min-w-[140px]"><div class="flex items-center gap-2"><div class="progress progress-thin flex-1"><i style="width:100%"></i></div><span class="text-[11px] num t-muted">240</span></div></td>
+                                        <td class="t-muted whitespace-nowrap">10 Des</td>
+                                        <td><span class="status status-ok"><span class="dot"></span>Selesai · QC</span></td>
+                                        <td class="text-right"><button type="button" class="icon-btn" data-toast="Membuka SPK-2026-0887" aria-label="Buka SPK"><i data-lucide="more-horizontal" class="w-4 h-4"></i></button></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="cell-strong num whitespace-nowrap">SPK-2026-0886</td>
+                                        <td class="whitespace-nowrap">Seragam Lapangan</td>
+                                        <td class="whitespace-nowrap">Pak Joko</td>
+                                        <td class="num whitespace-nowrap">320 pcs</td>
+                                        <td class="min-w-[140px]"><div class="flex items-center gap-2"><div class="progress progress-thin flex-1"><i style="width:37%"></i></div><span class="text-[11px] num t-muted">120</span></div></td>
+                                        <td class="t-muted whitespace-nowrap">09 Des</td>
+                                        <td><span class="status status-bad"><span class="dot"></span>Terlambat</span></td>
+                                        <td class="text-right"><button type="button" class="icon-btn" data-toast="Membuka SPK-2026-0886" aria-label="Buka SPK"><i data-lucide="more-horizontal" class="w-4 h-4"></i></button></td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Panel: Hasil jahit -->
+                <section data-panel="produksi:hasil" hidden class="flex flex-col gap-4">
+                    <div class="card p-5 sm:p-6">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                            <div>
+                                <h2 class="display text-base font-bold t-strong">Hasil Jahit</h2>
+                                <p class="text-xs t-muted mt-0.5">Output dicatat per SPK · good vs reject</p>
+                            </div>
+                            <button type="button" class="btn btn-soft btn-sm" data-open-modal="hasilModal"><i data-lucide="plus" class="w-3.5 h-3.5"></i> Catat Hasil</button>
+                        </div>
+                        <div class="table-wrap">
+                            <table class="data">
+                                <thead><tr><th>SPK</th><th>Penjahit</th><th>Good</th><th>Reject</th><th>Upah borongan</th><th>Dicatat</th><th>Status</th></tr></thead>
+                                <tbody>
+                                    <tr><td class="cell-strong num whitespace-nowrap">SPK-0887</td><td>Ibu Sari</td><td class="num font-semibold" style="color:var(--ok)">240</td><td class="num">2</td><td class="num font-semibold t-strong">Rp 1.224.000</td><td class="t-muted whitespace-nowrap">10 Des · 16:40</td><td><span class="chip chip-ok">Diterima QC</span></td></tr>
+                                    <tr><td class="cell-strong num whitespace-nowrap">SPK-0889</td><td>Ibu Nia</td><td class="num font-semibold" style="color:var(--ok)">285</td><td class="num">4</td><td class="num font-semibold t-strong">Rp 1.453.500</td><td class="t-muted whitespace-nowrap">11 Des · 15:10</td><td><span class="chip chip-info">Sebagian</span></td></tr>
+                                    <tr><td class="cell-strong num whitespace-nowrap">SPK-0891</td><td>Ibu Sari</td><td class="num font-semibold" style="color:var(--ok)">320</td><td class="num">6</td><td class="num font-semibold t-strong">Rp 1.632.000</td><td class="t-muted whitespace-nowrap">11 Des · 14:25</td><td><span class="chip chip-info">Sebagian</span></td></tr>
+                                    <tr><td class="cell-strong num whitespace-nowrap">SPK-0890</td><td>Pak Joko</td><td class="num font-semibold" style="color:var(--ok)">390</td><td class="num">8</td><td class="num font-semibold t-strong">Rp 2.106.000</td><td class="t-muted whitespace-nowrap">11 Des · 11:05</td><td><span class="chip chip-info">Sebagian</span></td></tr>
+                                    <tr><td class="cell-strong num whitespace-nowrap">SPK-0886</td><td>Pak Joko</td><td class="num font-semibold" style="color:var(--ok)">120</td><td class="num">3</td><td class="num font-semibold t-strong">Rp 648.000</td><td class="t-muted whitespace-nowrap">10 Des · 17:20</td><td><span class="chip chip-warn">Terlambat</span></td></tr>
+                                </tbody>
+                                <tfoot><tr><td class="cell-strong" colspan="2">Total dicatat</td><td class="num font-bold t-strong">1.355</td><td class="num font-bold" style="color:var(--bad)">23</td><td class="num font-bold t-strong">Rp 7,06 jt</td><td colspan="2"></td></tr></tfoot>
+                            </table>
+                        </div>
+                        <p class="text-[11px] t-muted mt-3">Upah borongan hanya dihitung dari output good. Reject wajib dicatat dengan alasan operasi yang bertanggung jawab.</p>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <div class="card p-5"><p class="text-[11px] font-semibold uppercase tracking-wide t-muted">Reject rate</p><p class="display text-2xl font-bold num mt-2" style="color:var(--warn)">1,55%</p><p class="text-[11px] t-muted mt-1">target maks 2%</p></div>
+                        <div class="card p-5"><p class="text-[11px] font-semibold uppercase tracking-wide t-muted">Operasi tertinggi reject</p><p class="display text-2xl font-bold t-strong mt-2">Jahit</p><p class="text-[11px] t-muted mt-1">14 dari 23 reject</p></div>
+                        <div class="card p-5"><p class="text-[11px] font-semibold uppercase tracking-wide t-muted">Upah borongan bulan ini</p><p class="display text-2xl font-bold t-strong num mt-2">Rp 18,2 jt</p><p class="text-[11px] t-muted mt-1">62 pegawai</p></div>
+                    </div>
+                </section>
+
+                <!-- Panel: Rekonsiliasi -->
+                <section data-panel="produksi:rekonsiliasi" hidden class="flex flex-col gap-4">
+                    <div class="subcard p-3.5 flex items-start gap-2.5">
+                        <i data-lucide="info" class="w-4 h-4 shrink-0 mt-0.5" style="color:var(--info)"></i>
+                        <p class="text-[12px] t-body">
+                            <span class="font-semibold t-strong">Toleransi selisih kain 2%.</span>
+                            Selisih dihitung dari kain keluar − (kain terpakai + retur sisa). Di atas toleransi, SPK ditandai untuk ditinjau Mandor.
+                        </p>
+                    </div>
+
+                    <div class="card p-5 sm:p-6">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                            <div>
+                                <h2 class="display text-base font-bold t-strong">Rekonsiliasi Kain</h2>
+                                <p class="text-xs t-muted mt-0.5">Kain keluar, terpakai, retur sisa, dan selisih</p>
+                            </div>
+                            <button type="button" class="btn btn-soft btn-sm" data-toast="Laporan rekonsiliasi diunduh"><i data-lucide="download" class="w-3.5 h-3.5"></i> Unduh</button>
+                        </div>
+                        <div class="table-wrap">
+                            <table class="data">
+                                <thead><tr><th>SPK</th><th>Model</th><th>Kain keluar</th><th>Terpakai</th><th>Retur sisa</th><th>Selisih</th><th>Status</th><th class="text-right"></th></tr></thead>
+                                <tbody>
+                                    <tr>
+                                        <td class="cell-strong num whitespace-nowrap">SPK-0891</td><td class="whitespace-nowrap">Kemeja PDH</td><td class="num">1.200 m</td><td class="num">1.197,6 m</td><td class="num t-muted">0 m</td><td class="num"><span class="chip chip-warn">+2,4 m (0,2%)</span></td><td><span class="status status-warn"><span class="dot"></span>Ditinjau</span></td>
+                                        <td class="text-right"><button type="button" class="btn btn-soft btn-xs" data-toast="Membuka rekonsiliasi SPK-0891">Detail</button></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="cell-strong num whitespace-nowrap">SPK-0888</td><td class="whitespace-nowrap">Celana Chino</td><td class="num">960 m</td><td class="num">961,8 m</td><td class="num t-muted">0 m</td><td class="num"><span class="chip chip-bad">-1,8 m (0,19%)</span></td><td><span class="status status-bad"><span class="dot"></span>Kurang</span></td>
+                                        <td class="text-right"><button type="button" class="btn btn-soft btn-xs" data-toast="Membuka rekonsiliasi SPK-0888">Detail</button></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="cell-strong num whitespace-nowrap">SPK-0884</td><td class="whitespace-nowrap">Kaos Polo</td><td class="num">780 m</td><td class="num">770,4 m</td><td class="num">9,6 m</td><td class="num"><span class="chip chip-ok">0 m</span></td><td><span class="status status-ok"><span class="dot"></span>Cocok</span></td>
+                                        <td class="text-right"><button type="button" class="btn btn-soft btn-xs" data-toast="Membuka rekonsiliasi SPK-0884">Detail</button></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="cell-strong num whitespace-nowrap">SPK-0879</td><td class="whitespace-nowrap">Celana Chino</td><td class="num">1.040 m</td><td class="num">1.039,2 m</td><td class="num">0 m</td><td class="num"><span class="chip chip-ok">+0,8 m</span></td><td><span class="status status-ok"><span class="dot"></span>Cocok</span></td>
+                                        <td class="text-right"><button type="button" class="btn btn-soft btn-xs" data-toast="Membuka rekonsiliasi SPK-0879">Detail</button></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="cell-strong num whitespace-nowrap">SPK-0876</td><td class="whitespace-nowrap">Seragam Lapangan</td><td class="num">1.600 m</td><td class="num">1.568,0 m</td><td class="num">24 m</td><td class="num"><span class="chip chip-ok">+8 m</span></td><td><span class="status status-ok"><span class="dot"></span>Cocok</span></td>
+                                        <td class="text-right"><button type="button" class="btn btn-soft btn-xs" data-toast="Membuka rekonsiliasi SPK-0876">Detail</button></td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                        <div class="card p-5">
+                            <h3 class="text-sm font-bold t-strong mb-3">Selisih per Bulan</h3>
+                            <div class="space-y-3">
+                                <div><div class="flex items-center justify-between text-[11px] mb-1"><span class="t-body">Desember</span><span class="font-semibold t-strong num">2,4 m</span></div><div class="progress progress-thin"><i style="width:30%"></i></div></div>
+                                <div><div class="flex items-center justify-between text-[11px] mb-1"><span class="t-body">November</span><span class="font-semibold t-strong num">1,1 m</span></div><div class="progress progress-thin"><i style="width:14%"></i></div></div>
+                                <div><div class="flex items-center justify-between text-[11px] mb-1"><span class="t-body">Oktober</span><span class="font-semibold t-strong num">3,8 m</span></div><div class="progress progress-thin"><i style="width:48%"></i></div></div>
+                            </div>
+                            <p class="text-[11px] t-muted mt-3">Selisih berasal dari panjang roll aktual yang berbeda dari asumsi.</p>
+                        </div>
+                        <div class="card p-5">
+                            <h3 class="text-sm font-bold t-strong mb-3">Konsumsi Kain</h3>
+                            <div class="subcard p-3 flex items-center justify-between mb-2"><span class="text-[12px] t-body">Default per pcs</span><span class="text-[12px] font-bold t-strong num">2,5 m</span></div>
+                            <div class="subcard p-3 flex items-center justify-between mb-2"><span class="text-[12px] t-body">Rata-rata aktual</span><span class="text-[12px] font-bold t-strong num">2,49 m</span></div>
+                            <div class="subcard p-3 flex items-center justify-between"><span class="text-[12px] t-body">Override SPK</span><span class="text-[12px] font-bold t-strong num">3 SPK</span></div>
+                        </div>
+                    </div>
+                </section>
+
+            </main>
+        </div>
+    </div>
+
+    <!-- Modal buat SPK -->
+    <div id="spkModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="spkTitle">
+        <div class="modal-panel modal-panel-lg">
+            <div class="flex items-start justify-between gap-4 mb-4">
+                <div>
+                    <h3 id="spkTitle" class="display text-lg font-bold t-strong">Buat SPK</h3>
+                    <p class="text-xs t-muted mt-0.5">Target per ukuran dan alokasi kain keluar.</p>
+                </div>
+                <button type="button" class="icon-btn" data-close-modal aria-label="Tutup"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <form class="space-y-4" onsubmit="event.preventDefault(); closeModal('spkModal'); showToast('SPK dibuat dan kain dialokasikan', 'ok');">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div><label class="label" for="spkModel">Model</label><select id="spkModel" class="select"><option>Kemeja PDH</option><option>Seragam Lapangan</option><option>Kaos Polo</option><option>Celana Chino</option></select></div>
+                    <div><label class="label" for="spkTailor">Penjahit</label><select id="spkTailor" class="select"><option>Ibu Sari</option><option>Pak Joko</option><option>Ibu Nia</option><option>Pak Dedi</option></select></div>
+                    <div><label class="label" for="spkDue">Tenggat</label><input id="spkDue" type="date" class="input" value="2026-12-20"></div>
+                    <div><label class="label" for="spkFabric">Kain (lot)</label><select id="spkFabric" class="select"><option>Drill Navy · A21</option><option>Cotton Combed · B07</option><option>Twill Grey · C12</option></select></div>
+                </div>
+
+                <div class="subcard p-3">
+                    <span class="text-xs font-semibold t-strong">Target per ukuran</span>
+                    <div class="grid grid-cols-5 gap-2 mt-2">
+                        <div><label class="label" for="szS">S</label><input id="szS" type="number" class="input num" value="40"></div>
+                        <div><label class="label" for="szM">M</label><input id="szM" type="number" class="input num" value="120"></div>
+                        <div><label class="label" for="szL">L</label><input id="szL" type="number" class="input num" value="120"></div>
+                        <div><label class="label" for="szXl">XL</label><input id="szXl" type="number" class="input num" value="80"></div>
+                        <div><label class="label" for="szXxl">XXL</label><input id="szXxl" type="number" class="input num" value="40"></div>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div><label class="label" for="spkConsumption">Konsumsi / pcs</label><input id="spkConsumption" type="text" class="input num" value="2,5 m"></div>
+                    <div><label class="label" for="spkFabricOut">Kain keluar</label><input id="spkFabricOut" type="text" class="input num" value="1.000 m"></div>
+                </div>
+
+                <div class="subcard p-3 text-[11px] t-muted">Total target <span class="font-bold t-strong num">400 pcs</span> · kebutuhan kain <span class="font-bold t-strong num">1.000 m</span>. Rekonsiliasi otomatis saat hasil jahit dicatat.</div>
+
+                <div class="flex items-center justify-end gap-2">
+                    <button type="button" class="btn btn-soft btn-sm" data-close-modal>Batal</button>
+                    <button type="submit" class="btn btn-ink btn-sm"><i data-lucide="send" class="w-3.5 h-3.5"></i> Terbitkan SPK</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal catat hasil -->
+    <div id="hasilModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="hasilTitle">
+        <div class="modal-panel">
+            <div class="flex items-start justify-between gap-4 mb-4">
+                <div>
+                    <h3 id="hasilTitle" class="display text-lg font-bold t-strong">Catat Hasil Jahit</h3>
+                    <p class="text-xs t-muted mt-0.5">Good dihitung ke upah borongan; reject tidak.</p>
+                </div>
+                <button type="button" class="icon-btn" data-close-modal aria-label="Tutup"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <form class="space-y-4" onsubmit="event.preventDefault(); closeModal('hasilModal'); showToast('Hasil jahit dicatat · rekonsiliasi diperbarui', 'ok');">
+                <div><label class="label" for="hasilSpk">SPK</label><select id="hasilSpk" class="select"><option>SPK-2026-0891 · Kemeja PDH</option><option>SPK-2026-0890 · Seragam Lapangan</option><option>SPK-2026-0889 · Kaos Polo</option></select></div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div><label class="label" for="hasilGood">Good</label><input id="hasilGood" type="number" class="input num" value="120"></div>
+                    <div><label class="label" for="hasilReject">Reject</label><input id="hasilReject" type="number" class="input num" value="2"></div>
+                </div>
+                <div><label class="label" for="hasilNote">Catatan reject</label><input id="hasilNote" class="input" placeholder="Contoh: jahitan kerah tidak simetris"></div>
+                <div class="subcard p-3 flex items-center justify-between"><span class="text-[12px] t-body">Upah borongan</span><span class="font-bold t-strong num">Rp 612.000</span></div>
+                <div class="flex items-center justify-end gap-2">
+                    <button type="button" class="btn btn-soft btn-sm" data-close-modal>Batal</button>
+                    <button type="submit" class="btn btn-ink btn-sm"><i data-lucide="check" class="w-3.5 h-3.5"></i> Simpan Hasil</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="assets/shell.js"></script>
+</body>
+</html>

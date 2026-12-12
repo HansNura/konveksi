@@ -18,6 +18,7 @@ use App\Models\WarehouseTransfer;
 use Database\Seeders\InitialSetupSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\URL;
 use Tests\TestCase;
 
 class PhaseTwoTest extends TestCase
@@ -47,8 +48,8 @@ class PhaseTwoTest extends TestCase
             'username' => 'direksi2',
             'email' => 'direksi2@konveksi.local',
             'role' => 'DIREKSI',
-            'password' => 'password123',
-            'password_confirmation' => 'password123',
+            'password' => 'Password123',
+            'password_confirmation' => 'Password123',
         ])->assertForbidden();
     }
 
@@ -61,8 +62,8 @@ class PhaseTwoTest extends TestCase
             'username' => 'admin_baru',
             'email' => 'adminbaru@konveksi.local',
             'role' => 'ADMIN_GUDANG',
-            'password' => 'password123',
-            'password_confirmation' => 'password123',
+            'password' => 'Password123',
+            'password_confirmation' => 'Password123',
         ])->assertRedirect();
 
         $user = User::where('username', 'admin_baru')->firstOrFail();
@@ -207,7 +208,11 @@ class PhaseTwoTest extends TestCase
         $payroll->update(['status' => 'APPROVED']);
         $item = $payroll->items()->firstOrFail();
 
-        $response = $this->actingAs($admin)->get(route('payroll.slip', [$payroll, $item]));
+        $response = $this->actingAs($admin)->get(URL::temporarySignedRoute(
+            'payroll.slip',
+            now()->addMinutes(60),
+            ['payroll' => $payroll->id, 'item' => $item->id]
+        ));
         $response->assertOk();
         $this->assertStringContainsString('application/pdf', (string) $response->headers->get('content-type'));
     }

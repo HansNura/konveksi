@@ -18,7 +18,13 @@ use Spatie\Permission\Traits\HasRoles;
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
-    use HasFactory, HasRoles, Notifiable;
+    use HasFactory, Notifiable;
+
+    use HasRoles {
+        hasRole as protected hasRoleDirect;
+        hasAnyRole as protected hasAnyRoleDirect;
+        hasAllRoles as protected hasAllRolesDirect;
+    }
 
     protected function casts(): array
     {
@@ -30,5 +36,25 @@ class User extends Authenticatable
             'locked_until' => 'datetime',
             'last_login_at' => 'datetime',
         ];
+    }
+
+    public function isSuperAdmin(): bool
+    {
+        return $this->hasRoleDirect('SUPER_ADMIN');
+    }
+
+    public function hasRole($roles, ?string $guard = null): bool
+    {
+        return $this->isSuperAdmin() || $this->hasRoleDirect($roles, $guard);
+    }
+
+    public function hasAnyRole(...$roles): bool
+    {
+        return $this->isSuperAdmin() || $this->hasAnyRoleDirect(...$roles);
+    }
+
+    public function hasAllRoles($roles, ?string $guard = null): bool
+    {
+        return $this->isSuperAdmin() || $this->hasAllRolesDirect($roles, $guard);
     }
 }

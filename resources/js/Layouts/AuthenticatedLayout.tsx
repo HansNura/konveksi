@@ -1,290 +1,214 @@
-import ApplicationLogo from '@/Components/ApplicationLogo';
-import Dropdown from '@/Components/Dropdown';
-import NavLink from '@/Components/NavLink';
-import ResponsiveNavLink from '@/Components/ResponsiveNavLink';
-import { Link, usePage } from '@inertiajs/react';
-import { PropsWithChildren, ReactNode, useState } from 'react';
+import AppRail from '@/Components/shell/AppRail';
+import AppSubnav from '@/Components/shell/AppSubnav';
+import AppTopbar from '@/Components/shell/AppTopbar';
+import CommandPalette from '@/Components/shell/CommandPalette';
+import MobileDock from '@/Components/shell/MobileDock';
+import MobileSheet from '@/Components/shell/MobileSheet';
+import ToastHost from '@/Components/ui/ToastHost';
+import { buildNavigation, menuIsActive } from '@/lib/navigation';
+import {
+    armReveal,
+    isDark,
+    isMotionOn,
+    toggleDark,
+    toggleMotion,
+} from '@/lib/theme';
+import type { User } from '@/types';
+import { router, usePage } from '@inertiajs/react';
+import { Clock } from 'lucide-react';
+import { PropsWithChildren, useEffect, useMemo, useRef, useState } from 'react';
 
-export default function Authenticated({
-    header,
-    children,
-}: PropsWithChildren<{ header?: ReactNode }>) {
+export default function Authenticated({ children }: PropsWithChildren) {
     const page = usePage();
-    const user = page.props.auth.user;
-    const flash = page.props.flash as { success?: string; error?: string };
-    const unreadNotifications =
-        (page.props.notifications_unread as number) ?? 0;
+    const user = page.props.auth.user as User;
     const roles = user.roles ?? [];
-    const isAdmin = roles.includes('ADMIN');
-    const isDireksi = roles.includes('DIREKSI');
-    const isGudang = roles.includes('GUDANG');
-    const isAdminGudang = roles.includes('ADMIN_GUDANG');
-    const isMandor = roles.includes('MANDOR');
-    const canAttendance = isAdmin || roles.includes('ADMIN_ABSENSI');
-    const canEmployees =
-        isAdmin ||
-        isAdminGudang ||
-        roles.includes('ADMIN_ABSENSI') ||
-        isMandor ||
-        isDireksi;
-    const canInventory = isAdmin || isAdminGudang || isGudang || isDireksi;
-    const canPurchasing = isAdmin || isAdminGudang || isGudang || isDireksi;
-    const canProduction = isAdmin || isAdminGudang || isGudang || isMandor;
-    const canOpname = isAdmin || isAdminGudang || isGudang || isDireksi;
-    const canDelivery = isAdmin || isAdminGudang || isGudang;
+    const roleKey = roles.join(',');
 
-    const [showingNavigationDropdown, setShowingNavigationDropdown] =
-        useState(false);
+    const nav = useMemo(
+        () => buildNavigation(roleKey ? roleKey.split(',') : []),
+        [roleKey],
+    );
 
-    const links = [
-        { name: 'Dashboard', routeName: 'dashboard', show: true },
-        { name: 'Pengguna', routeName: 'users.index', show: isAdmin },
-        { name: 'Pegawai', routeName: 'employees.index', show: canEmployees },
-        {
-            name: 'Jenjang & Gaji',
-            routeName: 'salary-levels.index',
-            show: isAdmin,
-        },
-        {
-            name: 'Presensi',
-            routeName: 'attendance.index',
-            show: canAttendance,
-        },
-        {
-            name: 'Payroll',
-            routeName: 'payroll.index',
-            show: isAdmin || isDireksi,
-        },
-        { name: 'Kasbon', routeName: 'cash-advances.index', show: isAdmin },
-        {
-            name: 'Tarif Borongan',
-            routeName: 'piece-rates.index',
-            show: isAdmin || isMandor || isDireksi,
-        },
-        { name: 'Inventori', routeName: 'inventory.index', show: canInventory },
-        { name: 'Mitra', routeName: 'partners.index', show: canPurchasing },
-        {
-            name: 'Pengadaan',
-            routeName: 'purchasing.index',
-            show: canPurchasing,
-        },
-        { name: 'Produksi', routeName: 'spk.index', show: canProduction },
-        { name: 'Opname', routeName: 'opname.index', show: canOpname },
-        { name: 'Pengiriman', routeName: 'delivery.index', show: canDelivery },
-        { name: 'Audit', routeName: 'audit.index', show: isAdmin || isDireksi },
-    ].filter((link) => link.show);
+    const [dark, setDark] = useState<boolean>(() => isDark());
+    const [motion, setMotion] = useState<boolean>(() => isMotionOn());
+    const [searchOpen, setSearchOpen] = useState(false);
+    const [sheetOpen, setSheetOpen] = useState(false);
+    const [menuOpen, setMenuOpen] = useState<string | null>(null);
+    const openMenu = nav.menus.find((menu) => menu.key === menuOpen);
+    const previousUrl = useRef(page.url);
+    const mainRef = useRef<HTMLElement>(null);
+
+    useEffect(() => {
+        if (previousUrl.current === page.url) return;
+        previousUrl.current = page.url;
+
+        if (menuOpen) {
+            const menu = nav.menus.find((item) => item.key === menuOpen);
+            if (!menu || !menuIsActive(menu)) setMenuOpen(null);
+        }
+    }, [page.url, menuOpen, nav]);
+
+    useEffect(() => {
+        if (!menuOpen) return;
+        const onPointerDown = (event: MouseEvent) => {
+            const target = event.target as HTMLElement;
+            if (target.closest('[data-subnav]') || target.closest('#rail')) {
+                return;
+            }
+            setMenuOpen(null);
+        };
+        document.addEventListener('mousedown', onPointerDown);
+        return () => document.removeEventListener('mousedown', onPointerDown);
+    }, [menuOpen]);
+
+    const shared = page.props as unknown as {
+        notifications_unread?: number;
+        session_expires_at?: number;
+    };
+    const unread = Number(shared.notifications_unread ?? 0);
+    const sessionExpiresAt = Number(shared.session_expires_at ?? 0);
+    const [sessionRemaining, setSessionRemaining] = useState(0);
+
+    useEffect(() => {
+        document.body.classList.add('has-dock');
+    }, []);
+
+    useEffect(() => {
+        const timer = window.setTimeout(() => armReveal(), 40);
+        return () => window.clearTimeout(timer);
+    }, [page.url, motion]);
+
+    useEffect(() => {
+        const el = mainRef.current;
+        if (!el) return;
+        el.classList.remove('fade-up');
+        void el.offsetWidth;
+        el.classList.add('fade-up');
+    }, [page.url]);
+
+    useEffect(() => {
+        const onKey = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') setMenuOpen(null);
+            if (
+                (event.ctrlKey || event.metaKey) &&
+                event.key.toLowerCase() === 'k'
+            ) {
+                event.preventDefault();
+                setSearchOpen(true);
+            }
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, []);
+
+    useEffect(() => {
+        if (!sessionExpiresAt) return;
+        const tick = () =>
+            setSessionRemaining(
+                Math.max(0, sessionExpiresAt - Math.floor(Date.now() / 1000)),
+            );
+        tick();
+        const timer = window.setInterval(tick, 30000);
+        return () => window.clearInterval(timer);
+    }, [sessionExpiresAt]);
+
+    const handleToggleDark = () => setDark(toggleDark());
+
+    const handleToggleMotion = () => {
+        const next = toggleMotion();
+        setMotion(next);
+        if (next) window.setTimeout(() => armReveal(), 60);
+    };
 
     return (
-        <div className="min-h-screen bg-slate-100">
-            <nav className="border-b border-slate-200 bg-white">
-                <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-                    <div className="flex h-16 justify-between">
-                        <div className="flex">
-                            <div className="flex shrink-0 items-center gap-2">
-                                <Link
-                                    href="/"
-                                    className="flex items-center gap-2"
-                                >
-                                    <ApplicationLogo className="block h-8 w-auto fill-current text-indigo-700" />
-                                    <span className="hidden text-sm font-semibold text-slate-800 sm:block">
-                                        Konveksi
-                                    </span>
-                                </Link>
-                            </div>
+        <div className="mx-auto flex min-h-screen max-w-[1440px] flex-col gap-5 p-3 sm:gap-6 sm:p-5 lg:p-6">
+            <a
+                href="#main-content"
+                className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-full focus:bg-[var(--ink)] focus:px-4 focus:py-2 focus:text-sm focus:text-[var(--ink-text)]"
+            >
+                Lewati ke konten
+            </a>
 
-                            <div className="hidden space-x-6 sm:-my-px sm:ms-10 sm:flex">
-                                {links.map((link) => (
-                                    <NavLink
-                                        key={link.routeName}
-                                        href={route(link.routeName)}
-                                        active={route().current(
-                                            link.routeName.replace(
-                                                '.index',
-                                                '*',
-                                            ),
-                                        )}
-                                    >
-                                        {link.name}
-                                    </NavLink>
-                                ))}
-                            </div>
-                        </div>
+            <AppTopbar
+                user={user}
+                unread={unread}
+                dark={dark}
+                onToggleDark={handleToggleDark}
+                onSearch={() => setSearchOpen(true)}
+            />
 
-                        <div className="hidden sm:ms-6 sm:flex sm:items-center">
-                            <Link
-                                href={route('notifications.index')}
-                                className="me-3 rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600"
-                            >
-                                Notifikasi
-                                {unreadNotifications > 0 && (
-                                    <span className="ms-1 rounded-full bg-red-600 px-1.5 text-white">
-                                        {unreadNotifications}
-                                    </span>
-                                )}
-                            </Link>
-                            <span className="me-3 rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600">
-                                {roles.join(', ') || 'USER'}
+            <div className="flex flex-col items-start gap-5 sm:gap-6 md:flex-row">
+                <AppRail
+                    nav={nav}
+                    motion={motion}
+                    dark={dark}
+                    openKey={menuOpen}
+                    onToggleMotion={handleToggleMotion}
+                    onToggleDark={handleToggleDark}
+                    onOpenMenu={(menu) =>
+                        setMenuOpen((current) =>
+                            current === menu.key ? null : menu.key,
+                        )
+                    }
+                    onCloseMenu={() => setMenuOpen(null)}
+                />
+
+                {openMenu && (
+                    <AppSubnav
+                        menu={openMenu}
+                        onClose={() => setMenuOpen(null)}
+                    />
+                )}
+
+                <main
+                    id="main-content"
+                    tabIndex={-1}
+                    ref={mainRef}
+                    className="fade-up flex w-full min-w-0 flex-1 flex-col gap-5 sm:gap-6"
+                >
+                    {sessionRemaining > 0 && sessionRemaining <= 900 && (
+                        <div className="subcard flex flex-col justify-between gap-2 p-3 text-xs sm:flex-row sm:items-center">
+                            <span className="t-body flex items-center gap-2">
+                                <Clock className="h-4 w-4" />
+                                Sesi berakhir dalam{' '}
+                                {Math.ceil(sessionRemaining / 60)} menit.
                             </span>
-                            <div className="relative ms-3">
-                                <Dropdown>
-                                    <Dropdown.Trigger>
-                                        <span className="inline-flex rounded-md">
-                                            <button
-                                                type="button"
-                                                className="inline-flex items-center rounded-md border border-transparent bg-white px-3 py-2 text-sm font-medium leading-4 text-gray-500 transition hover:text-gray-700 focus:outline-none"
-                                            >
-                                                {user.name}
-                                                <svg
-                                                    className="-me-0.5 ms-2 h-4 w-4"
-                                                    xmlns="http://www.w3.org/2000/svg"
-                                                    viewBox="0 0 20 20"
-                                                    fill="currentColor"
-                                                >
-                                                    <path
-                                                        fillRule="evenodd"
-                                                        d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z"
-                                                        clipRule="evenodd"
-                                                    />
-                                                </svg>
-                                            </button>
-                                        </span>
-                                    </Dropdown.Trigger>
-                                    <Dropdown.Content>
-                                        <Dropdown.Link
-                                            href={route('profile.edit')}
-                                        >
-                                            Profil
-                                        </Dropdown.Link>
-                                        <Dropdown.Link
-                                            href={route('logout')}
-                                            method="post"
-                                            as="button"
-                                        >
-                                            Keluar
-                                        </Dropdown.Link>
-                                    </Dropdown.Content>
-                                </Dropdown>
-                            </div>
-                        </div>
-
-                        <div className="-me-2 flex items-center sm:hidden">
                             <button
+                                type="button"
+                                className="btn btn-soft btn-sm"
                                 onClick={() =>
-                                    setShowingNavigationDropdown(
-                                        (prev) => !prev,
-                                    )
+                                    router.post(route('session.extend'))
                                 }
-                                className="inline-flex items-center justify-center rounded-md p-2 text-gray-400 transition hover:bg-gray-100 hover:text-gray-500 focus:outline-none"
                             >
-                                <svg
-                                    className="h-6 w-6"
-                                    stroke="currentColor"
-                                    fill="none"
-                                    viewBox="0 0 24 24"
-                                >
-                                    <path
-                                        className={
-                                            !showingNavigationDropdown
-                                                ? 'inline-flex'
-                                                : 'hidden'
-                                        }
-                                        strokeLinecap="round"
-                                        strokeLinejoin="round"
-                                        strokeWidth="2"
-                                        d="M4 6h16M4 12h16M4 18h16"
-                                    />
-                                    <path
-                                        className={
-                                            showingNavigationDropdown
-                                                ? 'inline-flex'
-                                                : 'hidden'
-                                        }
-                                        strokeLinecap="round"
-                                        strokeLinejoin="round"
-                                        strokeWidth="2"
-                                        d="M6 18L18 6M6 6l12 12"
-                                    />
-                                </svg>
+                                Perpanjang Sesi
                             </button>
                         </div>
-                    </div>
-                </div>
-
-                <div
-                    className={
-                        (showingNavigationDropdown ? 'block' : 'hidden') +
-                        ' sm:hidden'
-                    }
-                >
-                    <div className="space-y-1 pb-3 pt-2">
-                        {links.map((link) => (
-                            <ResponsiveNavLink
-                                key={link.routeName}
-                                href={route(link.routeName)}
-                                active={route().current(
-                                    link.routeName.replace('.index', '*'),
-                                )}
-                            >
-                                {link.name}
-                            </ResponsiveNavLink>
-                        ))}
-                    </div>
-                    <div className="border-t border-gray-200 pb-1 pt-4">
-                        <div className="px-4">
-                            <div className="text-base font-medium text-gray-800">
-                                {user.name}
-                            </div>
-                            <div className="text-sm font-medium text-gray-500">
-                                {user.username}
-                            </div>
-                        </div>
-                        <div className="mt-3 space-y-1">
-                            <ResponsiveNavLink
-                                href={route('notifications.index')}
-                            >
-                                Notifikasi{' '}
-                                {unreadNotifications > 0
-                                    ? `(${unreadNotifications})`
-                                    : ''}
-                            </ResponsiveNavLink>
-                            <ResponsiveNavLink href={route('profile.edit')}>
-                                Profil
-                            </ResponsiveNavLink>
-                            <ResponsiveNavLink
-                                method="post"
-                                href={route('logout')}
-                                as="button"
-                            >
-                                Keluar
-                            </ResponsiveNavLink>
-                        </div>
-                    </div>
-                </div>
-            </nav>
-
-            {header && (
-                <header className="bg-white shadow-sm">
-                    <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
-                        {header}
-                    </div>
-                </header>
-            )}
-
-            <main>
-                <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
-                    {flash?.success && (
-                        <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-                            {flash.success}
-                        </div>
                     )}
-                    {flash?.error && (
-                        <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-                            {flash.error}
-                        </div>
-                    )}
+
                     {children}
-                </div>
-            </main>
+                </main>
+            </div>
+
+            <MobileDock nav={nav} onOpenSheet={() => setSheetOpen(true)} />
+
+            <MobileSheet
+                open={sheetOpen}
+                onClose={() => setSheetOpen(false)}
+                nav={nav}
+                dark={dark}
+                motion={motion}
+                onToggleDark={handleToggleDark}
+                onToggleMotion={handleToggleMotion}
+                onSearch={() => setSearchOpen(true)}
+            />
+
+            <CommandPalette
+                open={searchOpen}
+                onClose={() => setSearchOpen(false)}
+                nav={nav}
+            />
+
+            <ToastHost />
         </div>
     );
 }
