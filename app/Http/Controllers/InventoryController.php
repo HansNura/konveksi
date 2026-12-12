@@ -46,7 +46,14 @@ class InventoryController extends Controller
             'transfers' => WarehouseTransfer::with(['fromWarehouse', 'toWarehouse'])
                 ->latest()
                 ->take(10)
-                ->get(),
+                ->get()
+                ->map(fn (WarehouseTransfer $transfer) => [
+                    'id' => $transfer->id,
+                    'transfer_number' => $transfer->transfer_number,
+                    'from_warehouse' => $transfer->fromWarehouse?->name,
+                    'to_warehouse' => $transfer->toWarehouse?->name,
+                    'transfer_date' => $transfer->transfer_date,
+                ]),
             'lots' => ItemLot::where('remaining_qty', '>', 0)
                 ->orderByDesc('received_at')
                 ->take(200)

@@ -12,8 +12,8 @@
 
 | Gate | Hasil |
 | :--- | :--- |
-| `php artisan test --compact` | **76 passed, 1 skipped, 301 assertions** (2026-12-12) |
-| `php vendor/bin/pint --test` | PASS, 164 files |
+| `php artisan test --compact` | **80 passed, 1 skipped, 349 assertions** (2026-12-12) |
+| `php vendor/bin/pint --test` | PASS, 168 files |
 | `npx eslint resources/js` | PASS |
 | `npm run build` | PASS |
 | `composer audit --locked` | 0 advisory |

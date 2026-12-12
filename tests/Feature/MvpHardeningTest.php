@@ -11,9 +11,11 @@ use App\Models\SpkProduction;
 use App\Models\StockOpname;
 use App\Models\User;
 use App\Models\Warehouse;
+use App\Models\WarehouseTransfer;
 use App\Services\AttendanceImportService;
 use Database\Seeders\InitialSetupSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Inertia\Testing\AssertableInertia;
 use Tests\TestCase;
 
 class MvpHardeningTest extends TestCase
@@ -219,6 +221,31 @@ class MvpHardeningTest extends TestCase
             'name' => 'Preset Uji',
             'pin_column' => 'user_id',
         ]);
+    }
+
+    public function test_inventory_sends_flat_transfer_warehouse_names(): void
+    {
+        $admin = User::where('username', 'admin_konveksi')->firstOrFail();
+        $from = Warehouse::where('code', 'KAIN')->firstOrFail();
+        $to = Warehouse::where('code', 'BARANG_JADI')->firstOrFail();
+
+        WarehouseTransfer::create([
+            'transfer_number' => 'TRF/TEST/0001',
+            'from_warehouse_id' => $from->id,
+            'to_warehouse_id' => $to->id,
+            'transfer_date' => now()->toDateString(),
+            'status' => 'COMPLETED',
+            'idempotency_key' => 'test-transfer-props',
+            'created_by' => $admin->id,
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('inventory.index'))
+            ->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->component('Inventory/Index')
+                ->where('transfers.0.from_warehouse', $from->name)
+                ->where('transfers.0.to_warehouse', $to->name));
     }
 
     public function test_opname_row_with_difference_requires_reason(): void

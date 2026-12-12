@@ -45,7 +45,13 @@ class WildShellDemoSeederTest extends TestCase
         $this->assertGreaterThanOrEqual(2, Payroll::where('status', 'PAID')->count());
         $this->assertGreaterThanOrEqual(1, Payroll::where('status', 'SUBMITTED_FOR_APPROVAL')->count());
 
-        $this->assertSame(0, InventoryStock::where('qty', '<', 0)->count());
+        $negative = InventoryStock::with(['item', 'warehouse'])->where('qty', '<', 0)->first();
+        $this->assertNull(
+            $negative,
+            $negative
+                ? "Stok negatif: {$negative->item?->sku} @ {$negative->warehouse?->code} = {$negative->qty}"
+                : ''
+        );
 
         $stock = InventoryStock::whereHas('item', fn ($query) => $query->where('sku', 'like', 'WS-%'))
             ->where('qty', '!=', 0)
