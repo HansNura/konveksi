@@ -1,4 +1,4 @@
-import ChartBars from '@/Components/ui/ChartBars';
+import ChartLine from '@/Components/ui/ChartLine';
 import CountUp from '@/Components/ui/CountUp';
 import EmptyState from '@/Components/ui/EmptyState';
 import Field from '@/Components/ui/Field';
@@ -7,6 +7,7 @@ import FilterBar, {
     FilterReset,
     FilterSelect,
 } from '@/Components/ui/FilterBar';
+import FilterCard, { type FilterChip } from '@/Components/ui/FilterCard';
 import FormDialog from '@/Components/ui/FormDialog';
 import PageHeader from '@/Components/ui/PageHeader';
 import PageTabs from '@/Components/ui/PageTabs';
@@ -123,6 +124,39 @@ export default function PayrollIndex({
     const activeFilters = [query.trim(), statusFilter, dateFrom, dateTo].filter(
         Boolean,
     ).length;
+
+    const filterChips: FilterChip[] = [];
+
+    if (query.trim()) {
+        filterChips.push({
+            key: 'query',
+            label: `Cari: “${query.trim()}”`,
+            onClear: () => setQuery(''),
+        });
+    }
+    if (statusFilter) {
+        filterChips.push({
+            key: 'status',
+            label: `Status: ${
+                payrollStatus[statusFilter]?.label ?? statusFilter
+            }`,
+            onClear: () => setStatusFilter(''),
+        });
+    }
+    if (dateFrom) {
+        filterChips.push({
+            key: 'date-from',
+            label: `Mulai: ${shortDate(dateFrom)}`,
+            onClear: () => setDateFrom(''),
+        });
+    }
+    if (dateTo) {
+        filterChips.push({
+            key: 'date-to',
+            label: `Sampai: ${shortDate(dateTo)}`,
+            onClear: () => setDateTo(''),
+        });
+    }
 
     const resetFilters = () => {
         setQuery('');
@@ -287,7 +321,7 @@ export default function PayrollIndex({
                             Enam periode terakhir.
                         </p>
                     </div>
-                    <ChartBars
+                    <ChartLine
                         data={chartData}
                         height={180}
                         format={compactRupiah}
@@ -295,20 +329,15 @@ export default function PayrollIndex({
                 </section>
             )}
 
-            <section className="card p-5 sm:p-6">
-                <div className="mb-4 flex items-center justify-between">
-                    <div>
-                        <h2 className="display t-strong text-base font-bold">
-                            Riwayat Payroll
-                        </h2>
-                        <p className="t-muted mt-0.5 text-xs">
-                            {filtered.length} dari {payrolls.length} periode
-                        </p>
-                    </div>
-                </div>
-
+            <FilterCard
+                title="Filter Payroll"
+                description="Saring riwayat payroll berdasarkan status dan rentang periode."
+                summary={`${filtered.length} dari ${payrolls.length} periode`}
+                chips={filterChips}
+                emptyText="Menampilkan seluruh periode payroll."
+            >
                 <FilterBar
-                    columns={5}
+                    columns={4}
                     action={
                         <FilterReset
                             onClick={resetFilters}
@@ -348,6 +377,19 @@ export default function PayrollIndex({
                         onChange={setDateTo}
                     />
                 </FilterBar>
+            </FilterCard>
+
+            <section className="card p-5 sm:p-6">
+                <div className="mb-4 flex items-center justify-between">
+                    <div>
+                        <h2 className="display t-strong text-base font-bold">
+                            Riwayat Payroll
+                        </h2>
+                        <p className="t-muted mt-0.5 text-xs">
+                            {filtered.length} dari {payrolls.length} periode
+                        </p>
+                    </div>
+                </div>
 
                 <p className="table-hint">
                     Geser ke samping untuk kolom lain →

@@ -8,6 +8,7 @@ import FilterBar, {
     FilterReset,
     FilterSelect,
 } from '@/Components/ui/FilterBar';
+import FilterCard, { type FilterChip } from '@/Components/ui/FilterCard';
 import FormDialog from '@/Components/ui/FormDialog';
 import KpiGrid from '@/Components/ui/KpiGrid';
 import PageHeader from '@/Components/ui/PageHeader';
@@ -172,6 +173,46 @@ export default function OpnameIndex({
         setDateTo('');
     };
 
+    const opnameChips: FilterChip[] = [];
+
+    if (query.trim()) {
+        opnameChips.push({
+            key: 'query',
+            label: `Cari: “${query.trim()}”`,
+            onClear: () => setQuery(''),
+        });
+    }
+    if (statusFilter) {
+        opnameChips.push({
+            key: 'status',
+            label: `Status: ${
+                opnameStatus[statusFilter]?.label ?? statusFilter
+            }`,
+            onClear: () => setStatusFilter(''),
+        });
+    }
+    if (warehouseFilter) {
+        opnameChips.push({
+            key: 'warehouse',
+            label: `Gudang: ${warehouseFilter}`,
+            onClear: () => setWarehouseFilter(''),
+        });
+    }
+    if (dateFrom) {
+        opnameChips.push({
+            key: 'date-from',
+            label: `Dari: ${dateFrom}`,
+            onClear: () => setDateFrom(''),
+        });
+    }
+    if (dateTo) {
+        opnameChips.push({
+            key: 'date-to',
+            label: `Sampai: ${dateTo}`,
+            onClear: () => setDateTo(''),
+        });
+    }
+
     const stockFor = (item: Item) =>
         item.stocks.find((stock) => stock.warehouse_id === Number(warehouseId))
             ?.qty ?? 0;
@@ -311,12 +352,13 @@ export default function OpnameIndex({
                 </section>
             )}
 
-            <section className="card p-5 sm:p-6">
-                <SectionHeader
-                    title="Sesi Opname"
-                    description={`${filteredOpnames.length} dari ${opnames.length} sesi tercatat · approval Direksi menerapkan selisih`}
-                />
-
+            <FilterCard
+                title="Filter Opname"
+                description="Saring sesi stock opname pada tabel di bawah."
+                summary={`${filteredOpnames.length} dari ${opnames.length} opname`}
+                chips={opnameChips}
+                emptyText="Menampilkan semua sesi opname yang tercatat."
+            >
                 <FilterBar
                     columns={5}
                     action={
@@ -364,6 +406,13 @@ export default function OpnameIndex({
                         onChange={setDateTo}
                     />
                 </FilterBar>
+            </FilterCard>
+
+            <section className="card p-5 sm:p-6">
+                <SectionHeader
+                    title="Sesi Opname"
+                    description={`${filteredOpnames.length} dari ${opnames.length} sesi tercatat · approval Direksi menerapkan selisih`}
+                />
 
                 {filteredOpnames.length === 0 ? (
                     <EmptyState

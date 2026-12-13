@@ -1,4 +1,4 @@
-import { activeItemOf, type NavMenu } from '@/lib/navigation';
+import { activeItemOf, subnavItems, type NavMenu } from '@/lib/navigation';
 import { Link } from '@inertiajs/react';
 import { X } from 'lucide-react';
 import { useEffect, useRef } from 'react';
@@ -10,7 +10,8 @@ export default function AppSubnav({
     menu: NavMenu;
     onClose: () => void;
 }) {
-    const active = activeItemOf(menu.items);
+    const items = subnavItems(menu);
+    const active = activeItemOf(items);
     const MenuIcon = menu.icon;
     const navRef = useRef<HTMLElement>(null);
 
@@ -58,7 +59,7 @@ export default function AppSubnav({
                                 {menu.label}
                             </p>
                             <p className="t-muted text-[10px]">
-                                {menu.items.length} halaman
+                                {items.length} halaman
                             </p>
                         </div>
                         <button
@@ -76,7 +77,7 @@ export default function AppSubnav({
                         className="no-scrollbar flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto p-2"
                         aria-label={`Navigasi ${menu.label}`}
                     >
-                        {menu.items.map((item) => {
+                        {items.map((item) => {
                             const Icon = item.icon;
                             const isActive = active?.key === item.key;
                             return (

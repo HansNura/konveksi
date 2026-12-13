@@ -7,6 +7,7 @@ import FilterBar, {
     FilterReset,
     FilterSelect,
 } from '@/Components/ui/FilterBar';
+import FilterCard, { type FilterChip } from '@/Components/ui/FilterCard';
 import PageHeader from '@/Components/ui/PageHeader';
 import StatCard from '@/Components/ui/StatCard';
 import TablePagination from '@/Components/ui/TablePagination';
@@ -193,6 +194,44 @@ export default function PayrollShow({
         negativeOnly ? 'negative' : '',
         carryOnly ? 'carry' : '',
     ].filter(Boolean).length;
+
+    const filterChips: FilterChip[] = [];
+
+    if (query.trim()) {
+        filterChips.push({
+            key: 'query',
+            label: `Cari: “${query.trim()}”`,
+            onClear: () => setQuery(''),
+        });
+    }
+    if (divisionFilter) {
+        filterChips.push({
+            key: 'division',
+            label: `Divisi: ${divisionFilter}`,
+            onClear: () => setDivisionFilter(''),
+        });
+    }
+    if (levelFilter) {
+        filterChips.push({
+            key: 'level',
+            label: `Grade: ${levelFilter}`,
+            onClear: () => setLevelFilter(''),
+        });
+    }
+    if (negativeOnly) {
+        filterChips.push({
+            key: 'negative-only',
+            label: 'Gaji minus',
+            onClear: () => setNegativeOnly(false),
+        });
+    }
+    if (carryOnly) {
+        filterChips.push({
+            key: 'carry-only',
+            label: 'Hutang bawa',
+            onClear: () => setCarryOnly(false),
+        });
+    }
 
     const resetFilters = () => {
         setQuery('');
@@ -608,22 +647,13 @@ export default function PayrollShow({
                 </div>
             )}
 
-            <section className="card p-5 sm:p-6">
-                <div className="mb-4 flex items-center justify-between">
-                    <div>
-                        <h2 className="display t-strong text-base font-bold">
-                            Rincian Gaji per Pegawai
-                        </h2>
-                        <p className="t-muted mt-0.5 text-xs">
-                            Semua nominal dalam rupiah
-                        </p>
-                    </div>
-                    <span className="chip chip-neutral">
-                        {filteredItems.length} dari {payroll.items.length}{' '}
-                        pegawai
-                    </span>
-                </div>
-
+            <FilterCard
+                title="Filter Rincian Gaji"
+                description="Saring rincian gaji pegawai pada payroll ini."
+                summary={`${filteredItems.length} dari ${payroll.items.length} pegawai`}
+                chips={filterChips}
+                emptyText="Menampilkan seluruh pegawai pada payroll ini."
+            >
                 <FilterBar
                     columns={5}
                     action={
@@ -679,6 +709,23 @@ export default function PayrollShow({
                         Hutang bawa
                     </label>
                 </FilterBar>
+            </FilterCard>
+
+            <section className="card p-5 sm:p-6">
+                <div className="mb-4 flex items-center justify-between">
+                    <div>
+                        <h2 className="display t-strong text-base font-bold">
+                            Rincian Gaji per Pegawai
+                        </h2>
+                        <p className="t-muted mt-0.5 text-xs">
+                            Semua nominal dalam rupiah
+                        </p>
+                    </div>
+                    <span className="chip chip-neutral">
+                        {filteredItems.length} dari {payroll.items.length}{' '}
+                        pegawai
+                    </span>
+                </div>
 
                 <p className="table-hint">
                     Geser ke samping untuk kolom lain →

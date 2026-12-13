@@ -1,14 +1,18 @@
-import ChartBars from '@/Components/ui/ChartBars';
+import ChartLine from '@/Components/ui/ChartLine';
 import CountUp from '@/Components/ui/CountUp';
 import EmptyState from '@/Components/ui/EmptyState';
 import Field from '@/Components/ui/Field';
-import { FilterReset } from '@/Components/ui/FilterBar';
+import FilterBar, {
+    FilterReset,
+    FilterSelect,
+} from '@/Components/ui/FilterBar';
+import FilterCard, { type FilterChip } from '@/Components/ui/FilterCard';
 import KpiGrid from '@/Components/ui/KpiGrid';
 import PageHeader from '@/Components/ui/PageHeader';
 import SectionHeader from '@/Components/ui/SectionHeader';
 import StatCard from '@/Components/ui/StatCard';
 import TablePagination from '@/Components/ui/TablePagination';
-import { useDebouncedValue } from '@/Components/ui/TableSearch';
+import TableSearch, { useDebouncedValue } from '@/Components/ui/TableSearch';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { dateTime } from '@/lib/format';
 import { usePagination } from '@/lib/usePagination';
@@ -33,6 +37,9 @@ type Log = {
     old_values?: Record<string, unknown>;
     new_values?: Record<string, unknown>;
 };
+
+type FilterKey =
+    'module' | 'action' | 'date_from' | 'date_to' | 'user_id' | 'search';
 
 export default function AuditIndex({
     logs,
@@ -112,23 +119,85 @@ export default function AuditIndex({
         setDateTo('');
         setUserId('');
         setSearch('');
+        // Filter audit diproses di server, jadi reset juga harus mengirim
+        // ulang permintaan tanpa parameter filter.
+        router.get(route('audit.index'), {}, { preserveState: true });
+    };
+
+    const filterParams = {
+        module,
+        action,
+        date_from: dateFrom,
+        date_to: dateTo,
+        user_id: userId,
+        search,
+    };
+
+    const applyFilters = (params: Record<string, string>) => {
+        router.get(route('audit.index'), params, { preserveState: true });
+    };
+
+    const clearFilter = (key: FilterKey) => {
+        if (key === 'module') setModule('');
+        if (key === 'action') setAction('');
+        if (key === 'date_from') setDateFrom('');
+        if (key === 'date_to') setDateTo('');
+        if (key === 'user_id') setUserId('');
+        if (key === 'search') setSearch('');
+        applyFilters({ ...filterParams, [key]: '' });
     };
 
     const submit = (event: FormEvent) => {
         event.preventDefault();
-        router.get(
-            route('audit.index'),
-            {
-                module,
-                action,
-                date_from: dateFrom,
-                date_to: dateTo,
-                user_id: userId,
-                search,
-            },
-            { preserveState: true },
-        );
+        applyFilters(filterParams);
     };
+
+    const selectedUser =
+        users.find((user) => String(user.id) === userId)?.name ?? userId;
+    const filterChips: FilterChip[] = [];
+
+    if (module) {
+        filterChips.push({
+            key: 'module',
+            label: `Modul: ${module}`,
+            onClear: () => clearFilter('module'),
+        });
+    }
+    if (action) {
+        filterChips.push({
+            key: 'action',
+            label: `Aksi: ${action}`,
+            onClear: () => clearFilter('action'),
+        });
+    }
+    if (dateFrom) {
+        filterChips.push({
+            key: 'date-from',
+            label: `Dari: ${dateFrom}`,
+            onClear: () => clearFilter('date_from'),
+        });
+    }
+    if (dateTo) {
+        filterChips.push({
+            key: 'date-to',
+            label: `Sampai: ${dateTo}`,
+            onClear: () => clearFilter('date_to'),
+        });
+    }
+    if (userId) {
+        filterChips.push({
+            key: 'user',
+            label: `User: ${selectedUser}`,
+            onClear: () => clearFilter('user_id'),
+        });
+    }
+    if (search.trim()) {
+        filterChips.push({
+            key: 'search',
+            label: `Cari: “${search.trim()}”`,
+            onClear: () => clearFilter('search'),
+        });
+    }
 
     const exportParams = {
         module,
@@ -219,116 +288,100 @@ export default function AuditIndex({
                         title="Log per Hari"
                         description="Tujuh tanggal terakhir pada filter aktif."
                     />
-                    <ChartBars data={dateChart} height={160} />
+                    <ChartLine data={dateChart} height={160} />
                 </section>
             )}
 
-            <form
-                id="audit-filters"
-                onSubmit={submit}
-                className={`card p-4 ${filtersOpen ? '' : 'hidden md:block'}`}
-            >
-                <SectionHeader
-                    title="Filter Log"
-                    description="Saring berdasarkan modul, aksi, rentang tanggal, atau pengguna."
-                />
-
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-                    <Field label="Modul" htmlFor="audit-module">
-                        <select
-                            id="audit-module"
-                            name="module"
-                            className="select"
-                            value={module}
-                            onChange={(e) => setModule(e.target.value)}
-                        >
-                            <option value="">Semua modul</option>
-                            {modules.map((value) => (
-                                <option key={value} value={value}>
-                                    {value}
-                                </option>
-                            ))}
-                        </select>
-                    </Field>
-
-                    <Field label="Aksi" htmlFor="audit-action">
-                        <select
-                            id="audit-action"
-                            name="action"
-                            className="select"
-                            value={action}
-                            onChange={(e) => setAction(e.target.value)}
-                        >
-                            <option value="">Semua aksi</option>
-                            {actions.map((value) => (
-                                <option key={value} value={value}>
-                                    {value}
-                                </option>
-                            ))}
-                        </select>
-                    </Field>
-
-                    <Field label="Cari record / IP" htmlFor="audit-search">
-                        <input
-                            id="audit-search"
-                            name="search"
-                            className="input"
-                            value={search}
-                            onChange={(e) => setSearch(e.target.value)}
-                        />
-                    </Field>
-
-                    <Field label="Dari tanggal" htmlFor="audit-date-from">
-                        <input
-                            id="audit-date-from"
-                            name="date_from"
-                            className="input"
-                            type="date"
-                            value={dateFrom}
-                            onChange={(e) => setDateFrom(e.target.value)}
-                        />
-                    </Field>
-
-                    <Field label="Sampai tanggal" htmlFor="audit-date-to">
-                        <input
-                            id="audit-date-to"
-                            name="date_to"
-                            className="input"
-                            type="date"
-                            value={dateTo}
-                            onChange={(e) => setDateTo(e.target.value)}
-                        />
-                    </Field>
-
-                    <Field label="User" htmlFor="audit-user">
-                        <select
-                            id="audit-user"
-                            name="user_id"
-                            className="select"
-                            value={userId}
-                            onChange={(e) => setUserId(e.target.value)}
-                        >
-                            <option value="">Semua user</option>
-                            {users.map((user) => (
-                                <option key={user.id} value={user.id}>
-                                    {user.name}
-                                </option>
-                            ))}
-                        </select>
-                    </Field>
-                </div>
-
-                <div className="mt-3 flex flex-wrap items-center gap-2">
-                    <button
-                        type="submit"
-                        className="btn btn-soft btn-sm w-full sm:w-auto"
+            <form id="audit-filters" onSubmit={submit}>
+                <div className={filtersOpen ? '' : 'hidden md:block'}>
+                    <FilterCard
+                        title="Filter Log"
+                        description="Saring berdasarkan modul, aksi, rentang tanggal, atau pengguna."
+                        summary={`${filteredLogs.length} dari ${total} baris`}
+                        chips={filterChips}
+                        emptyText="Menampilkan semua log audit tanpa filter."
                     >
-                        Terapkan Filter
-                    </button>
-                    <FilterReset
-                        onClick={resetFilters}
-                        activeCount={activeFilters}
-                    />
+                        <FilterBar
+                            columns={5}
+                            action={
+                                <>
+                                    <button
+                                        type="submit"
+                                        className="btn btn-soft btn-xs"
+                                    >
+                                        Terapkan Filter
+                                    </button>
+                                    <FilterReset
+                                        onClick={resetFilters}
+                                        activeCount={activeFilters}
+                                    />
+                                </>
+                            }
+                        >
+                            <FilterSelect
+                                label="Filter modul"
+                                value={module}
+                                onChange={setModule}
+                                allLabel="Semua modul"
+                                options={modules.map((value) => ({
+                                    value,
+                                    label: value,
+                                }))}
+                            />
+                            <FilterSelect
+                                label="Filter aksi"
+                                value={action}
+                                onChange={setAction}
+                                allLabel="Semua aksi"
+                                options={actions.map((value) => ({
+                                    value,
+                                    label: value,
+                                }))}
+                            />
+                            <TableSearch
+                                value={search}
+                                onChange={setSearch}
+                                placeholder="Cari record, IP, atau user…"
+                                label="Cari record, IP, atau user"
+                            />
+                            <Field
+                                label="Dari tanggal"
+                                htmlFor="audit-date-from"
+                            >
+                                <input
+                                    id="audit-date-from"
+                                    className="input"
+                                    type="date"
+                                    value={dateFrom}
+                                    onChange={(e) =>
+                                        setDateFrom(e.target.value)
+                                    }
+                                />
+                            </Field>
+                            <Field
+                                label="Sampai tanggal"
+                                htmlFor="audit-date-to"
+                            >
+                                <input
+                                    id="audit-date-to"
+                                    className="input"
+                                    type="date"
+                                    value={dateTo}
+                                    onChange={(e) => setDateTo(e.target.value)}
+                                />
+                            </Field>
+                            <FilterSelect
+                                label="Filter user"
+                                value={userId}
+                                onChange={setUserId}
+                                allLabel="Semua user"
+                                options={users.map((user) => ({
+                                    value: String(user.id),
+                                    label: user.name,
+                                }))}
+                            />
+                        </FilterBar>
+                    </FilterCard>
                 </div>
             </form>
 

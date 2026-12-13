@@ -5,9 +5,11 @@ import FilterBar, {
     FilterReset,
     FilterSelect,
 } from '@/Components/ui/FilterBar';
+import FilterCard, { type FilterChip } from '@/Components/ui/FilterCard';
 import FormDialog from '@/Components/ui/FormDialog';
 import KpiGrid from '@/Components/ui/KpiGrid';
 import PageHeader from '@/Components/ui/PageHeader';
+import PageTabs from '@/Components/ui/PageTabs';
 import SectionHeader from '@/Components/ui/SectionHeader';
 import StatCard from '@/Components/ui/StatCard';
 import TablePagination from '@/Components/ui/TablePagination';
@@ -15,6 +17,7 @@ import TableSearch, { useDebouncedValue } from '@/Components/ui/TableSearch';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { today } from '@/lib/date';
 import { compactRupiah, rupiah } from '@/lib/format';
+import { usePageTab } from '@/lib/usePageTab';
 import { usePagination } from '@/lib/usePagination';
 import { Head, useForm } from '@inertiajs/react';
 import { Layers, Plus, Scale, Wallet } from 'lucide-react';
@@ -46,6 +49,7 @@ export default function SalaryLevelsIndex({
     divisions: Division[];
     canManage: boolean;
 }) {
+    const activeTab = usePageTab(['levels', 'allowances'] as const, 'levels');
     const [editing, setEditing] = useState<Level | null>(null);
     const [query, setQuery] = useState('');
     const [typeFilter, setTypeFilter] = useState('');
@@ -125,15 +129,55 @@ export default function SalaryLevelsIndex({
         (max, level) => Math.max(max, level.monthly_amount),
         0,
     );
-    const activeFilters = [
+    const levelActiveFilters = [query.trim(), typeFilter].filter(
+        Boolean,
+    ).length;
+    const allowanceActiveFilters = [
         query.trim(),
-        typeFilter,
         emptyOnly ? 'empty' : '',
     ].filter(Boolean).length;
 
-    const resetFilters = () => {
+    const levelChips: FilterChip[] = [];
+
+    if (query.trim()) {
+        levelChips.push({
+            key: 'query',
+            label: `Cari: “${query.trim()}”`,
+            onClear: () => setQuery(''),
+        });
+    }
+    if (typeFilter) {
+        levelChips.push({
+            key: 'type',
+            label: `Tipe: ${typeFilter}`,
+            onClear: () => setTypeFilter(''),
+        });
+    }
+
+    const allowanceChips: FilterChip[] = [];
+
+    if (query.trim()) {
+        allowanceChips.push({
+            key: 'query',
+            label: `Cari: “${query.trim()}”`,
+            onClear: () => setQuery(''),
+        });
+    }
+    if (emptyOnly) {
+        allowanceChips.push({
+            key: 'empty-only',
+            label: 'Divisi dengan tarif kosong',
+            onClear: () => setEmptyOnly(false),
+        });
+    }
+
+    const resetLevelFilters = () => {
         setQuery('');
         setTypeFilter('');
+    };
+
+    const resetAllowanceFilters = () => {
+        setQuery('');
         setEmptyOnly(false);
     };
 
@@ -225,6 +269,28 @@ export default function SalaryLevelsIndex({
                 }
             />
 
+            <div className="mb-5">
+                <PageTabs
+                    ariaLabel="Tampilan jenjang dan gaji"
+                    tabs={[
+                        {
+                            label: 'Jenjang & Grade',
+                            href: route('salary-levels.index', {
+                                tab: 'levels',
+                            }),
+                            active: activeTab === 'levels',
+                        },
+                        {
+                            label: 'Tunjangan Divisi',
+                            href: route('salary-levels.index', {
+                                tab: 'allowances',
+                            }),
+                            active: activeTab === 'allowances',
+                        },
+                    ]}
+                />
+            </div>
+
             <div className="mb-5 overflow-x-auto pb-1">
                 <KpiGrid>
                     <StatCard
@@ -273,8 +339,47 @@ export default function SalaryLevelsIndex({
                 </KpiGrid>
             </div>
 
-            <div className="grid items-start gap-5 xl:grid-cols-2">
-                <section className="card min-w-0 p-5 sm:p-6">
+            <div className="flex flex-col gap-5">
+                <div hidden={activeTab !== 'levels'}>
+                    <FilterCard
+                        title="Filter Jenjang"
+                        description="Saring jenjang/grade pada tab ini."
+                        summary={`${filteredLevels.length} dari ${levels.length} jenjang`}
+                        chips={levelChips}
+                        emptyText="Menampilkan seluruh jenjang dan grade."
+                    >
+                        <FilterBar
+                            columns={2}
+                            action={
+                                <FilterReset
+                                    onClick={resetLevelFilters}
+                                    activeCount={levelActiveFilters}
+                                />
+                            }
+                        >
+                            <TableSearch
+                                value={query}
+                                onChange={setQuery}
+                                placeholder="Cari kode atau nama jenjang…"
+                            />
+                            <FilterSelect
+                                label="Filter tipe jenjang"
+                                value={typeFilter}
+                                onChange={setTypeFilter}
+                                allLabel="Semua tipe"
+                                options={[
+                                    { value: 'GRADE', label: 'Grade' },
+                                    { value: 'STAGE', label: 'Stage' },
+                                ]}
+                            />
+                        </FilterBar>
+                    </FilterCard>
+                </div>
+
+                <section
+                    className="card min-w-0 p-5 sm:p-6"
+                    hidden={activeTab !== 'levels'}
+                >
                     <SectionHeader
                         title="Master Jenjang / Grade"
                         description="Kode, tipe, dan nominal bulanan."
@@ -296,42 +401,6 @@ export default function SalaryLevelsIndex({
                             </>
                         }
                     />
-
-                    <FilterBar
-                        columns={3}
-                        action={
-                            <FilterReset
-                                onClick={resetFilters}
-                                activeCount={activeFilters}
-                            />
-                        }
-                    >
-                        <TableSearch
-                            value={query}
-                            onChange={setQuery}
-                            placeholder="Cari kode, nama jenjang/divisi…"
-                        />
-                        <FilterSelect
-                            label="Filter tipe jenjang"
-                            value={typeFilter}
-                            onChange={setTypeFilter}
-                            allLabel="Semua tipe"
-                            options={[
-                                { value: 'GRADE', label: 'Grade' },
-                                { value: 'STAGE', label: 'Stage' },
-                            ]}
-                        />
-                        <label className="flex items-center gap-2 px-2 text-xs">
-                            <input
-                                type="checkbox"
-                                checked={emptyOnly}
-                                onChange={(event) =>
-                                    setEmptyOnly(event.target.checked)
-                                }
-                            />
-                            Divisi dengan tarif kosong
-                        </label>
-                    </FilterBar>
 
                     {filteredLevels.length === 0 ? (
                         <EmptyState
@@ -410,7 +479,46 @@ export default function SalaryLevelsIndex({
                 </section>
 
                 <div className="flex min-w-0 flex-col gap-5">
-                    <section className="card min-w-0 p-5 sm:p-6">
+                    <div hidden={activeTab !== 'allowances'}>
+                        <FilterCard
+                            title="Filter Tunjangan Divisi"
+                            description="Saring divisi pada tab Tunjangan Divisi."
+                            summary={`${filteredDivisions.length} dari ${divisions.length} divisi`}
+                            chips={allowanceChips}
+                            emptyText="Menampilkan seluruh divisi."
+                        >
+                            <FilterBar
+                                columns={2}
+                                action={
+                                    <FilterReset
+                                        onClick={resetAllowanceFilters}
+                                        activeCount={allowanceActiveFilters}
+                                    />
+                                }
+                            >
+                                <TableSearch
+                                    value={query}
+                                    onChange={setQuery}
+                                    placeholder="Cari kode atau nama divisi…"
+                                />
+                                <label className="flex items-center gap-2 px-2 text-xs">
+                                    <input
+                                        type="checkbox"
+                                        checked={emptyOnly}
+                                        onChange={(event) =>
+                                            setEmptyOnly(event.target.checked)
+                                        }
+                                    />
+                                    Divisi dengan tarif kosong
+                                </label>
+                            </FilterBar>
+                        </FilterCard>
+                    </div>
+
+                    <section
+                        className="card min-w-0 p-5 sm:p-6"
+                        hidden={activeTab !== 'allowances'}
+                    >
                         <SectionHeader
                             title="Tunjangan Jabatan per Divisi"
                             description="Tarif bulanan PJ/SPV dan staf tiap divisi."

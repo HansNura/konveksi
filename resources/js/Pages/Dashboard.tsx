@@ -1,4 +1,4 @@
-import ChartBars, { type ChartPoint } from '@/Components/ui/ChartBars';
+import ChartLine, { type ChartPoint } from '@/Components/ui/ChartLine';
 import CountUp from '@/Components/ui/CountUp';
 import EmptyState from '@/Components/ui/EmptyState';
 import PageHeader from '@/Components/ui/PageHeader';
@@ -412,43 +412,29 @@ export default function Dashboard({
                 </section>
 
                 {canViewPayrollAnalytics ? (
-                    <section className="card flex flex-col justify-between gap-4 p-5 sm:p-6 lg:col-span-4">
-                        <div className="flex items-start justify-between gap-3">
-                            <div>
-                                <h2 className="display t-strong text-base font-bold">
-                                    Tren Payroll
-                                </h2>
-                                <p className="t-muted mt-0.5 text-xs">
-                                    Bruto vs net · 6 periode terakhir
-                                </p>
-                            </div>
-                            <div className="flex items-center gap-3 text-[11px]">
-                                <span className="t-body flex items-center gap-1.5 font-medium">
-                                    <span className="swatch swatch-brand" />
-                                    Bruto
-                                </span>
-                                <span className="t-body flex items-center gap-1.5 font-medium">
-                                    <span className="swatch swatch-ink" />
-                                    Net
-                                </span>
-                            </div>
+                    <section className="card flex flex-col gap-4 p-5 sm:p-6 lg:col-span-4">
+                        <div>
+                            <h2 className="display t-strong text-base font-bold">
+                                Tren Payroll
+                            </h2>
+                            <p className="t-muted mt-0.5 text-xs">
+                                Bruto vs net · 6 periode terakhir
+                            </p>
                         </div>
 
-                        <div className="subcard p-4">
-                            {trend.length > 0 ? (
-                                <ChartBars
-                                    data={trend}
-                                    height={190}
-                                    format={compactRupiah}
-                                />
-                            ) : (
-                                <EmptyState
-                                    icon={Wallet}
-                                    title="Belum ada data payroll"
-                                    description="Buat draf payroll pertama untuk melihat tren."
-                                />
-                            )}
-                        </div>
+                        {trend.length > 0 ? (
+                            <ChartLine
+                                data={trend}
+                                height={190}
+                                format={compactRupiah}
+                            />
+                        ) : (
+                            <EmptyState
+                                icon={Wallet}
+                                title="Belum ada data payroll"
+                                description="Buat draf payroll pertama untuk melihat tren."
+                            />
+                        )}
                     </section>
                 ) : (
                     <section className="card flex flex-col justify-between gap-4 p-5 sm:p-6 lg:col-span-4">

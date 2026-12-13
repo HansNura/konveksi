@@ -94,7 +94,7 @@ export default function Authenticated({ children }: PropsWithChildren) {
                 event.key.toLowerCase() === 'k'
             ) {
                 event.preventDefault();
-                setSearchOpen(true);
+                setSearchOpen((value) => !value);
             }
         };
         window.addEventListener('keydown', onKey);

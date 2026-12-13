@@ -7,6 +7,7 @@ import FilterBar, {
     FilterReset,
     FilterSelect,
 } from '@/Components/ui/FilterBar';
+import FilterCard, { type FilterChip } from '@/Components/ui/FilterCard';
 import FormDialog from '@/Components/ui/FormDialog';
 import KpiGrid from '@/Components/ui/KpiGrid';
 import PageHeader from '@/Components/ui/PageHeader';
@@ -162,6 +163,58 @@ export default function EmployeesIndex({
         level,
     ].filter(Boolean).length;
 
+    const filterChips: FilterChip[] = [];
+
+    if (query.trim()) {
+        filterChips.push({
+            key: 'query',
+            label: `Cari: “${query.trim()}”`,
+            onClear: () => setQuery(''),
+        });
+    }
+    if (division) {
+        filterChips.push({
+            key: 'division',
+            label: `Divisi: ${division}`,
+            onClear: () => setDivision(''),
+        });
+    }
+    if (role) {
+        filterChips.push({
+            key: 'role',
+            label: `Role: ${role}`,
+            onClear: () => setRole(''),
+        });
+    }
+    if (active) {
+        filterChips.push({
+            key: 'active',
+            label: `Status: ${active === '1' ? 'Aktif' : 'Nonaktif'}`,
+            onClear: () => setActive(''),
+        });
+    }
+    if (scheme) {
+        filterChips.push({
+            key: 'scheme',
+            label: `Skema: ${scheme}`,
+            onClear: () => setScheme(''),
+        });
+    }
+    if (employment) {
+        filterChips.push({
+            key: 'employment',
+            label: `Status kerja: ${employment}`,
+            onClear: () => setEmployment(''),
+        });
+    }
+    if (level) {
+        filterChips.push({
+            key: 'level',
+            label: `Grade: ${level}`,
+            onClear: () => setLevel(''),
+        });
+    }
+
     const resetFilters = () => {
         setQuery('');
         setDivision('');
@@ -303,12 +356,13 @@ export default function EmployeesIndex({
                     </section>
                 )}
 
-                <section className="card min-w-0 p-5 sm:p-6">
-                    <SectionHeader
-                        title="Daftar Pegawai"
-                        description={`${filtered.length} dari ${employees.length} pegawai`}
-                    />
-
+                <FilterCard
+                    title="Filter Pegawai"
+                    description="Saring daftar pegawai berdasarkan divisi, role, dan status."
+                    summary={`${filtered.length} dari ${employees.length} pegawai`}
+                    chips={filterChips}
+                    emptyText="Menampilkan seluruh pegawai terdaftar."
+                >
                     <FilterBar
                         columns={5}
                         action={
@@ -385,6 +439,13 @@ export default function EmployeesIndex({
                             }))}
                         />
                     </FilterBar>
+                </FilterCard>
+
+                <section className="card min-w-0 p-5 sm:p-6">
+                    <SectionHeader
+                        title="Daftar Pegawai"
+                        description={`${filtered.length} dari ${employees.length} pegawai`}
+                    />
 
                     <p className="table-hint">
                         Geser ke samping untuk kolom lain →

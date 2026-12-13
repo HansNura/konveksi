@@ -5,14 +5,17 @@ import FilterBar, {
     FilterReset,
     FilterSelect,
 } from '@/Components/ui/FilterBar';
+import FilterCard, { type FilterChip } from '@/Components/ui/FilterCard';
 import FormDialog from '@/Components/ui/FormDialog';
 import KpiGrid from '@/Components/ui/KpiGrid';
 import PageHeader from '@/Components/ui/PageHeader';
+import PageTabs from '@/Components/ui/PageTabs';
 import SectionHeader from '@/Components/ui/SectionHeader';
 import StatCard from '@/Components/ui/StatCard';
 import TablePagination from '@/Components/ui/TablePagination';
 import TableSearch, { useDebouncedValue } from '@/Components/ui/TableSearch';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
+import { usePageTab } from '@/lib/usePageTab';
 import { usePagination } from '@/lib/usePagination';
 import { Head, useForm } from '@inertiajs/react';
 import { Handshake, Plus, Store, Users } from 'lucide-react';
@@ -48,6 +51,7 @@ export default function PartnersIndex({
     customers: Customer[];
     canManage: boolean;
 }) {
+    const activeTab = usePageTab(['vendors', 'customers'] as const, 'vendors');
     const [vendorOpen, setVendorOpen] = useState(false);
     const [customerOpen, setCustomerOpen] = useState(false);
     const [editingVendor, setEditingVendor] = useState<Vendor | null>(null);
@@ -122,6 +126,41 @@ export default function PartnersIndex({
         setStatusFilter('');
         setTermFilter('');
     };
+
+    const statusLabels: Record<string, string> = {
+        '1': 'Aktif',
+        '0': 'Nonaktif',
+    };
+    const filterChips: FilterChip[] = [];
+
+    if (query.trim()) {
+        filterChips.push({
+            key: 'query',
+            label: `Cari: “${query.trim()}”`,
+            onClear: () => setQuery(''),
+        });
+    }
+    if (statusFilter) {
+        filterChips.push({
+            key: 'status',
+            label: `Status: ${statusLabels[statusFilter] ?? statusFilter}`,
+            onClear: () => setStatusFilter(''),
+        });
+    }
+    // Termin pembayaran hanya melekat pada vendor, jadi chip-nya hanya
+    // ditampilkan pada tab Vendor.
+    if (termFilter && activeTab === 'vendors') {
+        filterChips.push({
+            key: 'term',
+            label: `Termin: ${termFilter}`,
+            onClear: () => setTermFilter(''),
+        });
+    }
+
+    const isVendors = activeTab === 'vendors';
+    const filterSummary = isVendors
+        ? `${filteredVendors.length} dari ${vendors.length} vendor`
+        : `${filteredCustomers.length} dari ${customers.length} pelanggan`;
 
     const vendorForm = useForm({
         code: '',
@@ -243,6 +282,24 @@ export default function PartnersIndex({
                 breadcrumb={[{ label: 'Inventori' }, { label: 'Mitra' }]}
             />
 
+            <div className="mb-5">
+                <PageTabs
+                    ariaLabel="Tampilan mitra"
+                    tabs={[
+                        {
+                            label: 'Vendor',
+                            href: route('partners.index', { tab: 'vendors' }),
+                            active: activeTab === 'vendors',
+                        },
+                        {
+                            label: 'Pelanggan',
+                            href: route('partners.index', { tab: 'customers' }),
+                            active: activeTab === 'customers',
+                        },
+                    ]}
+                />
+            </div>
+
             <KpiGrid>
                 <StatCard
                     label="Vendor"
@@ -285,7 +342,13 @@ export default function PartnersIndex({
                 />
             </KpiGrid>
 
-            <section className="card p-5 sm:p-6">
+            <FilterCard
+                title="Filter Mitra"
+                description="Saring direktori vendor atau pelanggan pada tab aktif."
+                summary={filterSummary}
+                chips={filterChips}
+                emptyText="Menampilkan semua mitra pada tab ini."
+            >
                 <FilterBar
                     columns={4}
                     action={
@@ -323,10 +386,13 @@ export default function PartnersIndex({
                         ]}
                     />
                 </FilterBar>
-            </section>
+            </FilterCard>
 
-            <div className="grid items-start gap-5 xl:grid-cols-2">
-                <section className="card min-w-0 p-5 sm:p-6">
+            <div className="flex flex-col gap-5">
+                <section
+                    className="card min-w-0 p-5 sm:p-6"
+                    hidden={activeTab !== 'vendors'}
+                >
                     <SectionHeader
                         title="Vendor"
                         description="Pemasok bahan, jasa, dan subkon."
@@ -440,7 +506,10 @@ export default function PartnersIndex({
                     />
                 </section>
 
-                <section className="card min-w-0 p-5 sm:p-6">
+                <section
+                    className="card min-w-0 p-5 sm:p-6"
+                    hidden={activeTab !== 'customers'}
+                >
                     <SectionHeader
                         title="Pelanggan"
                         description="Pembeli produk dan penerima kiriman."

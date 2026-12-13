@@ -6,6 +6,7 @@ import FilterBar, {
     FilterReset,
     FilterSelect,
 } from '@/Components/ui/FilterBar';
+import FilterCard, { type FilterChip } from '@/Components/ui/FilterCard';
 import FormDialog from '@/Components/ui/FormDialog';
 import KpiGrid from '@/Components/ui/KpiGrid';
 import PageHeader from '@/Components/ui/PageHeader';
@@ -105,6 +106,45 @@ export default function PieceRatesIndex({
         itemFilter,
         activeFilter,
     ].filter(Boolean).length;
+
+    const filterChips: FilterChip[] = [];
+
+    if (query.trim()) {
+        filterChips.push({
+            key: 'query',
+            label: `Cari: “${query.trim()}”`,
+            onClear: () => setQuery(''),
+        });
+    }
+    if (operationFilter) {
+        filterChips.push({
+            key: 'operation',
+            label: `Operasi: ${operationFilter}`,
+            onClear: () => setOperationFilter(''),
+        });
+    }
+    if (itemFilter) {
+        const selectedItem = items.find(
+            (item) => String(item.id) === itemFilter,
+        );
+
+        filterChips.push({
+            key: 'item',
+            label: `Model: ${
+                selectedItem
+                    ? `${selectedItem.sku} · ${selectedItem.name}`
+                    : itemFilter
+            }`,
+            onClear: () => setItemFilter(''),
+        });
+    }
+    if (activeFilter) {
+        filterChips.push({
+            key: 'active',
+            label: `Status: ${activeFilter === '1' ? 'Aktif' : 'Nonaktif'}`,
+            onClear: () => setActiveFilter(''),
+        });
+    }
 
     const resetFilters = () => {
         setQuery('');
@@ -239,12 +279,13 @@ export default function PieceRatesIndex({
                     />
                 </section>
 
-                <section className="card min-w-0 p-5 sm:p-6">
-                    <SectionHeader
-                        title="Daftar Tarif"
-                        description={`${filtered.length} dari ${rates.length} tarif borongan`}
-                    />
-
+                <FilterCard
+                    title="Filter Tarif Borongan"
+                    description="Saring tarif berdasarkan operasi, model, dan status."
+                    summary={`${filtered.length} dari ${rates.length} tarif`}
+                    chips={filterChips}
+                    emptyText="Menampilkan seluruh tarif borongan."
+                >
                     <FilterBar
                         columns={4}
                         action={
@@ -290,6 +331,13 @@ export default function PieceRatesIndex({
                             ]}
                         />
                     </FilterBar>
+                </FilterCard>
+
+                <section className="card min-w-0 p-5 sm:p-6">
+                    <SectionHeader
+                        title="Daftar Tarif"
+                        description={`${filtered.length} dari ${rates.length} tarif borongan`}
+                    />
 
                     <p className="table-hint">
                         Geser ke samping untuk kolom lain →

@@ -8,6 +8,7 @@ import FilterBar, {
     FilterReset,
     FilterSelect,
 } from '@/Components/ui/FilterBar';
+import FilterCard, { type FilterChip } from '@/Components/ui/FilterCard';
 import FormDialog from '@/Components/ui/FormDialog';
 import KpiGrid from '@/Components/ui/KpiGrid';
 import PageHeader from '@/Components/ui/PageHeader';
@@ -147,6 +148,46 @@ export default function DeliveryIndex({
         dateTo,
     ].filter(Boolean).length;
 
+    const filterChips: FilterChip[] = [];
+
+    if (query.trim()) {
+        filterChips.push({
+            key: 'query',
+            label: `Cari: “${query.trim()}”`,
+            onClear: () => setQuery(''),
+        });
+    }
+    if (statusFilter) {
+        filterChips.push({
+            key: 'status',
+            label: `Status: ${
+                deliveryStatus[statusFilter]?.label ?? statusFilter
+            }`,
+            onClear: () => setStatusFilter(''),
+        });
+    }
+    if (customerFilter) {
+        filterChips.push({
+            key: 'customer',
+            label: `Pelanggan: ${customerFilter}`,
+            onClear: () => setCustomerFilter(''),
+        });
+    }
+    if (dateFrom) {
+        filterChips.push({
+            key: 'date-from',
+            label: `Dari: ${dateFrom}`,
+            onClear: () => setDateFrom(''),
+        });
+    }
+    if (dateTo) {
+        filterChips.push({
+            key: 'date-to',
+            label: `Sampai: ${dateTo}`,
+            onClear: () => setDateTo(''),
+        });
+    }
+
     const resetFilters = () => {
         setQuery('');
         setStatusFilter('');
@@ -246,12 +287,13 @@ export default function DeliveryIndex({
                     <ChartBars data={chartData} height={160} />
                 </section>
 
-                <section className="card p-5 sm:p-6">
-                    <SectionHeader
-                        title="Daftar Surat Jalan"
-                        description={`${filtered.length} dari ${deliveries.length} surat jalan tercatat`}
-                    />
-
+                <FilterCard
+                    title="Filter Surat Jalan"
+                    description="Saring surat jalan berdasarkan nomor, status, pelanggan, dan tanggal kirim."
+                    summary={`${filtered.length} dari ${deliveries.length} surat jalan`}
+                    chips={filterChips}
+                    emptyText="Menampilkan semua surat jalan yang tercatat."
+                >
                     <FilterBar
                         columns={5}
                         action={
@@ -299,7 +341,7 @@ export default function DeliveryIndex({
                             onChange={setDateTo}
                         />
                     </FilterBar>
-                </section>
+                </FilterCard>
 
                 {pagination.paged.map((delivery) => {
                     const status = deliveryStatus[delivery.status] ?? {

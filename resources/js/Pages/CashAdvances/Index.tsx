@@ -7,6 +7,7 @@ import FilterBar, {
     FilterReset,
     FilterSelect,
 } from '@/Components/ui/FilterBar';
+import FilterCard, { type FilterChip } from '@/Components/ui/FilterCard';
 import FormDialog from '@/Components/ui/FormDialog';
 import KpiGrid from '@/Components/ui/KpiGrid';
 import PageHeader from '@/Components/ui/PageHeader';
@@ -146,6 +147,37 @@ export default function CashAdvancesIndex({
         outstandingOnly ? 'outstanding' : '',
     ].filter(Boolean).length;
 
+    const filterChips: FilterChip[] = [];
+
+    if (query.trim()) {
+        filterChips.push({
+            key: 'query',
+            label: `Cari: “${query.trim()}”`,
+            onClear: () => setQuery(''),
+        });
+    }
+    if (statusFilter) {
+        filterChips.push({
+            key: 'status',
+            label: `Status: ${statusLabel(statusFilter)}`,
+            onClear: () => setStatusFilter(''),
+        });
+    }
+    if (methodFilter) {
+        filterChips.push({
+            key: 'method',
+            label: `Metode: ${methodFilter === 'CICIL' ? 'Cicil' : 'Lunas'}`,
+            onClear: () => setMethodFilter(''),
+        });
+    }
+    if (outstandingOnly) {
+        filterChips.push({
+            key: 'outstanding-only',
+            label: 'Hanya yang masih bersisa',
+            onClear: () => setOutstandingOnly(false),
+        });
+    }
+
     const resetFilters = () => {
         setQuery('');
         setStatusFilter('');
@@ -253,12 +285,13 @@ export default function CashAdvancesIndex({
                     />
                 </section>
 
-                <section className="card min-w-0 p-5 sm:p-6">
-                    <SectionHeader
-                        title="Daftar Kasbon"
-                        description={`${filtered.length} dari ${advances.length} kasbon tercatat`}
-                    />
-
+                <FilterCard
+                    title="Filter Kasbon"
+                    description="Saring kasbon berdasarkan status, metode, dan sisa tagihan."
+                    summary={`${filtered.length} dari ${advances.length} kasbon`}
+                    chips={filterChips}
+                    emptyText="Menampilkan seluruh kasbon tercatat."
+                >
                     <FilterBar
                         columns={4}
                         action={
@@ -305,6 +338,13 @@ export default function CashAdvancesIndex({
                             Hanya yang masih bersisa
                         </label>
                     </FilterBar>
+                </FilterCard>
+
+                <section className="card min-w-0 p-5 sm:p-6">
+                    <SectionHeader
+                        title="Daftar Kasbon"
+                        description={`${filtered.length} dari ${advances.length} kasbon tercatat`}
+                    />
 
                     <p className="table-hint">
                         Geser ke samping untuk kolom lain →

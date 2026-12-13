@@ -1,5 +1,7 @@
 import CountUp from '@/Components/ui/CountUp';
 import EmptyState from '@/Components/ui/EmptyState';
+import FilterBar, { FilterReset } from '@/Components/ui/FilterBar';
+import FilterCard, { type FilterChip } from '@/Components/ui/FilterCard';
 import KpiGrid from '@/Components/ui/KpiGrid';
 import PageHeader from '@/Components/ui/PageHeader';
 import StatCard from '@/Components/ui/StatCard';
@@ -63,6 +65,31 @@ export default function NotificationsIndex({
             notification.created_at.slice(0, 10) ===
             new Date().toISOString().slice(0, 10),
     ).length;
+    const activeFilters = [
+        query.trim(),
+        filter === 'unread' ? 'unread' : '',
+    ].filter(Boolean).length;
+    const filterChips: FilterChip[] = [];
+
+    if (query.trim()) {
+        filterChips.push({
+            key: 'query',
+            label: `Cari: “${query.trim()}”`,
+            onClear: () => setQuery(''),
+        });
+    }
+    if (filter === 'unread') {
+        filterChips.push({
+            key: 'unread',
+            label: 'Belum dibaca',
+            onClear: () => setFilter('all'),
+        });
+    }
+
+    const resetFilters = () => {
+        setQuery('');
+        setFilter('all');
+    };
 
     const markAll = () => {
         router.post(
@@ -154,42 +181,58 @@ export default function NotificationsIndex({
                 />
             </KpiGrid>
 
-            <div className="flex flex-wrap items-center gap-2">
-                <TableSearch
-                    value={query}
-                    onChange={setQuery}
-                    placeholder="Cari judul atau pesan…"
-                />
-                <div
-                    className="pill inline-flex gap-1 p-1.5"
-                    role="tablist"
-                    aria-label="Filter notifikasi"
+            <FilterCard
+                title="Filter Notifikasi"
+                description="Cari notifikasi atau tampilkan hanya yang belum dibaca."
+                summary={`${filtered.length} dari ${notifications.length} notifikasi`}
+                chips={filterChips}
+                emptyText="Menampilkan semua notifikasi."
+            >
+                <FilterBar
+                    columns={2}
+                    action={
+                        <FilterReset
+                            onClick={resetFilters}
+                            activeCount={activeFilters}
+                        />
+                    }
                 >
-                    <button
-                        type="button"
-                        role="tab"
-                        aria-selected={filter === 'all'}
-                        className={`tab ${filter === 'all' ? 'active' : ''}`}
-                        onClick={() => setFilter('all')}
+                    <TableSearch
+                        value={query}
+                        onChange={setQuery}
+                        placeholder="Cari judul atau pesan…"
+                    />
+                    <div
+                        className="pill inline-flex gap-1 p-1.5"
+                        role="tablist"
+                        aria-label="Filter notifikasi"
                     >
-                        Semua
-                    </button>
-                    <button
-                        type="button"
-                        role="tab"
-                        aria-selected={filter === 'unread'}
-                        className={`tab ${filter === 'unread' ? 'active' : ''}`}
-                        onClick={() => setFilter('unread')}
-                    >
-                        Belum dibaca
-                        {unread > 0 && (
-                            <span className="chip chip-info ms-1.5">
-                                {unread}
-                            </span>
-                        )}
-                    </button>
-                </div>
-            </div>
+                        <button
+                            type="button"
+                            role="tab"
+                            aria-selected={filter === 'all'}
+                            className={`tab ${filter === 'all' ? 'active' : ''}`}
+                            onClick={() => setFilter('all')}
+                        >
+                            Semua
+                        </button>
+                        <button
+                            type="button"
+                            role="tab"
+                            aria-selected={filter === 'unread'}
+                            className={`tab ${filter === 'unread' ? 'active' : ''}`}
+                            onClick={() => setFilter('unread')}
+                        >
+                            Belum dibaca
+                            {unread > 0 && (
+                                <span className="chip chip-info ms-1.5">
+                                    {unread}
+                                </span>
+                            )}
+                        </button>
+                    </div>
+                </FilterBar>
+            </FilterCard>
 
             {filtered.length === 0 ? (
                 <section className="card p-5 sm:p-6">

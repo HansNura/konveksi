@@ -6,6 +6,7 @@ import FilterBar, {
     FilterReset,
     FilterSelect,
 } from '@/Components/ui/FilterBar';
+import FilterCard, { type FilterChip } from '@/Components/ui/FilterCard';
 import FormDialog from '@/Components/ui/FormDialog';
 import KpiGrid from '@/Components/ui/KpiGrid';
 import PageHeader from '@/Components/ui/PageHeader';
@@ -142,6 +143,37 @@ export default function ProductionIndex({
         varianceOnly ? 'variance' : '',
     ].filter(Boolean).length;
 
+    const filterChips: FilterChip[] = [];
+
+    if (query.trim()) {
+        filterChips.push({
+            key: 'query',
+            label: `Cari: “${query.trim()}”`,
+            onClear: () => setQuery(''),
+        });
+    }
+    if (statusFilter) {
+        filterChips.push({
+            key: 'status',
+            label: `Status: ${spkStatus[statusFilter]?.label ?? statusFilter}`,
+            onClear: () => setStatusFilter(''),
+        });
+    }
+    if (tailorFilter) {
+        filterChips.push({
+            key: 'tailor',
+            label: `Penjahit: ${tailorFilter}`,
+            onClear: () => setTailorFilter(''),
+        });
+    }
+    if (varianceOnly) {
+        filterChips.push({
+            key: 'variance-only',
+            label: 'Hanya variance',
+            onClear: () => setVarianceOnly(false),
+        });
+    }
+
     const resetFilters = () => {
         setQuery('');
         setStatusFilter('');
@@ -236,12 +268,13 @@ export default function ProductionIndex({
                     </section>
                 )}
 
-                <section className="card p-5 sm:p-6">
-                    <SectionHeader
-                        title="Daftar SPK"
-                        description={`${filtered.length} dari ${spks.length} SPK · pilih kartu untuk membuka detail`}
-                    />
-
+                <FilterCard
+                    title="Filter SPK"
+                    description="Saring daftar SPK berdasarkan nomor, status, penjahit, dan variance. Pilih kartu untuk membuka detail."
+                    summary={`${filtered.length} dari ${spks.length} SPK`}
+                    chips={filterChips}
+                    emptyText="Menampilkan semua surat perintah kerja yang tercatat."
+                >
                     <FilterBar
                         columns={5}
                         action={
@@ -289,7 +322,7 @@ export default function ProductionIndex({
                             Hanya variance
                         </label>
                     </FilterBar>
-                </section>
+                </FilterCard>
 
                 {pagination.paged.map((spk) => {
                     const status = spkStatus[spk.status] ?? {

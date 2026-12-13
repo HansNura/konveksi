@@ -5,6 +5,7 @@ import FilterBar, {
     FilterReset,
     FilterSelect,
 } from '@/Components/ui/FilterBar';
+import FilterCard, { type FilterChip } from '@/Components/ui/FilterCard';
 import FormDialog from '@/Components/ui/FormDialog';
 import KpiGrid from '@/Components/ui/KpiGrid';
 import PageHeader from '@/Components/ui/PageHeader';
@@ -16,6 +17,7 @@ import TableSearch, { useDebouncedValue } from '@/Components/ui/TableSearch';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { today } from '@/lib/date';
 import { number, rupiah } from '@/lib/format';
+import { usePageTab } from '@/lib/usePageTab';
 import { usePagination } from '@/lib/usePagination';
 import { Head, useForm } from '@inertiajs/react';
 import { AlertTriangle, Plus, Sliders } from 'lucide-react';
@@ -56,6 +58,10 @@ export default function PayrollConfigIndex({
     configs: Config[];
     penalties: Penalty[];
 }) {
+    const activeTab = usePageTab(
+        ['parameters', 'penalties'] as const,
+        'parameters',
+    );
     const [configOpen, setConfigOpen] = useState(false);
     const [penaltyOpen, setPenaltyOpen] = useState(false);
     const [query, setQuery] = useState('');
@@ -106,15 +112,55 @@ export default function PayrollConfigIndex({
     const affectsCount = penalties.filter(
         (penalty) => penalty.affects_attendance_allowance,
     ).length;
-    const activeFilters = [
+    const parameterActiveFilters = [query.trim(), typeFilter].filter(
+        Boolean,
+    ).length;
+    const penaltyActiveFilters = [
         query.trim(),
-        typeFilter,
         affectsOnly ? 'affects' : '',
     ].filter(Boolean).length;
 
-    const resetFilters = () => {
+    const parameterChips: FilterChip[] = [];
+
+    if (query.trim()) {
+        parameterChips.push({
+            key: 'query',
+            label: `Cari: “${query.trim()}”`,
+            onClear: () => setQuery(''),
+        });
+    }
+    if (typeFilter) {
+        parameterChips.push({
+            key: 'type',
+            label: `Tipe: ${typeFilter}`,
+            onClear: () => setTypeFilter(''),
+        });
+    }
+
+    const penaltyChips: FilterChip[] = [];
+
+    if (query.trim()) {
+        penaltyChips.push({
+            key: 'query',
+            label: `Cari: “${query.trim()}”`,
+            onClear: () => setQuery(''),
+        });
+    }
+    if (affectsOnly) {
+        penaltyChips.push({
+            key: 'affects',
+            label: 'Memengaruhi tunjangan',
+            onClear: () => setAffectsOnly(false),
+        });
+    }
+
+    const resetParameterFilters = () => {
         setQuery('');
         setTypeFilter('');
+    };
+
+    const resetPenaltyFilters = () => {
+        setQuery('');
         setAffectsOnly(false);
     };
 
@@ -208,9 +254,14 @@ export default function PayrollConfigIndex({
                         active: false,
                     },
                     {
-                        label: 'Konfigurasi',
-                        href: route('payroll.config'),
-                        active: true,
+                        label: 'Parameter',
+                        href: route('payroll.config', { tab: 'parameters' }),
+                        active: activeTab === 'parameters',
+                    },
+                    {
+                        label: 'Aturan Poin',
+                        href: route('payroll.config', { tab: 'penalties' }),
+                        active: activeTab === 'penalties',
                     },
                 ]}
             />
@@ -255,8 +306,49 @@ export default function PayrollConfigIndex({
                 </KpiGrid>
             </div>
 
-            <div className="grid items-start gap-5 xl:grid-cols-2">
-                <section className="card min-w-0 p-5 sm:p-6">
+            <div className="flex flex-col gap-5">
+                <div hidden={activeTab !== 'parameters'}>
+                    <FilterCard
+                        title="Filter Parameter"
+                        description="Saring parameter payroll pada tab Parameter."
+                        summary={`${filteredConfigs.length} dari ${configs.length} parameter`}
+                        chips={parameterChips}
+                        emptyText="Menampilkan seluruh parameter payroll."
+                    >
+                        <FilterBar
+                            columns={2}
+                            action={
+                                <FilterReset
+                                    onClick={resetParameterFilters}
+                                    activeCount={parameterActiveFilters}
+                                />
+                            }
+                        >
+                            <TableSearch
+                                value={query}
+                                onChange={setQuery}
+                                placeholder="Cari kunci atau deskripsi…"
+                            />
+                            <FilterSelect
+                                label="Filter tipe nilai"
+                                value={typeFilter}
+                                onChange={setTypeFilter}
+                                allLabel="Semua tipe"
+                                options={[
+                                    { value: 'MONEY', label: 'MONEY' },
+                                    { value: 'PERCENT', label: 'PERCENT' },
+                                    { value: 'INTEGER', label: 'INTEGER' },
+                                    { value: 'DAYS', label: 'DAYS' },
+                                ]}
+                            />
+                        </FilterBar>
+                    </FilterCard>
+                </div>
+
+                <section
+                    className="card min-w-0 p-5 sm:p-6"
+                    hidden={activeTab !== 'parameters'}
+                >
                     <SectionHeader
                         title="Parameter Payroll"
                         description="Nilai acuan tunjangan dan potongan."
@@ -276,44 +368,6 @@ export default function PayrollConfigIndex({
                             </>
                         }
                     />
-
-                    <FilterBar
-                        columns={4}
-                        action={
-                            <FilterReset
-                                onClick={resetFilters}
-                                activeCount={activeFilters}
-                            />
-                        }
-                    >
-                        <TableSearch
-                            value={query}
-                            onChange={setQuery}
-                            placeholder="Cari kunci atau deskripsi…"
-                        />
-                        <FilterSelect
-                            label="Filter tipe nilai"
-                            value={typeFilter}
-                            onChange={setTypeFilter}
-                            allLabel="Semua tipe"
-                            options={[
-                                { value: 'MONEY', label: 'MONEY' },
-                                { value: 'PERCENT', label: 'PERCENT' },
-                                { value: 'INTEGER', label: 'INTEGER' },
-                                { value: 'DAYS', label: 'DAYS' },
-                            ]}
-                        />
-                        <label className="flex items-center gap-2 px-2 text-xs">
-                            <input
-                                type="checkbox"
-                                checked={affectsOnly}
-                                onChange={(event) =>
-                                    setAffectsOnly(event.target.checked)
-                                }
-                            />
-                            Hanya memengaruhi tunjangan
-                        </label>
-                    </FilterBar>
 
                     {filteredConfigs.length === 0 ? (
                         <EmptyState
@@ -369,7 +423,46 @@ export default function PayrollConfigIndex({
                     />
                 </section>
 
-                <section className="card min-w-0 p-5 sm:p-6">
+                <div hidden={activeTab !== 'penalties'}>
+                    <FilterCard
+                        title="Filter Aturan Poin"
+                        description="Saring aturan poin pada tab Aturan Poin."
+                        summary={`${filteredPenalties.length} dari ${penalties.length} aturan poin`}
+                        chips={penaltyChips}
+                        emptyText="Menampilkan seluruh aturan poin."
+                    >
+                        <FilterBar
+                            columns={2}
+                            action={
+                                <FilterReset
+                                    onClick={resetPenaltyFilters}
+                                    activeCount={penaltyActiveFilters}
+                                />
+                            }
+                        >
+                            <TableSearch
+                                value={query}
+                                onChange={setQuery}
+                                placeholder="Cari kode atau nama aturan…"
+                            />
+                            <label className="flex items-center gap-2 px-2 text-xs">
+                                <input
+                                    type="checkbox"
+                                    checked={affectsOnly}
+                                    onChange={(event) =>
+                                        setAffectsOnly(event.target.checked)
+                                    }
+                                />
+                                Hanya memengaruhi tunjangan
+                            </label>
+                        </FilterBar>
+                    </FilterCard>
+                </div>
+
+                <section
+                    className="card min-w-0 p-5 sm:p-6"
+                    hidden={activeTab !== 'penalties'}
+                >
                     <SectionHeader
                         title="Aturan Poin"
                         description="Poin pelanggaran yang memengaruhi tunjangan."

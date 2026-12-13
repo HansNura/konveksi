@@ -48,7 +48,7 @@ function ProfileMenu({ user }: { user: User }) {
             <button
                 type="button"
                 onClick={() => setOpen((value) => !value)}
-                className="pill flex items-center gap-2 py-1.5 pl-1.5 pr-2.5 sm:pr-3"
+                className="pill flex items-center gap-1.5 py-1 pl-1 pr-1.5 sm:gap-2 sm:py-1.5 sm:pl-1.5 sm:pr-2.5"
                 aria-haspopup="true"
                 aria-expanded={open}
             >
@@ -133,22 +133,22 @@ export default function AppTopbar({
     const siteName = branding?.site_name || 'WildShell';
 
     return (
-        <header className="flex flex-wrap items-center justify-between gap-2.5">
-            <div className="pill flex items-center gap-2.5 px-3 py-2 sm:pr-4">
+        <header className="flex items-center justify-between gap-2 sm:gap-2.5">
+            <div className="pill flex min-w-0 items-center gap-2 px-2.5 py-1.5 sm:gap-2.5 sm:px-3 sm:py-2 sm:pr-4">
                 <Link
                     href={route('dashboard')}
-                    className="flex items-center gap-2.5"
+                    className="flex min-w-0 items-center gap-2 sm:gap-2.5"
                     aria-label={`${siteName} — beranda`}
                 >
                     {branding?.logo_url ? (
                         <img
                             src={branding.logo_url}
                             alt={siteName}
-                            className="h-9 w-9 shrink-0 rounded-full object-contain"
+                            className="h-8 w-8 shrink-0 rounded-full object-contain sm:h-9 sm:w-9"
                         />
                     ) : (
                         <span
-                            className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-white shadow-sm"
+                            className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-white shadow-sm sm:h-9 sm:w-9"
                             style={{
                                 background:
                                     'linear-gradient(135deg,#E64819,#FF7648)',
@@ -157,52 +157,51 @@ export default function AppTopbar({
                             <Scissors className="h-4 w-4" />
                         </span>
                     )}
-                    <span className="topbar-wordmark leading-none">
-                        <span className="display t-strong block text-[17px] font-bold tracking-tight">
+                    <span className="topbar-wordmark min-w-0 leading-none">
+                        <span className="display t-strong block truncate text-[15px] font-bold tracking-tight sm:text-[17px]">
                             {siteName}
                         </span>
-                        <span className="t-muted mt-0.5 block text-[10px]">
+                        <span className="t-muted mt-0.5 hidden text-[10px] sm:block">
                             {branding?.tagline || 'ERP Operasional'}
                         </span>
                     </span>
                 </Link>
             </div>
 
-            <div className="order-2 ml-auto flex items-center gap-2 md:order-none">
-                <button
-                    type="button"
-                    onClick={onSearch}
-                    className="icon-btn"
-                    aria-label="Cari"
-                >
-                    <Search className="h-4 w-4" />
-                </button>
+            <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
+                <div className="pill flex items-center gap-0 p-1 sm:gap-0.5 sm:p-1.5">
+                    <button
+                        type="button"
+                        onClick={onSearch}
+                        className="icon-btn topbar-action"
+                        aria-label="Cari"
+                        data-tip="Cari"
+                    >
+                        <Search className="h-4 w-4" />
+                    </button>
 
-                <Link
-                    href={route('notifications.index')}
-                    className="icon-btn relative sm:hidden"
-                    aria-label="Notifikasi"
-                >
-                    <Bell className="h-4 w-4" />
-                    {unread > 0 && (
-                        <span
-                            className="dot-pulse absolute right-2 top-2 h-1.5 w-1.5 rounded-full"
-                            style={{ background: 'var(--brand)' }}
-                        />
-                    )}
-                </Link>
-
-                <div className="pill hidden items-center gap-0.5 p-1.5 sm:flex">
                     <Link
                         href={route('notifications.index')}
-                        className="icon-btn relative"
-                        aria-label="Notifikasi"
+                        className="icon-btn topbar-action relative"
+                        aria-label={
+                            unread > 0
+                                ? `Notifikasi, ${unread} belum dibaca`
+                                : 'Notifikasi'
+                        }
+                        data-tip={
+                            unread > 0
+                                ? `${unread} notifikasi baru`
+                                : 'Notifikasi'
+                        }
                     >
                         <Bell className="h-4 w-4" />
                         {unread > 0 && (
                             <span
-                                className="dot-pulse absolute right-2 top-2 h-1.5 w-1.5 rounded-full"
-                                style={{ background: 'var(--brand)' }}
+                                className="dot-pulse absolute right-1.5 top-1.5 h-2 w-2 rounded-full"
+                                style={{
+                                    background: 'var(--brand)',
+                                    boxShadow: '0 0 0 2px var(--surface)',
+                                }}
                             />
                         )}
                     </Link>
@@ -210,9 +209,10 @@ export default function AppTopbar({
                     <button
                         type="button"
                         onClick={onToggleDark}
-                        className="icon-btn"
-                        aria-label="Ganti tema"
+                        className="icon-btn topbar-action"
+                        aria-label={dark ? 'Mode terang' : 'Mode gelap'}
                         aria-pressed={dark}
+                        data-tip={dark ? 'Mode terang' : 'Mode gelap'}
                     >
                         <Sun className="theme-icon-sun h-4 w-4" />
                         <Moon className="theme-icon-moon h-4 w-4" />

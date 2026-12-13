@@ -6,6 +6,7 @@ import FilterBar, {
     FilterReset,
     FilterSelect,
 } from '@/Components/ui/FilterBar';
+import FilterCard, { type FilterChip } from '@/Components/ui/FilterCard';
 import FormDialog from '@/Components/ui/FormDialog';
 import KpiGrid from '@/Components/ui/KpiGrid';
 import PageHeader from '@/Components/ui/PageHeader';
@@ -74,6 +75,30 @@ export default function UsersIndex({
     const activeFilters = [query.trim(), roleFilter, statusFilter].filter(
         Boolean,
     ).length;
+
+    const filterChips: FilterChip[] = [];
+
+    if (query.trim()) {
+        filterChips.push({
+            key: 'query',
+            label: `Cari: “${query.trim()}”`,
+            onClear: () => setQuery(''),
+        });
+    }
+    if (roleFilter) {
+        filterChips.push({
+            key: 'role',
+            label: `Peran: ${roleFilter}`,
+            onClear: () => setRoleFilter(''),
+        });
+    }
+    if (statusFilter) {
+        filterChips.push({
+            key: 'status',
+            label: `Status: ${statusFilter === '1' ? 'Aktif' : 'Nonaktif'}`,
+            onClear: () => setStatusFilter(''),
+        });
+    }
 
     const resetFilters = () => {
         setQuery('');
@@ -228,12 +253,13 @@ export default function UsersIndex({
                     />
                 </KpiGrid>
 
-                <section className="card min-w-0 p-5 sm:p-6">
-                    <SectionHeader
-                        title="Daftar Pengguna"
-                        description={`${filtered.length} dari ${users.length} akun`}
-                    />
-
+                <FilterCard
+                    title="Filter Pengguna"
+                    description="Saring akun pengguna berdasarkan peran dan status."
+                    summary={`${filtered.length} dari ${users.length} akun`}
+                    chips={filterChips}
+                    emptyText="Menampilkan seluruh akun pengguna."
+                >
                     <FilterBar
                         columns={3}
                         action={
@@ -269,6 +295,13 @@ export default function UsersIndex({
                             ]}
                         />
                     </FilterBar>
+                </FilterCard>
+
+                <section className="card min-w-0 p-5 sm:p-6">
+                    <SectionHeader
+                        title="Daftar Pengguna"
+                        description={`${filtered.length} dari ${users.length} akun`}
+                    />
 
                     <p className="table-hint">
                         Geser ke samping untuk kolom lain →

@@ -1,4 +1,4 @@
-import { activeItemOf, type Navigation } from '@/lib/navigation';
+import { activeItemOf, subnavItems, type Navigation } from '@/lib/navigation';
 import { Link } from '@inertiajs/react';
 import { Moon, Search, Sparkles, Sun, X } from 'lucide-react';
 import { useEffect } from 'react';
@@ -35,7 +35,9 @@ export default function MobileSheet({
         };
     }, [open, onClose]);
 
-    const groups = nav.menus;
+    const groups = nav.menus
+        .map((menu) => ({ ...menu, items: subnavItems(menu) }))
+        .filter((menu) => menu.items.length > 0);
 
     return (
         <div
