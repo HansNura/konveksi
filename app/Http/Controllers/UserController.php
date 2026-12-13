@@ -14,7 +14,7 @@ use Inertia\Response;
 
 class UserController extends Controller
 {
-    private const ROLES = ['SUPER_ADMIN', 'ADMIN', 'ADMIN_GUDANG', 'ADMIN_ABSENSI', 'GUDANG', 'MANDOR'];
+    private const ROLES = ['SUPER_ADMIN', 'ADMIN', 'ADMIN_GUDANG', 'ADMIN_ABSENSI', 'GUDANG', 'MANDOR', 'DIREKSI'];
 
     public function index(): Response
     {
@@ -31,7 +31,11 @@ class UserController extends Controller
                 'is_direksi' => $user->hasRole('DIREKSI'),
                 'last_login_at' => $user->last_login_at,
             ]),
-            'roles' => self::ROLES,
+            'roles' => array_values(array_filter(
+                self::ROLES,
+                fn (string $role) => $role !== 'DIREKSI'
+                    || (request()->user()?->isSuperAdmin() ?? false)
+            )),
         ]);
     }
 
@@ -129,6 +133,9 @@ class UserController extends Controller
         }
         if ($data['role'] === 'SUPER_ADMIN' && ! $request->user()->isSuperAdmin()) {
             abort(403, 'Hanya Super Admin dapat memberikan peran Super Admin.');
+        }
+        if ($data['role'] === 'DIREKSI' && ! $request->user()->isSuperAdmin()) {
+            abort(403, 'Hanya Super Admin dapat memberikan peran Direksi.');
         }
 
         return $data;

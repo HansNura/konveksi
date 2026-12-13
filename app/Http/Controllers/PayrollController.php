@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\AuditTrailLog;
 use App\Models\Payroll;
+use App\Models\PayrollItem;
 use App\Services\NotificationService;
 use App\Services\PayrollCalculator;
 use Carbon\Carbon;
@@ -109,6 +110,8 @@ class PayrollController extends Controller
                     'absence_deduction' => (float) $item->absence_deduction_amount,
                     'penalty_deduction' => (float) $item->penalty_deduction_amount,
                     'cash_advance_deduction' => (float) $item->cash_advance_deduction,
+                    'adjustment_amount' => (float) $item->adjustment_amount,
+                    'adjustment_note' => $item->adjustment_note,
                     'net_salary' => (float) $item->net_salary,
                     'take_home_pay' => (float) $item->take_home_pay,
                     'carry_forward_debt' => (float) $item->carry_forward_debt,
@@ -139,6 +142,53 @@ class PayrollController extends Controller
         );
 
         return redirect()->route('payroll.show', $payroll)->with('success', 'Draf payroll berhasil dihitung.');
+    }
+
+    public function adjustItem(
+        Request $request,
+        Payroll $payroll,
+        PayrollItem $item
+    ): RedirectResponse {
+        if ($payroll->status !== 'DRAFT') {
+            return back()->withErrors([
+                'adjustment_amount' => 'Penyesuaian hanya dapat dilakukan pada payroll DRAFT.',
+            ]);
+        }
+
+        if ($item->payroll_id !== $payroll->id) {
+            abort(404);
+        }
+
+        $data = $request->validate([
+            'adjustment_amount' => ['required', 'numeric'],
+            'adjustment_note' => [
+                'required',
+                'string',
+                'max:255',
+            ],
+        ]);
+
+        $oldAdjustment = (float) $item->adjustment_amount;
+        $newAdjustment = (float) $data['adjustment_amount'];
+        $baseNet = (float) $item->net_salary - $oldAdjustment;
+        $newNet = round($baseNet + $newAdjustment, 2);
+
+        $item->update([
+            'adjustment_amount' => $newAdjustment,
+            'adjustment_note' => $data['adjustment_note'],
+            'net_salary' => $newNet,
+            'take_home_pay' => max(0, $newNet),
+            'carry_forward_debt' => max(0, -$newNet),
+        ]);
+
+        $payroll->update([
+            'total_net_amount' => round(
+                (float) $payroll->items()->sum('net_salary'),
+                2
+            ),
+        ]);
+
+        return back()->with('success', 'Penyesuaian gaji disimpan.');
     }
 
     public function submit(Payroll $payroll): RedirectResponse

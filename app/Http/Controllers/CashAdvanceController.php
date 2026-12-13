@@ -18,6 +18,7 @@ class CashAdvanceController extends Controller
         return Inertia::render('CashAdvances/Index', [
             'advances' => CashAdvance::with('employee')->latest()->get()->map(fn (CashAdvance $advance) => [
                 'id' => $advance->id,
+                'employee_id' => $advance->employee_id,
                 'employee' => $advance->employee?->full_name,
                 'nip' => $advance->employee?->nip,
                 'principal' => (float) $advance->principal_amount,
@@ -26,6 +27,7 @@ class CashAdvanceController extends Controller
                 'method' => $advance->payment_method,
                 'status' => $advance->status,
                 'started_at' => $advance->started_at,
+                'note' => $advance->note,
             ]),
             'employees' => Employee::with('salaryLevel')->where('is_active', true)->orderBy('full_name')->get()->map(fn (Employee $employee) => [
                 'id' => $employee->id,

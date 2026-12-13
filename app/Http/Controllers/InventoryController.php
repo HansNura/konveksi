@@ -59,12 +59,15 @@ class InventoryController extends Controller
                 ->map(fn (InventoryLedger $row) => [
                     'id' => $row->id,
                     'item' => $row->item?->name,
+                    'sku' => $row->item?->sku,
                     'category' => $row->item?->category?->name,
                     'warehouse' => $row->warehouse?->name,
                     'type' => $row->transaction_type,
                     'reference' => $row->reference_number,
                     'qty_in' => (float) $row->qty_in,
                     'qty_out' => (float) $row->qty_out,
+                    'balance_after' => (float) $row->balance_after,
+                    'notes' => $row->notes,
                     'created_at' => $row->created_at,
                 ]),
         ]);
@@ -74,7 +77,7 @@ class InventoryController extends Controller
     {
         return Inertia::render('Inventory/Transfers', [
             'warehouses' => Warehouse::orderBy('code')->get(),
-            'items' => InventoryItem::orderBy('sku')->get(['id', 'sku', 'name']),
+            'items' => InventoryItem::orderBy('sku')->get(['id', 'sku', 'name', 'base_unit']),
             'transfers' => WarehouseTransfer::with(['fromWarehouse', 'toWarehouse'])
                 ->latest()
                 ->take(10)
@@ -90,6 +93,13 @@ class InventoryController extends Controller
                 ->orderByDesc('received_at')
                 ->take(200)
                 ->get(),
+            'stocks' => InventoryStock::query()
+                ->get(['item_id', 'warehouse_id', 'qty'])
+                ->map(fn (InventoryStock $stock) => [
+                    'item_id' => $stock->item_id,
+                    'warehouse_id' => $stock->warehouse_id,
+                    'qty' => (float) $stock->qty,
+                ]),
             'canManage' => request()->user()?->hasAnyRole(['ADMIN', 'ADMIN_GUDANG']) ?? false,
         ]);
     }
@@ -269,7 +279,7 @@ class InventoryController extends Controller
         }
 
         foreach (Warehouse::all() as $warehouse) {
-            $qty = (int) ($data['warehouse_id'] ?? 0) === $warehouse->id ? ($data['initial_qty'] ?? 0) : 0;
+            $qty = (int) ($data['warehouse_id'] ?? 0) === $warehouse->id ? (float) ($data['initial_qty'] ?? 0) : 0;
             InventoryStock::create([
                 'warehouse_id' => $warehouse->id,
                 'item_id' => $item->id,

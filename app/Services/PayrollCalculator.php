@@ -306,6 +306,8 @@ class PayrollCalculator
             'total_penalty_points' => $penaltyPoints,
             'penalty_deduction_amount' => round($penaltyDeduction, 2),
             'cash_advance_deduction' => round($cashAdvance, 2),
+            'adjustment_amount' => 0,
+            'adjustment_note' => null,
             'net_salary' => round($net, 2),
             'take_home_pay' => round(max(0, $net), 2),
             'carry_forward_debt' => round(max(0, -$net), 2),

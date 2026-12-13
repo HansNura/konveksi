@@ -35,6 +35,11 @@ class EmployeeController extends Controller
                     'employment_status' => $employee->employment_status,
                     'pay_scheme' => $employee->pay_scheme,
                     'hire_date' => $employee->hire_date,
+                    'termination_date' => $employee->termination_date,
+                    'phone' => $employee->phone,
+                    'work_schedule_id' => $employee->work_schedule_id,
+                    'individual_base_salary' => $employee->individual_base_salary,
+                    'daily_rate' => $employee->daily_rate,
                     'is_active' => $employee->is_active,
                     'salary_histories' => $employee->salaryHistories
                         ->sortByDesc('effective_date')
@@ -103,10 +108,22 @@ class EmployeeController extends Controller
 
     public function destroy(Employee $employee): RedirectResponse
     {
-        $employee->update(['is_active' => false]);
-        $employee->delete();
+        $employee->update([
+            'is_active' => false,
+            'termination_date' => $employee->termination_date ?? now()->toDateString(),
+        ]);
 
         return back()->with('success', 'Pegawai dinonaktifkan.');
+    }
+
+    public function restore(Employee $employee): RedirectResponse
+    {
+        $employee->update([
+            'is_active' => true,
+            'termination_date' => null,
+        ]);
+
+        return back()->with('success', 'Pegawai diaktifkan kembali.');
     }
 
     private function validated(Request $request, ?Employee $employee = null): array

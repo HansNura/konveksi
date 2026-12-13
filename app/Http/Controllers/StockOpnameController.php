@@ -31,6 +31,7 @@ class StockOpnameController extends Controller
                 'name' => $item->name,
                 'sku' => $item->sku,
                 'base_unit' => $item->base_unit,
+                'warehouse_ids' => $item->stocks->pluck('warehouse_id')->all(),
                 'stocks' => $blindCount ? [] : $item->stocks->map(fn ($stock) => [
                     'warehouse_id' => $stock->warehouse_id,
                     'qty' => (float) $stock->qty,

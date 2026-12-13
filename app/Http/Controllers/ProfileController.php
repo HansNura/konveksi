@@ -53,7 +53,7 @@ class ProfileController extends Controller
 
         Auth::logout();
 
-        $user->delete();
+        $user->update(['is_active' => false]);
 
         $request->session()->invalidate();
         $request->session()->regenerateToken();

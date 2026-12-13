@@ -256,12 +256,18 @@ class SecurityAndPayrollTest extends TestCase
 
         $before = (float) InventoryStock::where('warehouse_id', $warehouse->id)->where('item_id', $item->id)->value('qty');
 
-        $this->actingAs($admin)->post(route('delivery.status', $order), ['status' => 'RETURNED'])->assertRedirect();
+        $this->actingAs($admin)->post(route('delivery.status', $order), [
+            'status' => 'RETURNED',
+            'reason' => 'Barang cacat saat diterima pelanggan.',
+        ])->assertRedirect();
         $afterFirst = (float) InventoryStock::where('warehouse_id', $warehouse->id)->where('item_id', $item->id)->value('qty');
         $this->assertSame($before + 5, $afterFirst);
 
         $this->actingAs($admin)
-            ->post(route('delivery.status', $order), ['status' => 'RETURNED'])
+            ->post(route('delivery.status', $order), [
+                'status' => 'RETURNED',
+                'reason' => 'Barang cacat saat diterima pelanggan.',
+            ])
             ->assertSessionHasErrors('status');
 
         $afterSecond = (float) InventoryStock::where('warehouse_id', $warehouse->id)->where('item_id', $item->id)->value('qty');

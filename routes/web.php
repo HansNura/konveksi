@@ -56,6 +56,7 @@ Route::middleware(['auth', 'force.password', 'session.timeout'])->group(function
         Route::post('/users/{user}/reset-password', [UserController::class, 'resetPassword'])
             ->middleware('idempotent')->name('users.reset-password');
         Route::resource('employees', EmployeeController::class)->only(['store', 'update', 'destroy']);
+        Route::post('/employees/{employee}/restore', [EmployeeController::class, 'restore'])->name('employees.restore');
         Route::get('/employees/master', [EmployeeMasterController::class, 'index'])->name('employees.master');
         Route::post('/employees/master/divisions', [EmployeeMasterController::class, 'storeDivision'])->name('employees.master.divisions.store');
         Route::put('/employees/master/divisions/{division}', [EmployeeMasterController::class, 'updateDivision'])->name('employees.master.divisions.update');
@@ -67,12 +68,14 @@ Route::middleware(['auth', 'force.password', 'session.timeout'])->group(function
         Route::put('/employees/master/work-schedules/{workSchedule}', [EmployeeMasterController::class, 'updateWorkSchedule'])->name('employees.master.work-schedules.update');
         Route::delete('/employees/master/work-schedules/{workSchedule}', [EmployeeMasterController::class, 'destroyWorkSchedule'])->name('employees.master.work-schedules.destroy');
         Route::post('/employees/master/work-calendars', [EmployeeMasterController::class, 'storeWorkCalendar'])->name('employees.master.work-calendars.store');
+        Route::put('/employees/master/work-calendars/{workCalendar}', [EmployeeMasterController::class, 'updateWorkCalendar'])->name('employees.master.work-calendars.update');
         Route::delete('/employees/master/work-calendars/{workCalendar}', [EmployeeMasterController::class, 'destroyWorkCalendar'])->name('employees.master.work-calendars.destroy');
         Route::post('/salary-levels', [SalaryLevelController::class, 'store'])->name('salary-levels.store');
         Route::put('/salary-levels/{salaryLevel}', [SalaryLevelController::class, 'update'])->name('salary-levels.update');
         Route::post('/salary-levels/rates', [SalaryLevelController::class, 'storeRate'])->name('salary-levels.rates');
 
         Route::post('/payroll/generate', [PayrollController::class, 'generate'])->name('payroll.generate');
+        Route::post('/payroll/{payroll}/items/{item}/adjust', [PayrollController::class, 'adjustItem'])->name('payroll.items.adjust');
         Route::post('/payroll/{payroll}/submit', [PayrollController::class, 'submit'])->name('payroll.submit');
         Route::get('/payroll/config', [PayrollConfigController::class, 'index'])->name('payroll.config');
         Route::post('/payroll/config', [PayrollConfigController::class, 'storeConfig'])->name('payroll.config.store');
@@ -195,6 +198,7 @@ Route::middleware(['auth', 'force.password', 'session.timeout'])->group(function
     Route::middleware('role:ADMIN')->group(function () {
         Route::post('/spk', [SpkController::class, 'store'])
             ->middleware('idempotent')->name('spk.store');
+        Route::put('/spk/{spk}', [SpkController::class, 'update'])->name('spk.update');
         Route::post('/spk/{spk}/close', [SpkController::class, 'close'])->name('spk.close');
         Route::post('/spk/{spk}/release', [SpkController::class, 'release'])->name('spk.release');
     });

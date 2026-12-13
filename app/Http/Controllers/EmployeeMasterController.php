@@ -175,13 +175,27 @@ class EmployeeMasterController extends Controller
         $data = $request->validate([
             'calendar_date' => ['required', 'date', 'unique:work_calendars,calendar_date'],
             'name' => ['required', 'string', 'max:150'],
-            'day_type' => ['required', 'in:LIBUR,CUTI,MINGGU_LEMBUR'],
+            'day_type' => ['required', 'in:LIBUR,CUTI,CUTI_BERSAMA,MINGGU_LEMBUR'],
             'note' => ['nullable', 'string'],
         ]);
 
         WorkCalendar::create($data);
 
         return back()->with('success', 'Kalender ditambahkan.');
+    }
+
+    public function updateWorkCalendar(Request $request, WorkCalendar $workCalendar): RedirectResponse
+    {
+        $data = $request->validate([
+            'calendar_date' => ['required', 'date', 'unique:work_calendars,calendar_date,'.$workCalendar->id],
+            'name' => ['required', 'string', 'max:150'],
+            'day_type' => ['required', 'in:LIBUR,CUTI,CUTI_BERSAMA,MINGGU_LEMBUR'],
+            'note' => ['nullable', 'string'],
+        ]);
+
+        $workCalendar->update($data);
+
+        return back()->with('success', 'Kalender diperbarui.');
     }
 
     public function destroyWorkCalendar(WorkCalendar $workCalendar): RedirectResponse

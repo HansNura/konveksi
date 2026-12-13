@@ -66,6 +66,10 @@ class WildShellDemoSeeder extends Seeder
             $this->seedAuditAndNotifications($admin, $direksi);
         });
 
+        InventoryStock::where('qty', '<', 0)
+            ->where('qty', '>', -0.001)
+            ->update(['qty' => 0]);
+
         $this->command?->info('WildShell demo data siap. Login admin_konveksi / password.');
     }
 

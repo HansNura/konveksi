@@ -40,8 +40,11 @@ class SpkController extends Controller
                     'deadline_date' => $spk->deadline_date,
                     'status' => $spk->status,
                     'variance' => (float) $spk->reconciliation_variance,
+                    'standard_consumption_meter' => (float) $spk->standard_consumption_meter,
+                    'notes' => $spk->notes,
                     'items' => $spk->items->map(fn ($item) => [
                         'id' => $item->id,
+                        'item_id' => $item->item_id,
                         'name' => $item->item?->name,
                         'sku' => $item->item?->sku,
                         'size' => $item->size,
@@ -75,6 +78,7 @@ class SpkController extends Controller
             'items.*.size' => ['required', 'string', 'max:10'],
             'items.*.target_pcs' => ['required', 'integer', 'min:1'],
             'standard_consumption_meter' => ['nullable', 'numeric', 'min:0.1'],
+            'notes' => ['nullable', 'string', 'max:500'],
         ]);
 
         $finishedGoods = InventoryItem::whereIn('id', collect($data['items'])->pluck('item_id'))
@@ -95,6 +99,7 @@ class SpkController extends Controller
                 'customer_id' => $data['customer_id'] ?? null,
                 'issued_date' => $data['issued_date'],
                 'deadline_date' => $data['deadline_date'] ?? null,
+                'notes' => $data['notes'] ?? null,
                 'status' => 'DRAFT',
                 'created_by' => $request->user()->id,
             ]);
@@ -105,6 +110,56 @@ class SpkController extends Controller
         });
 
         return back()->with('success', 'SPK berhasil diterbitkan.');
+    }
+
+    public function update(Request $request, SpkProduction $spk): RedirectResponse
+    {
+        if ($spk->status !== 'DRAFT') {
+            return back()->withErrors(['status' => 'Hanya SPK berstatus DRAFT yang dapat diubah.']);
+        }
+
+        $data = $request->validate([
+            'model_name' => ['required', 'string', 'max:150'],
+            'tailor_employee_id' => ['nullable', 'exists:employees,id'],
+            'customer_id' => ['nullable', 'exists:customers,id'],
+            'issued_date' => ['required', 'date'],
+            'deadline_date' => ['nullable', 'date', 'after_or_equal:issued_date'],
+            'items' => ['required', 'array', 'min:1'],
+            'items.*.item_id' => ['required', 'exists:inventory_items,id'],
+            'items.*.size' => ['required', 'string', 'max:10'],
+            'items.*.target_pcs' => ['required', 'integer', 'min:1'],
+            'standard_consumption_meter' => ['nullable', 'numeric', 'min:0.1'],
+            'notes' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $finishedGoods = InventoryItem::whereIn('id', collect($data['items'])->pluck('item_id'))
+            ->whereHas('category', fn ($q) => $q->where('code', 'JDI'))
+            ->count();
+
+        if ($finishedGoods !== count($data['items'])) {
+            return back()->withErrors(['items' => 'SPK hanya boleh memakai barang jadi (kategori JDI).']);
+        }
+
+        DB::transaction(function () use ($spk, $data) {
+            $spk->update([
+                'model_name' => $data['model_name'],
+                'target_pcs_total' => collect($data['items'])->sum('target_pcs'),
+                'standard_consumption_meter' => $data['standard_consumption_meter'] ?? $spk->standard_consumption_meter ?? 2.5,
+                'tailor_employee_id' => $data['tailor_employee_id'] ?? null,
+                'customer_id' => $data['customer_id'] ?? null,
+                'issued_date' => $data['issued_date'],
+                'deadline_date' => $data['deadline_date'] ?? null,
+                'notes' => $data['notes'] ?? null,
+            ]);
+
+            $spk->items()->delete();
+
+            foreach ($data['items'] as $row) {
+                $spk->items()->create($row);
+            }
+        });
+
+        return back()->with('success', 'SPK berhasil diperbarui.');
     }
 
     public function release(SpkProduction $spk): RedirectResponse

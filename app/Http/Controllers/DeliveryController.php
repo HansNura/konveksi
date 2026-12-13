@@ -59,6 +59,7 @@ class DeliveryController extends Controller
             'expedition_name' => ['nullable', 'string', 'max:100'],
             'vehicle_plate_number' => ['nullable', 'string', 'max:20'],
             'driver_name' => ['nullable', 'string', 'max:100'],
+            'notes' => ['nullable', 'string', 'max:500'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.item_id' => ['required', 'exists:inventory_items,id'],
             'items.*.size' => ['nullable', 'string', 'max:10'],
@@ -88,6 +89,7 @@ class DeliveryController extends Controller
                 'expedition_name' => $data['expedition_name'] ?? null,
                 'vehicle_plate_number' => $data['vehicle_plate_number'] ?? null,
                 'driver_name' => $data['driver_name'] ?? null,
+                'notes' => $data['notes'] ?? null,
                 'status' => 'PREPARED',
                 'idempotency_key' => (string) str()->uuid(),
                 'created_by' => $request->user()->id,
@@ -169,7 +171,16 @@ class DeliveryController extends Controller
 
     public function updateStatus(Request $request, DeliveryOrder $deliveryOrder): RedirectResponse
     {
-        $data = $request->validate(['status' => ['required', 'in:IN_TRANSIT,DELIVERED,RETURNED']]);
+        $data = $request->validate([
+            'status' => ['required', 'in:IN_TRANSIT,DELIVERED,RETURNED'],
+            'reason' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        if ($data['status'] === 'RETURNED' && empty($data['reason'])) {
+            return back()->withErrors([
+                'reason' => 'Alasan retur wajib diisi.',
+            ]);
+        }
 
         $allowed = [
             'PREPARED' => ['IN_TRANSIT'],
@@ -215,7 +226,12 @@ class DeliveryController extends Controller
             });
         }
 
-        $deliveryOrder->update(['status' => $data['status']]);
+        $deliveryOrder->update([
+            'status' => $data['status'],
+            ...($data['status'] === 'RETURNED'
+                ? ['notes' => $data['reason']]
+                : []),
+        ]);
 
         return back()->with('success', 'Status pengiriman diperbarui.');
     }

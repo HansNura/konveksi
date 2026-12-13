@@ -105,6 +105,9 @@ class AttendanceController extends Controller
             default => 0,
         };
 
+        $overtimeHours = (float) ($data['overtime_hours'] ?? 0);
+        $overtimeApproved = $overtimeHours > 0 && $request->user()->hasRole('ADMIN');
+
         AttendanceLog::updateOrCreate(
             ['employee_id' => $data['employee_id'], 'log_date' => $data['log_date']],
             [
@@ -114,7 +117,13 @@ class AttendanceController extends Controller
                 'punctuality_status' => $data['punctuality_status'] ?? null,
                 'late_minutes' => $data['late_minutes'] ?? 0,
                 'penalty_points' => $points,
-                'overtime_hours' => $data['overtime_hours'] ?? 0,
+                'overtime_hours' => $overtimeHours,
+                'overtime_status' => $overtimeHours > 0
+                    ? ($overtimeApproved ? 'APPROVED' : 'PROPOSED')
+                    : null,
+                'overtime_proposed_by' => $overtimeHours > 0 ? $request->user()->id : null,
+                'overtime_approved_by' => $overtimeApproved ? $request->user()->id : null,
+                'overtime_approved_at' => $overtimeApproved ? now() : null,
                 'absence_weight' => $absenceWeight,
                 'custom_point_override' => $data['custom_point_override'] ?? null,
                 'custom_point_note' => $data['custom_point_note'] ?? null,

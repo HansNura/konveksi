@@ -33,6 +33,7 @@ class PurchaseOrderController extends Controller
             'items' => InventoryItem::orderBy('sku')->get(),
             'canCreate' => request()->user()?->hasAnyRole(['ADMIN', 'ADMIN_GUDANG']) ?? false,
             'canApprove' => request()->user()?->hasRole('DIREKSI') ?? false,
+            'poApprovalThreshold' => (float) config('konveksi.po_approval_threshold'),
         ]);
     }
 
@@ -44,6 +45,7 @@ class PurchaseOrderController extends Controller
             'receipts' => GoodsReceipt::with(['purchaseOrder', 'warehouse'])->latest()->take(10)->get(),
             'canReceive' => request()->user()?->hasAnyRole(['ADMIN', 'ADMIN_GUDANG', 'GUDANG']) ?? false,
             'canOverrideTolerance' => request()->user()?->hasRole('ADMIN') ?? false,
+            'grTolerancePercent' => (float) config('konveksi.gr_tolerance_percent'),
         ]);
     }
 
@@ -58,6 +60,8 @@ class PurchaseOrderController extends Controller
                 'vendor' => $po->vendor?->name,
                 'warehouse' => $po->warehouse?->name,
                 'order_date' => $po->order_date,
+                'expected_delivery_date' => $po->expected_delivery_date,
+                'notes' => $po->notes,
                 'status' => $po->status,
                 'total_amount' => (float) $po->total_amount,
                 'pdf_url' => URL::temporarySignedRoute('purchasing.pdf', now()->addMinutes(60), ['purchaseOrder' => $po->id]),
@@ -200,6 +204,8 @@ class PurchaseOrderController extends Controller
         $data = $request->validate([
             'warehouse_id' => ['required', 'exists:warehouses,id'],
             'receipt_date' => ['required', 'date'],
+            'delivery_note_ref' => ['nullable', 'string', 'max:100'],
+            'notes' => ['nullable', 'string', 'max:500'],
             'items' => ['nullable', 'array'],
             'items.*.po_item_id' => ['required_with:items', 'exists:purchase_order_items,id'],
             'items.*.received_qty' => ['required_with:items', 'numeric', 'min:0'],
@@ -210,7 +216,7 @@ class PurchaseOrderController extends Controller
             'items.*.actual_length' => ['nullable', 'numeric', 'min:0'],
             'items.*.actual_unit_price' => ['nullable', 'numeric', 'min:0'],
             'override_tolerance' => ['boolean'],
-            'override_reason' => ['nullable', 'string', 'max:255'],
+            'override_reason' => ['nullable', 'required_if:override_tolerance,true', 'string', 'max:255'],
         ]);
 
         DB::transaction(function () use ($purchaseOrder, $data, $request, $numbers) {
@@ -234,6 +240,8 @@ class PurchaseOrderController extends Controller
                 'purchase_order_id' => $purchaseOrder->id,
                 'warehouse_id' => $data['warehouse_id'],
                 'receipt_date' => $data['receipt_date'],
+                'delivery_note_ref' => $data['delivery_note_ref'] ?? null,
+                'notes' => $data['notes'] ?? null,
                 'received_by' => $request->user()->id,
                 'status' => 'RECEIVED',
                 'idempotency_key' => (string) str()->uuid(),
@@ -336,6 +344,15 @@ class PurchaseOrderController extends Controller
 
             if ($positive === 0) {
                 throw ValidationException::withMessages(['items' => 'Tidak ada qty penerimaan yang diisi.']);
+            }
+
+            if ($request->boolean('override_tolerance')) {
+                $purchaseOrder->update([
+                    'notes' => trim(
+                        ($purchaseOrder->notes ? $purchaseOrder->notes."\n" : '').
+                        '[GR OVERRIDE] '.$data['override_reason']
+                    ),
+                ]);
             }
 
             $purchaseOrder->refresh()->load('items');
