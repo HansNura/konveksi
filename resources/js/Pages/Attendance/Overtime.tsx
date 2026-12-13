@@ -9,6 +9,9 @@ import FilterBar, {
 } from '@/Components/ui/FilterBar';
 import FilterCard, { type FilterChip } from '@/Components/ui/FilterCard';
 import FormDialog from '@/Components/ui/FormDialog';
+import FormErrorSummary from '@/Components/ui/FormErrorSummary';
+import FormGuide from '@/Components/ui/FormGuide';
+import FormSection from '@/Components/ui/FormSection';
 import KpiGrid from '@/Components/ui/KpiGrid';
 import MonthPicker from '@/Components/ui/MonthPicker';
 import PageHeader from '@/Components/ui/PageHeader';
@@ -21,7 +24,16 @@ import { shortDate } from '@/lib/format';
 import { usePageTab } from '@/lib/usePageTab';
 import { usePagination } from '@/lib/usePagination';
 import { Head, router, useForm } from '@inertiajs/react';
-import { Check, Clock, Plus, Users, X } from 'lucide-react';
+import {
+    Check,
+    Clock,
+    Lock,
+    Plus,
+    Timer,
+    UserRound,
+    Users,
+    X,
+} from 'lucide-react';
 import { FormEvent, useMemo, useState } from 'react';
 
 type Log = {
@@ -88,6 +100,7 @@ export default function AttendanceOvertime({
     } | null>(null);
     const [deciding, setDeciding] = useState(false);
     const [overtimeOpen, setOvertimeOpen] = useState(false);
+    const [formError, setFormError] = useState<string[]>([]);
     const form = useForm({ overtime_hours: '', overtime_note: '' });
     const debouncedQuery = useDebouncedValue(query);
     const filtered = useMemo(() => {
@@ -182,12 +195,62 @@ export default function AttendanceOvertime({
     const closeOvertime = () => {
         setOvertimeOpen(false);
         setSelected(null);
+        setFormError([]);
         form.reset();
     };
+
+    const openOvertime = (log: Log) => {
+        setSelected(log);
+        setFormError([]);
+        form.setData({
+            overtime_hours: String(log.overtime_hours || 1),
+            overtime_note: log.overtime_note ?? '',
+        });
+        setOvertimeOpen(true);
+    };
+
+    const summaryErrors = [...formError, ...Object.values(form.errors)];
+    const currentStatus = selected
+        ? (statusMap[selected.overtime_status]?.label ??
+          selected.overtime_status)
+        : '—';
+    const hoursPreview =
+        form.data.overtime_hours.trim() === ''
+            ? '—'
+            : `${form.data.overtime_hours} jam`;
 
     const submit = (event: FormEvent) => {
         event.preventDefault();
         if (!selected) return;
+
+        const problems: string[] = [];
+        const hours = Number(form.data.overtime_hours);
+
+        if (form.data.overtime_hours.trim() === '' || Number.isNaN(hours)) {
+            problems.push('Isi jam lembur, misalnya 1 atau 1.5.');
+        } else if (hours < 0.25) {
+            problems.push(
+                'Jam lembur minimal 0.25 jam (15 menit). Naikkan durasi usulan.',
+            );
+        } else if (hours > 12) {
+            problems.push(
+                'Jam lembur maksimal 12 jam per baris. Bagi usulan menjadi beberapa hari bila perlu.',
+            );
+        }
+
+        if (form.data.overtime_note.trim() === '') {
+            problems.push(
+                'Tuliskan alasan lembur, misalnya penyelesaian target kirim.',
+            );
+        }
+
+        if (problems.length > 0) {
+            setFormError(problems);
+
+            return;
+        }
+
+        setFormError([]);
 
         form.post(route('attendance.overtime.propose', selected.id), {
             preserveScroll: true,
@@ -398,18 +461,8 @@ export default function AttendanceOvertime({
                                                             type="button"
                                                             className="btn btn-soft btn-xs"
                                                             onClick={() => {
-                                                                setSelected(
+                                                                openOvertime(
                                                                     log,
-                                                                );
-                                                                form.setData(
-                                                                    'overtime_hours',
-                                                                    String(
-                                                                        log.overtime_hours ||
-                                                                            1,
-                                                                    ),
-                                                                );
-                                                                setOvertimeOpen(
-                                                                    true,
                                                                 );
                                                             }}
                                                         >
@@ -486,70 +539,187 @@ export default function AttendanceOvertime({
 
             <FormDialog
                 open={overtimeOpen}
-                title="Usul Lembur"
-                description={
-                    selected
-                        ? `${selected.employee ?? 'Pegawai'} · ${shortDate(selected.log_date)}`
-                        : undefined
-                }
+                size="form"
+                title="Form Usulan Lembur"
+                description="Ajukan tambahan jam pada baris presensi yang sudah tercatat; Admin Absensi memverifikasi sebelum masuk payroll."
                 submitLabel="Kirim Usulan"
                 processing={form.processing}
-                size="sm"
                 onClose={closeOvertime}
                 onSubmit={submit}
+                headerExtra={
+                    <div className="hidden items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] px-3 py-1.5 md:flex">
+                        <span className="grid h-8 w-8 place-items-center rounded-full bg-gradient-to-br from-[var(--brand-2)] to-[var(--brand)] text-white">
+                            <Timer className="h-4 w-4" />
+                        </span>
+                        <span>
+                            <span className="t-muted block text-[9px] font-semibold uppercase tracking-wide">
+                                Total jam diusulkan
+                            </span>
+                            <span className="t-strong num block text-xs font-bold">
+                                {hoursPreview}
+                            </span>
+                        </span>
+                    </div>
+                }
+                footerNote={
+                    selected ? (
+                        <span className="flex flex-wrap items-center gap-1.5">
+                            <Lock className="h-3.5 w-3.5 shrink-0" />
+                            Status saat ini:{' '}
+                            <strong className="t-strong">
+                                {currentStatus}
+                            </strong>
+                            {selected.is_locked
+                                ? ' · Periode terkunci payroll'
+                                : ' · Menunggu verifikasi Admin Absensi'}
+                        </span>
+                    ) : undefined
+                }
             >
-                <div className="space-y-3">
-                    <Field
-                        label="Jam lembur"
-                        htmlFor="overtime-hours"
-                        error={form.errors.overtime_hours}
-                    >
-                        <input
-                            id="overtime-hours"
-                            className="input"
-                            type="number"
-                            step="0.25"
-                            min="0.25"
-                            max="12"
-                            value={form.data.overtime_hours}
-                            onChange={(event) =>
-                                form.setData(
-                                    'overtime_hours',
-                                    event.target.value,
-                                )
-                            }
-                        />
-                    </Field>
-                    <Field
-                        label="Catatan"
-                        htmlFor="overtime-note"
-                        error={form.errors.overtime_note}
-                    >
-                        <input
-                            id="overtime-note"
-                            className="input"
-                            placeholder="Contoh: penyelesaian target"
-                            value={form.data.overtime_note}
-                            onChange={(event) =>
-                                form.setData(
-                                    'overtime_note',
-                                    event.target.value,
-                                )
-                            }
-                        />
-                    </Field>
-                </div>
+                <div className="space-y-4 sm:space-y-5">
+                    <FormErrorSummary
+                        errors={summaryErrors}
+                        title="Usulan lembur belum dapat dikirim"
+                        description="Perbaiki isian yang ditandai, lalu kirim ulang."
+                    />
 
-                {Object.entries(form.errors).map(([key, error]) => (
-                    <p
-                        key={key}
-                        className="mt-1 text-xs"
-                        style={{ color: 'var(--bad)' }}
-                        role="alert"
+                    <FormGuide
+                        columns={3}
+                        title="Panduan singkat"
+                        description="Tiga langkah. Bagian bertanda * wajib diisi."
+                        steps={[
+                            {
+                                title: 'Periksa pegawai & tanggal',
+                                description:
+                                    'Usulan menempel pada baris presensi ini dan tidak bisa dipindah ke pegawai lain.',
+                            },
+                            {
+                                title: 'Isi jam lembur',
+                                description:
+                                    'Minimal 0.25 jam (15 menit) dan maksimal 12 jam untuk satu baris presensi.',
+                            },
+                            {
+                                title: 'Tulis alasan & kirim',
+                                description:
+                                    'Alasan dipakai Admin Absensi untuk menyetujui atau menolak usulan.',
+                            },
+                        ]}
+                        note="Jam baru masuk perhitungan payroll setelah disetujui Admin Absensi. Usulan yang ditolak membuat jam lembur kembali 0."
+                    />
+
+                    <FormSection
+                        step={1}
+                        title="Pegawai & Tanggal"
+                        description="Konteks baris presensi yang diusulkan. Bagian ini tidak dapat diubah dari form."
                     >
-                        {error}
-                    </p>
-                ))}
+                        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-3.5">
+                            <span className="flex min-w-0 items-center gap-3">
+                                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-gradient-to-br from-[var(--brand-2)] to-[var(--brand)] text-white">
+                                    <UserRound className="h-4 w-4" />
+                                </span>
+                                <span className="min-w-0">
+                                    <span className="flex flex-wrap items-center gap-2">
+                                        <span className="t-strong truncate text-xs font-bold sm:text-sm">
+                                            {selected?.employee ?? '-'}
+                                        </span>
+                                        <span className="chip chip-neutral text-[10px]">
+                                            {selected?.nip ?? 'Tanpa NIP'}
+                                        </span>
+                                    </span>
+                                    <span className="t-muted num mt-0.5 block text-[11px]">
+                                        Tanggal presensi:{' '}
+                                        {selected
+                                            ? shortDate(selected.log_date)
+                                            : '-'}
+                                    </span>
+                                </span>
+                            </span>
+                            <span className="chip chip-neutral inline-flex items-center gap-1 text-[10px]">
+                                <Lock className="h-3 w-3" />
+                                Dari baris presensi
+                            </span>
+                        </div>
+                    </FormSection>
+
+                    <FormSection
+                        step={2}
+                        title="Durasi Lembur"
+                        description="Masukkan tambahan jam aktual. Angka ini menggantikan jam lembur pada baris tersebut."
+                    >
+                        <Field
+                            label="Jam lembur"
+                            htmlFor="overtime-hours"
+                            error={form.errors.overtime_hours}
+                            required
+                            hint="Rentang 0.25–12 jam. Contoh: 0.25 = 15 menit, 1.5 = 1 jam 30 menit."
+                        >
+                            <div className="flex items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] px-3.5 py-2 transition-colors focus-within:border-[var(--ink)] focus-within:bg-[var(--surface)]">
+                                <Timer className="h-4 w-4 shrink-0 text-[var(--brand)]" />
+                                <input
+                                    id="overtime-hours"
+                                    type="number"
+                                    step="0.25"
+                                    min="0.25"
+                                    max="12"
+                                    placeholder="cth. 1.5"
+                                    value={form.data.overtime_hours}
+                                    aria-invalid={!!form.errors.overtime_hours}
+                                    aria-describedby={
+                                        form.errors.overtime_hours
+                                            ? 'overtime-hours-error'
+                                            : undefined
+                                    }
+                                    style={{ boxShadow: 'none' }}
+                                    className="num min-w-0 flex-1 border-0 bg-transparent p-0 text-sm font-bold outline-none placeholder:font-normal placeholder:text-[var(--text-3)]"
+                                    onChange={(event) =>
+                                        form.setData(
+                                            'overtime_hours',
+                                            event.target.value,
+                                        )
+                                    }
+                                />
+                                <span className="chip chip-neutral shrink-0 text-[10px]">
+                                    Jam
+                                </span>
+                            </div>
+                        </Field>
+                    </FormSection>
+
+                    <FormSection
+                        step={3}
+                        title="Alasan & Catatan"
+                        description="Sertakan alasan agar usulan mudah diverifikasi dan diaudit."
+                        accent
+                    >
+                        <Field
+                            label="Catatan"
+                            htmlFor="overtime-note"
+                            error={form.errors.overtime_note}
+                            required
+                            hint="Contoh: penyelesaian target kirim, perbaikan mesin, atau lembur gudang."
+                        >
+                            <textarea
+                                id="overtime-note"
+                                rows={3}
+                                className="input"
+                                placeholder="Tuliskan alasan lembur…"
+                                value={form.data.overtime_note}
+                                aria-invalid={!!form.errors.overtime_note}
+                                aria-describedby={
+                                    form.errors.overtime_note
+                                        ? 'overtime-note-error'
+                                        : undefined
+                                }
+                                onChange={(event) =>
+                                    form.setData(
+                                        'overtime_note',
+                                        event.target.value,
+                                    )
+                                }
+                            />
+                        </Field>
+                    </FormSection>
+                </div>
             </FormDialog>
 
             <ConfirmDialog

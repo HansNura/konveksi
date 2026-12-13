@@ -9,6 +9,9 @@ import FilterBar, {
 } from '@/Components/ui/FilterBar';
 import FilterCard, { type FilterChip } from '@/Components/ui/FilterCard';
 import FormDialog from '@/Components/ui/FormDialog';
+import FormErrorSummary from '@/Components/ui/FormErrorSummary';
+import FormGuide from '@/Components/ui/FormGuide';
+import FormSection from '@/Components/ui/FormSection';
 import PageHeader from '@/Components/ui/PageHeader';
 import StatCard from '@/Components/ui/StatCard';
 import TablePagination from '@/Components/ui/TablePagination';
@@ -101,14 +104,16 @@ export default function PayrollShow({
     };
 }) {
     const [rejecting, setRejecting] = useState(false);
+    const [rejectError, setRejectError] = useState<string | null>(null);
     const [adjustingItem, setAdjustingItem] = useState<Item | null>(null);
+    const [adjustError, setAdjustError] = useState<string | null>(null);
     const adjustForm = useForm({
         adjustment_amount: '',
         adjustment_note: '',
     });
     const [proof, setProof] = useState<File | null>(null);
     const [confirmAction, setConfirmAction] = useState<
-        'approve' | 'paid' | null
+        'submit' | 'approve' | 'paid' | null
     >(null);
     const [processing, setProcessing] = useState<
         'submit' | 'approve' | 'paid' | null
@@ -260,7 +265,10 @@ export default function PayrollShow({
         router.post(
             route('payroll.submit', payroll.id),
             {},
-            { onFinish: () => setProcessing(null) },
+            {
+                onSuccess: () => setConfirmAction(null),
+                onFinish: () => setProcessing(null),
+            },
         );
     };
 
@@ -289,13 +297,41 @@ export default function PayrollShow({
         );
     };
 
-    const reject = () => {
+    const closeReject = () => {
+        if (rejectForm.processing) return;
+
+        setRejecting(false);
+        setRejectError(null);
+        rejectForm.reset();
+    };
+
+    const openReject = () => {
+        setRejectError(null);
+        setRejecting(true);
+    };
+
+    const reject = (event: FormEvent) => {
+        event.preventDefault();
+
+        if (!rejectForm.data.rejection_notes.trim()) {
+            setRejectError(
+                'Alasan penolakan wajib diisi agar Admin tahu bagian yang harus diperbaiki.',
+            );
+            return;
+        }
+
+        setRejectError(null);
         rejectForm.post(route('payroll.reject', payroll.id), {
-            onSuccess: () => setRejecting(false),
+            preserveScroll: true,
+            onSuccess: () => {
+                setRejecting(false);
+                rejectForm.reset();
+            },
         });
     };
 
     const openAdjust = (item: Item) => {
+        setAdjustError(null);
         setAdjustingItem(item);
         adjustForm.setData({
             adjustment_amount: String(item.adjustment_amount ?? 0),
@@ -305,7 +341,9 @@ export default function PayrollShow({
 
     const closeAdjust = () => {
         if (adjustForm.processing) return;
+
         setAdjustingItem(null);
+        setAdjustError(null);
         adjustForm.reset();
     };
 
@@ -313,14 +351,61 @@ export default function PayrollShow({
         event.preventDefault();
         if (!adjustingItem) return;
 
+        if (adjustForm.data.adjustment_amount.trim() === '') {
+            setAdjustError(
+                'Nominal penyesuaian wajib diisi. Gunakan nilai negatif untuk potongan, mis. -150000.',
+            );
+            return;
+        }
+
+        if (!Number.isFinite(Number(adjustForm.data.adjustment_amount))) {
+            setAdjustError(
+                'Nominal penyesuaian harus berupa angka, tanpa titik atau koma.',
+            );
+            return;
+        }
+
+        if (adjustForm.data.adjustment_note.trim() === '') {
+            setAdjustError(
+                'Alasan penyesuaian wajib diisi agar perubahan mudah diaudit.',
+            );
+            return;
+        }
+
+        setAdjustError(null);
         adjustForm.post(
             route('payroll.items.adjust', [payroll.id, adjustingItem.id]),
             {
                 preserveScroll: true,
-                onSuccess: () => closeAdjust(),
+                onSuccess: () => {
+                    setAdjustingItem(null);
+                    setAdjustError(null);
+                    adjustForm.reset();
+                },
             },
         );
     };
+
+    const adjustPreview = adjustingItem
+        ? (() => {
+              const savedAdjustment = Number(
+                  adjustingItem.adjustment_amount ?? 0,
+              );
+              const baseNet = adjustingItem.net_salary - savedAdjustment;
+              const draftAmount = Number(adjustForm.data.adjustment_amount);
+              const nextNet = Number.isFinite(draftAmount)
+                  ? Math.round((baseNet + draftAmount) * 100) / 100
+                  : baseNet;
+
+              return {
+                  savedAdjustment,
+                  baseNet,
+                  nextNet,
+                  delta: nextNet - adjustingItem.net_salary,
+                  carryForward: Math.max(0, -nextNet),
+              };
+          })()
+        : null;
 
     return (
         <AuthenticatedLayout>
@@ -367,7 +452,7 @@ export default function PayrollShow({
                         {payroll.status === 'DRAFT' && (
                             <button
                                 type="button"
-                                onClick={submit}
+                                onClick={() => setConfirmAction('submit')}
                                 className="btn btn-ink btn-sm"
                                 disabled={processing === 'submit'}
                             >
@@ -391,7 +476,7 @@ export default function PayrollShow({
                                     </button>
                                     <button
                                         type="button"
-                                        onClick={() => setRejecting(true)}
+                                        onClick={openReject}
                                         className="btn btn-danger btn-sm"
                                     >
                                         <X className="h-3.5 w-3.5" />
@@ -621,66 +706,104 @@ export default function PayrollShow({
                 </section>
             )}
 
-            {rejecting && (
-                <div className="card space-y-3 p-5">
-                    <div>
-                        <h2 className="display t-strong text-base font-bold">
-                            Tolak Payroll
-                        </h2>
-                        <p className="t-muted mt-0.5 text-xs">
-                            Tulis alasan penolakan agar Admin bisa memperbaiki.
-                        </p>
-                    </div>
-                    <Field
-                        label="Alasan penolakan"
-                        htmlFor="payroll-rejection-notes"
-                        error={rejectForm.errors.rejection_notes}
+            <FormDialog
+                open={rejecting}
+                size="sm"
+                title="Tolak Payroll"
+                description="Payroll kembali ke draf Admin beserta alasan penolakan."
+                submitLabel="Kirim Penolakan"
+                processing={rejectForm.processing}
+                onClose={closeReject}
+                onSubmit={reject}
+                footerNote={
+                    <span>
+                        Payroll {payroll.number} ·{' '}
+                        {shortDate(payroll.period_start)} –{' '}
+                        {shortDate(payroll.period_end)}
+                    </span>
+                }
+            >
+                <div className="space-y-4">
+                    <FormErrorSummary
+                        errors={[
+                            ...Object.values(rejectForm.errors),
+                            ...(rejectError ? [rejectError] : []),
+                        ]}
+                        title="Penolakan belum dapat dikirim"
+                        description="Lengkapi alasan penolakan terlebih dahulu."
+                    />
+
+                    <FormGuide
+                        compact
+                        columns={1}
+                        title="Panduan singkat"
+                        description="Dua langkah. Alasan penolakan wajib diisi."
+                        steps={[
+                            {
+                                title: 'Tulis alasan penolakan',
+                                description:
+                                    'Sebutkan bagian yang salah agar Admin bisa langsung memperbaiki.',
+                            },
+                            {
+                                title: 'Kirim penolakan',
+                                description:
+                                    'Status kembali ke DRAF dan Admin menerima notifikasi.',
+                            },
+                        ]}
+                        note="Payroll yang ditolak tidak terkunci, sehingga masih bisa dihitung ulang dan disesuaikan sebelum diajukan lagi."
+                    />
+
+                    <FormSection
+                        step={1}
+                        title="Alasan Penolakan"
+                        description="Jelaskan bagian yang perlu diperbaiki, bukan hanya menolak."
                     >
-                        <textarea
-                            id="payroll-rejection-notes"
-                            className="input"
-                            rows={3}
-                            placeholder="Alasan penolakan wajib diisi"
-                            value={rejectForm.data.rejection_notes}
-                            onChange={(event) =>
-                                rejectForm.setData(
-                                    'rejection_notes',
-                                    event.target.value,
-                                )
-                            }
-                        />
-                    </Field>
-                    <div className="flex flex-wrap gap-2">
-                        <button
-                            type="button"
-                            onClick={reject}
-                            className="btn btn-danger btn-sm"
-                            disabled={rejectForm.processing}
+                        <Field
+                            label="Alasan penolakan"
+                            htmlFor="payroll-rejection-notes"
+                            required
+                            error={rejectForm.errors.rejection_notes}
+                            hint="Contoh: Potongan kasbon pegawai Aji dobel, mohon dicek ulang."
                         >
-                            <X className="h-3.5 w-3.5" />
-                            Kirim Penolakan
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => setRejecting(false)}
-                            className="btn btn-soft btn-sm"
-                            disabled={rejectForm.processing}
-                        >
-                            Batal
-                        </button>
-                    </div>
-                    {Object.entries(rejectForm.errors).map(([key, error]) => (
-                        <p
-                            key={key}
-                            className="text-xs"
-                            style={{ color: 'var(--bad)' }}
-                            role="alert"
-                        >
-                            {error}
-                        </p>
-                    ))}
+                            <textarea
+                                id="payroll-rejection-notes"
+                                className="input"
+                                rows={3}
+                                placeholder="Tulis alasan penolakan, mis. nominal lembur belum masuk…"
+                                value={rejectForm.data.rejection_notes}
+                                onChange={(event) => {
+                                    rejectForm.setData(
+                                        'rejection_notes',
+                                        event.target.value,
+                                    );
+                                    setRejectError(null);
+                                }}
+                            />
+                        </Field>
+                    </FormSection>
+
+                    <FormSection
+                        step={2}
+                        title="Akibat Penolakan"
+                        description="Yang terjadi setelah penolakan dikirim."
+                    >
+                        <ul className="t-muted space-y-1 text-[11px] leading-relaxed">
+                            <li>
+                                Status payroll kembali ke <strong>DRAF</strong>{' '}
+                                dan periode tidak dikunci.
+                            </li>
+                            <li>
+                                Alasan penolakan tampil di halaman ini untuk
+                                Admin.
+                            </li>
+                            <li>
+                                Admin dapat menghitung ulang atau menyesuaikan
+                                nominal sebelum mengajukan kembali.
+                            </li>
+                        </ul>
+                    </FormSection>
                 </div>
-            )}
+            </FormDialog>
 
             <FilterCard
                 title="Filter Rincian Gaji"
@@ -947,59 +1070,294 @@ export default function PayrollShow({
 
             <FormDialog
                 open={!!adjustingItem}
-                size="sm"
-                title="Penyesuaian Gaji"
-                description={
-                    adjustingItem
-                        ? `${adjustingItem.employee} · net saat ini ${rupiah(adjustingItem.net_salary)}`
-                        : 'Nominal tambah/kurang dan alasan.'
-                }
+                size="md"
+                title="Form Penyesuaian Gaji"
+                description="Tambahkan atau kurangi net gaji pegawai untuk periode yang masih DRAF."
                 submitLabel="Simpan Penyesuaian"
                 processing={adjustForm.processing}
                 onClose={closeAdjust}
                 onSubmit={submitAdjust}
+                headerExtra={
+                    <div className="hidden items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] px-3 py-1.5 md:flex">
+                        <span className="grid h-8 w-8 place-items-center rounded-full bg-gradient-to-br from-[var(--brand-2)] to-[var(--brand)] text-white">
+                            <Wallet className="h-4 w-4" />
+                        </span>
+                        <span>
+                            <span className="t-muted block text-[9px] font-semibold uppercase tracking-wide">
+                                Net Setelah
+                            </span>
+                            <span className="t-strong num block text-xs font-bold">
+                                {adjustPreview
+                                    ? rupiah(adjustPreview.nextNet)
+                                    : '—'}
+                            </span>
+                        </span>
+                    </div>
+                }
+                footerNote={
+                    <span className="flex items-start gap-1.5">
+                        <Wallet className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                        {adjustingItem
+                            ? `Pegawai aktif: ${adjustingItem.employee} (${adjustingItem.nip}) · payroll ${payroll.number}`
+                            : 'Penyesuaian tercatat di audit trail.'}
+                    </span>
+                }
             >
-                <div className="space-y-3">
-                    <Field
-                        label="Nominal penyesuaian (Rp)"
-                        htmlFor="payroll-adjustment-amount"
-                        error={adjustForm.errors.adjustment_amount}
-                        hint="Gunakan nilai negatif untuk potongan, positif untuk tambahan."
+                <div className="space-y-4 sm:space-y-5">
+                    <FormErrorSummary
+                        errors={[
+                            ...Object.values(adjustForm.errors),
+                            ...(adjustError ? [adjustError] : []),
+                        ]}
+                        title="Penyesuaian belum dapat disimpan"
+                        description="Perbaiki isian bertanda di bawah, lalu simpan lagi."
+                    />
+
+                    <FormGuide
+                        title="Panduan singkat"
+                        description="Tiga langkah, selesai. Bagian bertanda * wajib diisi."
+                        steps={[
+                            {
+                                title: 'Periksa pegawai & periode',
+                                description:
+                                    'Pegawai, grade, dan periode terkunci dari baris payroll.',
+                            },
+                            {
+                                title: 'Isi nominal penyesuaian',
+                                description:
+                                    'Nilai positif menambah net, nilai negatif memotong net pegawai.',
+                            },
+                            {
+                                title: 'Tulis alasan & simpan',
+                                description:
+                                    'Alasan wajib agar perubahan mudah diaudit Direksi.',
+                            },
+                        ]}
+                        note="Penyesuaian hanya bisa dilakukan saat payroll DRAF. Net dan hutang bawa dihitung ulang server setelah disimpan."
+                    />
+
+                    <FormSection
+                        step={1}
+                        title="Pegawai & Periode"
+                        description="Data diambil dari baris payroll dan tidak dapat diubah di sini."
                     >
-                        <input
-                            id="payroll-adjustment-amount"
-                            type="number"
-                            step="0.01"
-                            className="input num"
-                            value={adjustForm.data.adjustment_amount}
-                            onChange={(event) =>
-                                adjustForm.setData(
-                                    'adjustment_amount',
-                                    event.target.value,
-                                )
-                            }
-                        />
-                    </Field>
-                    <Field
-                        label="Alasan penyesuaian"
-                        htmlFor="payroll-adjustment-note"
-                        error={adjustForm.errors.adjustment_note}
+                        <div className="grid gap-3 sm:grid-cols-2">
+                            <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-3.5">
+                                <p className="t-muted text-[10px] font-semibold uppercase tracking-wide">
+                                    Pegawai
+                                </p>
+                                <p className="t-strong mt-1 truncate text-sm font-bold">
+                                    {adjustingItem?.employee ?? '-'}
+                                </p>
+                                <p className="t-muted num mt-0.5 text-[11px]">
+                                    {adjustingItem?.nip ?? '—'} ·{' '}
+                                    {adjustingItem?.division ?? 'Tanpa divisi'}
+                                </p>
+                                <span className="chip chip-neutral mt-2 inline-flex text-[10px]">
+                                    Dari baris payroll
+                                </span>
+                            </div>
+                            <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-3.5">
+                                <p className="t-muted text-[10px] font-semibold uppercase tracking-wide">
+                                    Periode & grade
+                                </p>
+                                <p className="t-strong mt-1 text-sm font-bold">
+                                    {shortDate(payroll.period_start)} –{' '}
+                                    {shortDate(payroll.period_end)}
+                                </p>
+                                <p className="t-muted num mt-0.5 text-[11px]">
+                                    {adjustingItem?.salary_level ?? '—'} ·{' '}
+                                    {adjustingItem?.attendance_days ?? 0} hari
+                                    hadir
+                                </p>
+                                <span className="chip chip-ok mt-2 inline-flex text-[10px]">
+                                    Payroll Draf
+                                </span>
+                            </div>
+                        </div>
+
+                        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] px-3.5 py-3">
+                            <span className="t-muted text-[11px]">
+                                Net gaji saat ini
+                            </span>
+                            <span className="t-strong num text-sm font-bold">
+                                {adjustingItem
+                                    ? rupiah(adjustingItem.net_salary)
+                                    : '—'}
+                            </span>
+                        </div>
+                    </FormSection>
+
+                    <FormSection
+                        step={2}
+                        title="Nominal Penyesuaian"
+                        description="Gunakan nilai positif untuk tambahan dan negatif untuk potongan."
                     >
-                        <textarea
-                            id="payroll-adjustment-note"
-                            rows={3}
-                            className="input"
-                            value={adjustForm.data.adjustment_note}
-                            onChange={(event) =>
-                                adjustForm.setData(
-                                    'adjustment_note',
-                                    event.target.value,
-                                )
-                            }
-                        />
-                    </Field>
+                        <div className="grid gap-4 md:grid-cols-12">
+                            <div className="md:col-span-6">
+                                <Field
+                                    label="Nominal penyesuaian"
+                                    htmlFor="payroll-adjustment-amount"
+                                    required
+                                    error={adjustForm.errors.adjustment_amount}
+                                    hint="Contoh: 150000 untuk bonus, -150000 untuk potongan."
+                                >
+                                    <div className="flex items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] px-3.5 py-2.5 transition-colors focus-within:border-[var(--brand)] focus-within:bg-[var(--surface)]">
+                                        <span className="t-muted num shrink-0 text-xs font-semibold">
+                                            Rp
+                                        </span>
+                                        <input
+                                            id="payroll-adjustment-amount"
+                                            type="number"
+                                            step="0.01"
+                                            value={
+                                                adjustForm.data
+                                                    .adjustment_amount
+                                            }
+                                            onChange={(event) => {
+                                                adjustForm.setData(
+                                                    'adjustment_amount',
+                                                    event.target.value,
+                                                );
+                                                setAdjustError(null);
+                                            }}
+                                            placeholder="0"
+                                            style={{ boxShadow: 'none' }}
+                                            className="num min-w-0 flex-1 border-0 bg-transparent p-0 text-sm font-bold outline-none placeholder:text-[var(--text-3)]"
+                                        />
+                                        <span className="chip chip-neutral shrink-0 text-[10px]">
+                                            Rupiah
+                                        </span>
+                                    </div>
+                                </Field>
+                            </div>
+
+                            <div className="md:col-span-6">
+                                <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-3.5">
+                                    <p className="t-muted text-[10px] font-semibold uppercase tracking-wide">
+                                        Net setelah penyesuaian
+                                    </p>
+                                    <p
+                                        className="display num mt-1 text-lg font-bold"
+                                        style={{
+                                            color:
+                                                adjustPreview &&
+                                                adjustPreview.nextNet < 0
+                                                    ? 'var(--bad)'
+                                                    : 'var(--text)',
+                                        }}
+                                    >
+                                        {adjustPreview
+                                            ? rupiah(adjustPreview.nextNet)
+                                            : '—'}
+                                    </p>
+                                    <p className="t-muted mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px]">
+                                        <span>Selisih dari net saat ini:</span>
+                                        <span
+                                            className="num font-semibold"
+                                            style={{
+                                                color:
+                                                    adjustPreview &&
+                                                    adjustPreview.delta < 0
+                                                        ? 'var(--bad)'
+                                                        : 'var(--ok)',
+                                            }}
+                                        >
+                                            {adjustPreview
+                                                ? rupiah(adjustPreview.delta)
+                                                : '—'}
+                                        </span>
+                                    </p>
+                                    {adjustPreview &&
+                                        adjustPreview.savedAdjustment !== 0 && (
+                                            <p className="t-muted mt-1 text-[10px]">
+                                                Penyesuaian tersimpan:{' '}
+                                                {rupiah(
+                                                    adjustPreview.savedAdjustment,
+                                                )}{' '}
+                                                (diganti dengan nilai baru).
+                                            </p>
+                                        )}
+                                    {adjustPreview &&
+                                        adjustPreview.carryForward > 0 && (
+                                            <p
+                                                className="mt-1 text-[10px] font-medium"
+                                                style={{ color: 'var(--bad)' }}
+                                            >
+                                                Gaji minus:{' '}
+                                                {rupiah(
+                                                    adjustPreview.carryForward,
+                                                )}{' '}
+                                                menjadi hutang bawa ke periode
+                                                berikutnya.
+                                            </p>
+                                        )}
+                                </div>
+                            </div>
+                        </div>
+                    </FormSection>
+
+                    <FormSection
+                        step={3}
+                        title="Alasan"
+                        description="Jelaskan dasar penyesuaian agar mudah diaudit."
+                        accent
+                    >
+                        <Field
+                            label="Alasan penyesuaian"
+                            htmlFor="payroll-adjustment-note"
+                            required
+                            error={adjustForm.errors.adjustment_note}
+                            hint="Maksimal 255 karakter. Contoh: koreksi lembur 3 jam yang belum masuk."
+                        >
+                            <textarea
+                                id="payroll-adjustment-note"
+                                rows={3}
+                                className="input"
+                                placeholder="Tulis alasan penyesuaian, mis. bonus borongan yang belum terhitung…"
+                                value={adjustForm.data.adjustment_note}
+                                onChange={(event) => {
+                                    adjustForm.setData(
+                                        'adjustment_note',
+                                        event.target.value,
+                                    );
+                                    setAdjustError(null);
+                                }}
+                            />
+                        </Field>
+                    </FormSection>
+
+                    <div className="t-muted flex items-start gap-2 text-[11px]">
+                        <Clock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                        Penyesuaian direkap ulang ke total net payroll setelah
+                        disimpan dan tercatat di audit trail.
+                    </div>
                 </div>
             </FormDialog>
+
+            <ConfirmDialog
+                open={confirmAction === 'submit'}
+                title="Ajukan payroll ke Direksi?"
+                description={`${payroll.items.length} pegawai pada periode ${shortDate(payroll.period_start)} – ${shortDate(payroll.period_end)} akan dikirim untuk approval.`}
+                confirmLabel="Ajukan ke Direksi"
+                processing={processing === 'submit'}
+                onConfirm={submit}
+                onClose={() => setConfirmAction(null)}
+            >
+                <ul className="t-muted space-y-1 text-[11px] leading-relaxed">
+                    <li>
+                        Nominal masih bisa disesuaikan sampai Direksi
+                        menyetujui; setelah disetujui periode terkunci.
+                    </li>
+                    <li>
+                        Direksi menerima notifikasi dan dapat menyetujui atau
+                        menolak dengan alasan.
+                    </li>
+                    <li>
+                        Slip PDF baru dapat diunduh setelah payroll disetujui.
+                    </li>
+                </ul>
+            </ConfirmDialog>
 
             <ConfirmDialog
                 open={confirmAction === 'approve'}

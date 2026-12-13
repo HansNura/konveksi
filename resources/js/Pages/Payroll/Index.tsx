@@ -1,15 +1,16 @@
 import ChartLine from '@/Components/ui/ChartLine';
 import CountUp from '@/Components/ui/CountUp';
-import DatePicker from '@/Components/ui/DatePicker';
+import DateRangePicker from '@/Components/ui/DateRangePicker';
 import EmptyState from '@/Components/ui/EmptyState';
-import Field from '@/Components/ui/Field';
 import FilterBar, {
-    FilterDate,
     FilterReset,
     FilterSelect,
 } from '@/Components/ui/FilterBar';
 import FilterCard, { type FilterChip } from '@/Components/ui/FilterCard';
 import FormDialog from '@/Components/ui/FormDialog';
+import FormErrorSummary from '@/Components/ui/FormErrorSummary';
+import FormGuide from '@/Components/ui/FormGuide';
+import FormSection from '@/Components/ui/FormSection';
 import PageHeader from '@/Components/ui/PageHeader';
 import PageTabs from '@/Components/ui/PageTabs';
 import StatCard from '@/Components/ui/StatCard';
@@ -22,10 +23,13 @@ import { payrollStatus } from '@/lib/payrollStatus';
 import { usePagination } from '@/lib/usePagination';
 import { Head, Link, useForm } from '@inertiajs/react';
 import {
+    AlertTriangle,
     Calculator,
+    CalendarDays,
     FileText,
     Settings,
     ShieldCheck,
+    Users,
     Wallet,
 } from 'lucide-react';
 import { FormEvent, useMemo, useState } from 'react';
@@ -42,40 +46,23 @@ type Row = {
     status: string;
 };
 
-type FormErrors = Record<string, string | undefined>;
-
-const GENERATE_FIELDS = ['period_start', 'period_end'];
+const BLOCKING_STATUSES = ['SUBMITTED_FOR_APPROVAL', 'APPROVED', 'PAID'];
 
 /**
- * Menampilkan error server yang belum dirender oleh Field, mis. key
- * `idempotency` atau pesan global lain.
+ * Jumlah hari kalender pada rentang periode, termasuk Sabtu dan Minggu.
+ * `null` berarti rentang belum lengkap atau terbalik.
  */
-function UnseenErrors({
-    errors,
-    seen,
-}: {
-    errors: FormErrors;
-    seen: string[];
-}) {
-    const rest = Object.entries(errors).filter(([key]) => !seen.includes(key));
+function dayCount(start: string, end: string): number | null {
+    if (!start || !end) return null;
 
-    if (rest.length === 0) return null;
+    const from = new Date(`${start}T00:00:00`).getTime();
+    const to = new Date(`${end}T00:00:00`).getTime();
 
-    return (
-        <div
-            className="mt-3 space-y-1 rounded-2xl border px-4 py-3 text-xs"
-            style={{
-                borderColor: 'color-mix(in srgb, var(--bad) 35%, transparent)',
-                background: 'var(--bad-bg)',
-                color: 'var(--bad)',
-            }}
-            role="alert"
-        >
-            {rest.map(([key, error]) => (
-                <p key={key}>{error}</p>
-            ))}
-        </div>
-    );
+    if (Number.isNaN(from) || Number.isNaN(to)) return null;
+
+    const diff = Math.round((to - from) / 86400000);
+
+    return diff < 0 ? null : diff + 1;
 }
 
 export default function PayrollIndex({
@@ -88,6 +75,7 @@ export default function PayrollIndex({
     canGenerate: boolean;
 }) {
     const [generateOpen, setGenerateOpen] = useState(false);
+    const [formError, setFormError] = useState<string | null>(null);
     const [query, setQuery] = useState('');
     const [statusFilter, setStatusFilter] = useState('');
     const [dateFrom, setDateFrom] = useState('');
@@ -98,21 +86,6 @@ export default function PayrollIndex({
         period_end: today(),
     });
 
-    const closeGenerate = () => {
-        setGenerateOpen(false);
-        form.reset();
-    };
-
-    const submit = (event: FormEvent) => {
-        event.preventDefault();
-        form.post(route('payroll.generate'), {
-            onSuccess: () => {
-                setGenerateOpen(false);
-                form.reset();
-            },
-        });
-    };
-
     const latest = payrolls[0];
     const submitted = payrolls.filter(
         (payroll) => payroll.status === 'SUBMITTED_FOR_APPROVAL',
@@ -120,6 +93,80 @@ export default function PayrollIndex({
     const drafts = payrolls.filter(
         (payroll) => payroll.status === 'DRAFT',
     ).length;
+
+    const periodDays = dayCount(form.data.period_start, form.data.period_end);
+    const overlapping = payrolls.filter(
+        (payroll) =>
+            periodDays !== null &&
+            payroll.period_start <= form.data.period_end &&
+            payroll.period_end >= form.data.period_start,
+    );
+    const blockingOverlaps = overlapping.filter((payroll) =>
+        BLOCKING_STATUSES.includes(payroll.status),
+    );
+    const draftOverlap = overlapping.find(
+        (payroll) => payroll.status === 'DRAFT',
+    );
+    const employeeEstimate = draftOverlap
+        ? {
+              count: draftOverlap.employees,
+              source: `draf ${draftOverlap.number} yang akan dihitung ulang`,
+          }
+        : latest
+          ? {
+                count: latest.employees,
+                source: `payroll terakhir ${latest.number}`,
+            }
+          : null;
+
+    const openGenerate = () => {
+        setFormError(null);
+        setGenerateOpen(true);
+    };
+
+    const closeGenerate = () => {
+        setGenerateOpen(false);
+        setFormError(null);
+        form.reset();
+    };
+
+    const submit = (event: FormEvent) => {
+        event.preventDefault();
+
+        if (!form.data.period_start || !form.data.period_end) {
+            setFormError(
+                'Lengkapi tanggal periode mulai dan periode selesai terlebih dahulu.',
+            );
+            return;
+        }
+
+        if (form.data.period_end < form.data.period_start) {
+            setFormError(
+                'Periode selesai tidak boleh lebih awal dari periode mulai. Pilih tanggal setelah atau sama dengan periode mulai.',
+            );
+            return;
+        }
+
+        if (blockingOverlaps.length > 0) {
+            setFormError(
+                `Rentang ini bertabrakan dengan ${blockingOverlaps
+                    .map((payroll) => payroll.number)
+                    .join(
+                        ', ',
+                    )} yang sudah diajukan atau disetujui. Pilih rentang tanggal lain.`,
+            );
+            return;
+        }
+
+        setFormError(null);
+        form.post(route('payroll.generate'), {
+            onSuccess: () => {
+                setGenerateOpen(false);
+                setFormError(null);
+                form.reset();
+            },
+        });
+    };
     const debouncedQuery = useDebouncedValue(query);
     const filtered = useMemo(() => {
         const needle = debouncedQuery.trim().toLowerCase();
@@ -216,7 +263,7 @@ export default function PayrollIndex({
                             <button
                                 type="button"
                                 className="btn btn-ink btn-sm"
-                                onClick={() => setGenerateOpen(true)}
+                                onClick={openGenerate}
                             >
                                 <Calculator className="h-3.5 w-3.5" />
                                 Hitung Draf
@@ -374,7 +421,7 @@ export default function PayrollIndex({
                 emptyText="Menampilkan seluruh periode payroll."
             >
                 <FilterBar
-                    columns={4}
+                    columns={3}
                     action={
                         <FilterReset
                             onClick={resetFilters}
@@ -403,15 +450,14 @@ export default function PayrollIndex({
                             { value: 'PAID', label: 'Dibayar' },
                         ]}
                     />
-                    <FilterDate
-                        label="Periode mulai"
-                        value={dateFrom}
-                        onChange={setDateFrom}
-                    />
-                    <FilterDate
-                        label="Periode sampai"
-                        value={dateTo}
-                        onChange={setDateTo}
+                    <DateRangePicker
+                        label="Rentang periode payroll"
+                        value={{ start: dateFrom, end: dateTo }}
+                        onChange={({ start, end }) => {
+                            setDateFrom(start);
+                            setDateTo(end);
+                        }}
+                        fullWidth
                     />
                 </FilterBar>
             </FilterCard>
@@ -533,44 +579,197 @@ export default function PayrollIndex({
             {canGenerate && (
                 <FormDialog
                     open={generateOpen}
+                    size="form"
                     title="Hitung Draf Payroll"
-                    description="Pilih rentang periode, draf dihitung dari presensi, SPK, dan kasbon."
+                    description="Tetapkan rentang periode; draf dihitung dari presensi, SPK borongan, dan kasbon."
                     submitLabel="Hitung Draf"
                     processing={form.processing}
                     onClose={closeGenerate}
                     onSubmit={submit}
+                    headerExtra={
+                        <div className="hidden items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] px-3 py-1.5 md:flex">
+                            <span className="grid h-8 w-8 place-items-center rounded-full bg-gradient-to-br from-[var(--brand-2)] to-[var(--brand)] text-white">
+                                <CalendarDays className="h-4 w-4" />
+                            </span>
+                            <span>
+                                <span className="t-muted block text-[9px] font-semibold uppercase tracking-wide">
+                                    Panjang Periode
+                                </span>
+                                <span className="t-strong num block text-xs font-bold">
+                                    {periodDays === null
+                                        ? '—'
+                                        : `${periodDays} hari`}
+                                </span>
+                            </span>
+                        </div>
+                    }
+                    footerNote={
+                        <span className="flex items-start gap-1.5">
+                            <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                            Anti-duplikat: rentang yang sudah punya draf akan
+                            dihitung ulang (item lama diganti), bukan ditambah
+                            menjadi draf baru.
+                        </span>
+                    }
                 >
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        <Field
-                            label="Periode mulai"
-                            error={form.errors.period_start}
+                    <div className="space-y-4 sm:space-y-5">
+                        <FormErrorSummary
+                            errors={[
+                                ...Object.values(form.errors),
+                                ...(formError ? [formError] : []),
+                            ]}
+                            title="Draf payroll belum dapat dihitung"
+                            description="Perbaiki isian bertanda di bawah, lalu tekan Hitung Draf lagi."
+                        />
+
+                        <FormGuide
+                            title="Panduan singkat"
+                            description="Tiga langkah, selesai. Bagian bertanda * wajib diisi."
+                            steps={[
+                                {
+                                    title: 'Tentukan rentang periode',
+                                    description:
+                                        'Satu rentang menetapkan tanggal mulai dan tanggal selesai yang dihitung ke gaji pegawai.',
+                                },
+                                {
+                                    title: 'Periksa urutan tanggal',
+                                    description:
+                                        'Tanggal selesai harus sama atau setelah tanggal mulai. Satu periode umumnya satu bulan.',
+                                },
+                                {
+                                    title: 'Periksa ringkasan & hitung',
+                                    description:
+                                        'Pastikan jumlah hari dan perkiraan pegawai terdampak sudah benar.',
+                                },
+                            ]}
+                            note="Hari kerja tanpa catatan presensi dihitung Alpa dan menambah potongan. Periode yang sudah diajukan, disetujui, atau dibayar tidak dapat dihitung ulang; pilih rentang lain."
+                        />
+
+                        <FormSection
+                            step={1}
+                            title="Periode Penggajian"
+                            description="Pilih rentang tanggal yang dihitung ke gaji. Tanggal mulai dan tanggal selesai wajib diisi."
                         >
-                            <DatePicker
-                                label="Periode mulai"
-                                value={form.data.period_start}
-                                onChange={(value) =>
-                                    form.setData('period_start', value)
-                                }
+                            <DateRangePicker
+                                label="Rentang periode penggajian"
+                                value={{
+                                    start: form.data.period_start,
+                                    end: form.data.period_end,
+                                }}
+                                onChange={({ start, end }) => {
+                                    form.setData('period_start', start);
+                                    form.setData('period_end', end);
+                                    setFormError(null);
+                                }}
                                 fullWidth
-                                showLabel={false}
+                                required
+                                error={Boolean(
+                                    form.errors.period_start ??
+                                    form.errors.period_end,
+                                )}
                             />
-                        </Field>
-                        <Field
-                            label="Periode selesai"
-                            error={form.errors.period_end}
+
+                            <div className="t-muted mt-3 flex items-start gap-2 text-[11px]">
+                                <CalendarDays className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                                <span>
+                                    {periodDays === null
+                                        ? 'Periode belum valid — periksa urutan tanggal.'
+                                        : `Rentang terpilih ${shortDate(form.data.period_start)} – ${shortDate(form.data.period_end)} (${periodDays} hari kalender).`}
+                                </span>
+                            </div>
+                        </FormSection>
+
+                        <FormSection
+                            step={2}
+                            title="Ringkasan Perhitungan"
+                            description="Periksa dampak rentang ini sebelum draf dihitung."
                         >
-                            <DatePicker
-                                label="Periode selesai"
-                                value={form.data.period_end}
-                                onChange={(value) =>
-                                    form.setData('period_end', value)
-                                }
-                                fullWidth
-                                showLabel={false}
-                            />
-                        </Field>
+                            <div className="grid gap-3 sm:grid-cols-2">
+                                <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-3.5">
+                                    <p className="t-muted text-[10px] font-semibold uppercase tracking-wide">
+                                        Hari dalam periode
+                                    </p>
+                                    <p className="display num t-strong mt-1 text-xl font-bold">
+                                        {periodDays === null
+                                            ? '—'
+                                            : `${periodDays} hari`}
+                                    </p>
+                                    <p className="t-muted mt-0.5 text-[10px]">
+                                        Termasuk Sabtu dan Minggu.
+                                    </p>
+                                </div>
+                                <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-3.5">
+                                    <p className="t-muted text-[10px] font-semibold uppercase tracking-wide">
+                                        Estimasi pegawai terdampak
+                                    </p>
+                                    <p className="display num t-strong mt-1 text-xl font-bold">
+                                        {employeeEstimate
+                                            ? `${employeeEstimate.count} pegawai`
+                                            : 'Belum ada data'}
+                                    </p>
+                                    <p className="t-muted mt-0.5 text-[10px]">
+                                        {employeeEstimate
+                                            ? `Perkiraan dari ${employeeEstimate.source}.`
+                                            : 'Belum ada payroll sebelumnya. Hitung draf pertama akan memakai seluruh pegawai aktif.'}
+                                    </p>
+                                </div>
+                            </div>
+
+                            {blockingOverlaps.length > 0 ? (
+                                <div
+                                    className="mt-3 flex items-start gap-2.5 rounded-2xl border border-[color-mix(in_srgb,var(--bad)_35%,transparent)] bg-[var(--bad-bg)] px-3.5 py-3 text-[11px] text-[var(--bad)]"
+                                    role="alert"
+                                >
+                                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                                    <span>
+                                        Rentang ini bertabrakan dengan{' '}
+                                        <strong>
+                                            {blockingOverlaps
+                                                .map(
+                                                    (payroll) => payroll.number,
+                                                )
+                                                .join(', ')}
+                                        </strong>{' '}
+                                        yang sudah diajukan atau disetujui.
+                                        Pilih rentang tanggal lain.
+                                    </span>
+                                </div>
+                            ) : draftOverlap ? (
+                                <div className="mt-3 flex items-start gap-2.5 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] px-3.5 py-3 text-[11px]">
+                                    <Users className="t-muted mt-0.5 h-4 w-4 shrink-0" />
+                                    <span className="t-muted">
+                                        Draf{' '}
+                                        <strong className="t-strong">
+                                            {draftOverlap.number}
+                                        </strong>{' '}
+                                        pada rentang ini akan dihitung ulang —
+                                        rincian gaji lamanya diganti, bukan
+                                        ditambah.
+                                    </span>
+                                </div>
+                            ) : null}
+
+                            <div className="mt-3 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-3.5">
+                                <p className="t-strong flex items-center gap-1.5 text-[11px] font-semibold">
+                                    <FileText className="h-3.5 w-3.5" />
+                                    Hasil: draf berstatus DRAF
+                                </p>
+                                <p className="t-muted mt-1 text-[11px] leading-relaxed">
+                                    Gaji tiap pegawai masih bisa disesuaikan per
+                                    baris dan belum masuk slip. Slip baru
+                                    tersedia setelah draf diajukan ke Direksi
+                                    dan disetujui, dan pada tahap itu periode
+                                    terkunci.
+                                </p>
+                            </div>
+                        </FormSection>
+
+                        <div className="t-muted flex items-start gap-2 text-[11px]">
+                            <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                            Perhitungan akhir dilakukan server setelah tombol
+                            Hitung Draf ditekan.
+                        </div>
                     </div>
-                    <UnseenErrors errors={form.errors} seen={GENERATE_FIELDS} />
                 </FormDialog>
             )}
         </AuthenticatedLayout>

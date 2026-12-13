@@ -9,15 +9,21 @@ import FilterBar, {
 } from '@/Components/ui/FilterBar';
 import FilterCard, { type FilterChip } from '@/Components/ui/FilterCard';
 import FormDialog from '@/Components/ui/FormDialog';
+import FormErrorSummary from '@/Components/ui/FormErrorSummary';
+import FormGuide from '@/Components/ui/FormGuide';
+import FormSection from '@/Components/ui/FormSection';
 import KpiGrid from '@/Components/ui/KpiGrid';
 import PageHeader from '@/Components/ui/PageHeader';
+import SearchableSelect, {
+    type SearchableSelectOption,
+} from '@/Components/ui/SearchableSelect';
 import SectionHeader from '@/Components/ui/SectionHeader';
 import StatCard from '@/Components/ui/StatCard';
 import TablePagination from '@/Components/ui/TablePagination';
 import TableSearch, { useDebouncedValue } from '@/Components/ui/TableSearch';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { today } from '@/lib/date';
-import { compactRupiah } from '@/lib/format';
+import { compactRupiah, rupiah } from '@/lib/format';
 import { usePagination } from '@/lib/usePagination';
 import { Head, useForm } from '@inertiajs/react';
 import { BarChart3, Coins, Plus } from 'lucide-react';
@@ -34,52 +40,36 @@ type Rate = {
     effective_date: string;
     is_active: boolean;
 };
-type Item = { id: number; sku: string; name: string };
+type Item = {
+    id: number;
+    sku: string;
+    name: string;
+    category?: { name: string } | null;
+};
 
-type FormErrors = Record<string, string | undefined>;
-
-// `is_active` sengaja tidak didaftarkan agar errornya tampil di banner
-// (checkbox hanya punya aria-invalid, tanpa slot pesan).
-const RATE_FIELDS = [
-    'name',
-    'operation',
-    'item_id',
-    'size',
-    'effective_date',
-    'rate_per_pcs',
-    'reject_deduction_rate',
+const monthNames = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'Mei',
+    'Jun',
+    'Jul',
+    'Agu',
+    'Sep',
+    'Okt',
+    'Nov',
+    'Des',
 ];
 
-/**
- * Menampilkan error server yang belum dirender oleh Field, mis. key
- * `idempotency` atau pesan global lain.
- */
-function UnseenErrors({
-    errors,
-    seen,
-}: {
-    errors: FormErrors;
-    seen: string[];
-}) {
-    const rest = Object.entries(errors).filter(([key]) => !seen.includes(key));
+function readableDate(value?: string): string {
+    if (!value) return 'Belum dipilih';
 
-    if (rest.length === 0) return null;
+    const match = value.match(/^(\d{4})-(\d{2})-(\d{2})/);
 
-    return (
-        <div
-            className="mb-3 space-y-1 rounded-2xl border px-4 py-3 text-xs"
-            style={{
-                borderColor: 'color-mix(in srgb, var(--bad) 35%, transparent)',
-                background: 'var(--bad-bg)',
-                color: 'var(--bad)',
-            }}
-            role="alert"
-        >
-            {rest.map(([key, error]) => (
-                <p key={key}>{error}</p>
-            ))}
-        </div>
-    );
+    if (!match) return value;
+
+    return `${Number(match[3])} ${monthNames[Number(match[2]) - 1]} ${match[1]}`;
 }
 
 export default function PieceRatesIndex({
@@ -95,6 +85,7 @@ export default function PieceRatesIndex({
 }) {
     const [editing, setEditing] = useState<Rate | null>(null);
     const [formOpen, setFormOpen] = useState(false);
+    const [formError, setFormError] = useState<string | null>(null);
     const [query, setQuery] = useState('');
     const [operationFilter, setOperationFilter] = useState('');
     const [itemFilter, setItemFilter] = useState('');
@@ -214,13 +205,92 @@ export default function PieceRatesIndex({
     const closeForm = () => {
         setFormOpen(false);
         setEditing(null);
+        setFormError(null);
         form.reset();
     };
 
+    const selectedItem = items.find(
+        (item) => String(item.id) === form.data.item_id,
+    );
+    const modelLabel = selectedItem
+        ? `${selectedItem.sku} · ${selectedItem.name}`
+        : 'Semua model';
+
+    const itemOptions: SearchableSelectOption[] = useMemo(
+        () => [
+            {
+                value: '',
+                label: 'Semua model',
+                description: 'Tarif berlaku untuk seluruh model barang',
+            },
+            ...items.map((item) => ({
+                value: String(item.id),
+                label: item.name,
+                description: `SKU ${item.sku}`,
+                group: item.category?.name ?? 'Tanpa kategori',
+            })),
+        ],
+        [items],
+    );
+
     const submit = (event: FormEvent) => {
         event.preventDefault();
+
+        if (!form.data.name.trim()) {
+            setFormError(
+                'Nama tarif wajib diisi, misalnya Jahit Kemeja Ukuran L.',
+            );
+            return;
+        }
+
+        if (!form.data.operation) {
+            setFormError('Pilih operasi produksi terlebih dahulu.');
+            return;
+        }
+
+        const rate = Number(form.data.rate_per_pcs);
+
+        if (form.data.rate_per_pcs.trim() === '' || Number.isNaN(rate)) {
+            setFormError('Tarif per pcs wajib diisi.');
+            return;
+        }
+
+        if (rate <= 0) {
+            setFormError(
+                'Tarif per pcs harus lebih dari 0 agar upah borongan dapat dihitung.',
+            );
+            return;
+        }
+
+        const reject = Number(form.data.reject_deduction_rate);
+
+        if (
+            form.data.reject_deduction_rate.trim() === '' ||
+            Number.isNaN(reject)
+        ) {
+            setFormError(
+                'Potongan reject wajib diisi. Isi 0 bila tidak ada potongan.',
+            );
+            return;
+        }
+
+        if (reject < 0) {
+            setFormError(
+                'Potongan reject tidak boleh negatif. Isi 0 bila tidak ada potongan.',
+            );
+            return;
+        }
+
+        if (!form.data.effective_date) {
+            setFormError('Tentukan tanggal efektif tarif.');
+            return;
+        }
+
+        setFormError(null);
+
         if (editing) {
             form.put(route('piece-rates.update', editing.id), {
+                preserveScroll: true,
                 onSuccess: () => {
                     setEditing(null);
                     form.reset();
@@ -229,6 +299,7 @@ export default function PieceRatesIndex({
             });
         } else {
             form.post(route('piece-rates.store'), {
+                preserveScroll: true,
                 onSuccess: () => {
                     form.reset('name', 'rate_per_pcs');
                     closeForm();
@@ -239,6 +310,7 @@ export default function PieceRatesIndex({
 
     const startEdit = (rate: Rate) => {
         setEditing(rate);
+        setFormError(null);
         form.setData({
             name: rate.name,
             operation: rate.operation,
@@ -254,6 +326,7 @@ export default function PieceRatesIndex({
 
     const openCreate = () => {
         setEditing(null);
+        setFormError(null);
         form.reset();
         setFormOpen(true);
     };
@@ -490,195 +563,405 @@ export default function PieceRatesIndex({
             {canManage && (
                 <FormDialog
                     open={formOpen}
-                    title={editing ? 'Ubah Tarif' : 'Tambah Tarif'}
-                    description="Tarif per potong untuk satu operasi produksi."
-                    submitLabel={editing ? 'Simpan perubahan' : 'Simpan'}
+                    size="form"
+                    title={
+                        editing
+                            ? 'Form Ubah Tarif Borongan'
+                            : 'Form Tarif Borongan Baru'
+                    }
+                    description="Tetapkan tarif per potong untuk satu operasi, model, dan ukuran."
+                    submitLabel={
+                        editing ? 'Simpan Perubahan Tarif' : 'Simpan Tarif'
+                    }
                     processing={form.processing}
-                    size="lg"
                     onClose={closeForm}
                     onSubmit={submit}
+                    headerExtra={
+                        <div className="hidden items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] px-3 py-1.5 md:flex">
+                            <span className="grid h-8 w-8 place-items-center rounded-full bg-gradient-to-br from-[var(--brand-2)] to-[var(--brand)] text-white">
+                                <Coins className="h-4 w-4" />
+                            </span>
+                            <span>
+                                <span className="t-muted block text-[9px] font-semibold uppercase tracking-wide">
+                                    Tarif / pcs
+                                </span>
+                                <span className="t-strong num block text-xs font-bold">
+                                    {rupiah(
+                                        Number(form.data.rate_per_pcs) || 0,
+                                    )}
+                                </span>
+                            </span>
+                        </div>
+                    }
+                    footerNote={
+                        <span className="flex items-center gap-1.5">
+                            <Coins className="h-3.5 w-3.5 shrink-0" />
+                            Konteks tarif: {form.data.operation} · {modelLabel}{' '}
+                            · Ukuran {form.data.size || 'semua'}
+                        </span>
+                    }
                 >
-                    <UnseenErrors errors={form.errors} seen={RATE_FIELDS} />
-                    <div className="grid gap-3 sm:grid-cols-2">
-                        <Field
-                            label="Nama Tarif"
-                            htmlFor="rate-name"
-                            error={form.errors.name}
-                            className="sm:col-span-2"
-                        >
-                            <input
-                                id="rate-name"
-                                className="input"
-                                value={form.data.name}
-                                aria-invalid={!!form.errors.name}
-                                aria-describedby={
-                                    form.errors.name
-                                        ? 'rate-name-error'
-                                        : undefined
-                                }
-                                onChange={(e) =>
-                                    form.setData('name', e.target.value)
-                                }
+                    <div className="space-y-4 sm:space-y-5">
+                        {formError && (
+                            <FormErrorSummary
+                                errors={[formError]}
+                                title="Tarif belum dapat disimpan"
                             />
-                        </Field>
+                        )}
 
-                        <Field
-                            label="Operasi"
-                            htmlFor="rate-operation"
-                            error={form.errors.operation}
-                            className="sm:col-span-2"
+                        <FormErrorSummary
+                            errors={form.errors}
+                            title="Periksa isian tarif borongan"
+                        />
+
+                        <FormGuide
+                            title="Panduan singkat"
+                            description="Ikuti empat langkah berikut. Bagian bertanda * wajib diisi."
+                            steps={[
+                                {
+                                    title: 'Tentukan nama, operasi & model',
+                                    description:
+                                        'Operasi dan model menentukan tarif mana yang dipakai saat mencatat hasil.',
+                                },
+                                {
+                                    title: 'Tentukan ukuran & tarif',
+                                    description:
+                                        'Tarif per potong dipakai menghitung upah borongan pegawai.',
+                                },
+                                {
+                                    title: 'Atur potongan reject',
+                                    description:
+                                        'Potongan dikurangkan untuk setiap pcs yang reject.',
+                                },
+                                {
+                                    title: 'Tetapkan masa berlaku & status',
+                                    description:
+                                        'Hanya tarif aktif yang dihitung ke payroll borongan.',
+                                },
+                            ]}
+                            note="Tarif disimpan per tanggal efektif. Tarif nonaktif tetap tersimpan sebagai riwayat tetapi tidak dipakai payroll."
+                        />
+
+                        <FormSection
+                            step={1}
+                            title="Operasi & Model"
+                            description="Tentukan pekerjaan dan model yang memakai tarif ini."
                         >
-                            <select
-                                id="rate-operation"
-                                className="select"
-                                value={form.data.operation}
-                                aria-invalid={!!form.errors.operation}
-                                aria-describedby={
-                                    form.errors.operation
-                                        ? 'rate-operation-error'
-                                        : undefined
-                                }
-                                onChange={(e) =>
-                                    form.setData('operation', e.target.value)
-                                }
-                            >
-                                {operations.map((operation) => (
-                                    <option key={operation} value={operation}>
-                                        {operation}
-                                    </option>
-                                ))}
-                            </select>
-                        </Field>
+                            <div className="grid gap-4 md:grid-cols-12">
+                                <div className="md:col-span-6">
+                                    <Field
+                                        label="Nama tarif"
+                                        htmlFor="rate-name"
+                                        required
+                                        error={form.errors.name}
+                                        hint="Nama ini dibaca mandor saat mencatat hasil kerja."
+                                    >
+                                        <input
+                                            id="rate-name"
+                                            className="input"
+                                            placeholder="cth. Jahit Kemeja L"
+                                            value={form.data.name}
+                                            aria-invalid={!!form.errors.name}
+                                            aria-describedby={
+                                                form.errors.name
+                                                    ? 'rate-name-error'
+                                                    : undefined
+                                            }
+                                            onChange={(e) =>
+                                                form.setData(
+                                                    'name',
+                                                    e.target.value,
+                                                )
+                                            }
+                                        />
+                                    </Field>
+                                </div>
+                                <div className="md:col-span-6">
+                                    <Field
+                                        label="Operasi"
+                                        htmlFor="rate-operation"
+                                        required
+                                        error={form.errors.operation}
+                                        hint="Potong, jahit, finishing, atau QC."
+                                    >
+                                        <select
+                                            id="rate-operation"
+                                            className="select"
+                                            value={form.data.operation}
+                                            aria-invalid={
+                                                !!form.errors.operation
+                                            }
+                                            aria-describedby={
+                                                form.errors.operation
+                                                    ? 'rate-operation-error'
+                                                    : undefined
+                                            }
+                                            onChange={(e) =>
+                                                form.setData(
+                                                    'operation',
+                                                    e.target.value,
+                                                )
+                                            }
+                                        >
+                                            {operations.map((operation) => (
+                                                <option
+                                                    key={operation}
+                                                    value={operation}
+                                                >
+                                                    {operation}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </Field>
+                                </div>
+                                <div className="md:col-span-6">
+                                    <Field
+                                        label="Model barang"
+                                        htmlFor="rate-item"
+                                        optional
+                                        error={form.errors.item_id}
+                                        hint="Kosongkan bila tarif berlaku untuk semua model."
+                                    >
+                                        <SearchableSelect
+                                            id="rate-item"
+                                            value={form.data.item_id}
+                                            onChange={(value) =>
+                                                form.setData('item_id', value)
+                                            }
+                                            options={itemOptions}
+                                            placeholder="Pilih model barang"
+                                            searchPlaceholder="Cari nama atau SKU model…"
+                                            emptyMessage="Model barang tidak ditemukan"
+                                            invalid={!!form.errors.item_id}
+                                            describedBy={
+                                                form.errors.item_id
+                                                    ? 'rate-item-error'
+                                                    : undefined
+                                            }
+                                        />
+                                    </Field>
+                                </div>
+                            </div>
+                        </FormSection>
 
-                        <Field
-                            label="Model"
-                            htmlFor="rate-item"
-                            error={form.errors.item_id}
-                            hint="Kosongkan untuk semua model."
-                            className="sm:col-span-2"
+                        <FormSection
+                            step={2}
+                            title="Ukuran & Tarif"
+                            description="Tentukan ukuran yang dicakup dan tarif per potong."
                         >
-                            <select
-                                id="rate-item"
-                                className="select"
-                                value={form.data.item_id}
-                                aria-invalid={!!form.errors.item_id}
-                                aria-describedby={
-                                    form.errors.item_id
-                                        ? 'rate-item-error'
-                                        : undefined
-                                }
-                                onChange={(e) =>
-                                    form.setData('item_id', e.target.value)
-                                }
-                            >
-                                <option value="">Semua model</option>
-                                {items.map((item) => (
-                                    <option key={item.id} value={item.id}>
-                                        {item.sku} · {item.name}
-                                    </option>
-                                ))}
-                            </select>
-                        </Field>
+                            <div className="grid gap-4 md:grid-cols-12">
+                                <div className="md:col-span-5">
+                                    <Field
+                                        label="Ukuran"
+                                        htmlFor="rate-size"
+                                        optional
+                                        error={form.errors.size}
+                                        hint="Contoh: S, M, L, XL. Kosongkan untuk semua ukuran."
+                                    >
+                                        <input
+                                            id="rate-size"
+                                            className="input uppercase"
+                                            maxLength={10}
+                                            placeholder="cth. L"
+                                            value={form.data.size}
+                                            aria-invalid={!!form.errors.size}
+                                            aria-describedby={
+                                                form.errors.size
+                                                    ? 'rate-size-error'
+                                                    : undefined
+                                            }
+                                            onChange={(e) =>
+                                                form.setData(
+                                                    'size',
+                                                    e.target.value,
+                                                )
+                                            }
+                                        />
+                                    </Field>
+                                </div>
+                                <div className="md:col-span-7">
+                                    <Field
+                                        label="Tarif per pcs (Rp)"
+                                        htmlFor="rate-per-pcs"
+                                        required
+                                        error={form.errors.rate_per_pcs}
+                                        hint="Harus lebih dari 0. Upah borongan = tarif × jumlah pcs lolos QC."
+                                    >
+                                        <input
+                                            id="rate-per-pcs"
+                                            type="number"
+                                            min="0"
+                                            inputMode="numeric"
+                                            className="input num"
+                                            placeholder="cth. 7500"
+                                            value={form.data.rate_per_pcs}
+                                            aria-invalid={
+                                                !!form.errors.rate_per_pcs
+                                            }
+                                            aria-describedby={
+                                                form.errors.rate_per_pcs
+                                                    ? 'rate-per-pcs-error'
+                                                    : undefined
+                                            }
+                                            onChange={(e) =>
+                                                form.setData(
+                                                    'rate_per_pcs',
+                                                    e.target.value,
+                                                )
+                                            }
+                                        />
+                                    </Field>
+                                </div>
+                            </div>
+                        </FormSection>
 
-                        <Field
-                            label="Ukuran"
-                            htmlFor="rate-size"
-                            error={form.errors.size}
-                            hint="Opsional, mis. S / M / L."
+                        <FormSection
+                            step={3}
+                            title="Potongan Reject"
+                            description="Tentukan potongan untuk setiap pcs yang reject."
                         >
-                            <input
-                                id="rate-size"
-                                className="input"
-                                value={form.data.size}
-                                aria-invalid={!!form.errors.size}
-                                aria-describedby={
-                                    form.errors.size
-                                        ? 'rate-size-error'
-                                        : undefined
-                                }
-                                onChange={(e) =>
-                                    form.setData('size', e.target.value)
-                                }
-                            />
-                        </Field>
+                            <div className="grid gap-4 md:grid-cols-12">
+                                <div className="md:col-span-7">
+                                    <Field
+                                        label="Potongan reject (Rp)"
+                                        htmlFor="rate-reject"
+                                        required
+                                        error={
+                                            form.errors.reject_deduction_rate
+                                        }
+                                        hint="Dipotong per pcs yang reject. Isi 0 bila tidak ada potongan."
+                                    >
+                                        <input
+                                            id="rate-reject"
+                                            type="number"
+                                            min="0"
+                                            inputMode="numeric"
+                                            className="input num"
+                                            placeholder="cth. 2500"
+                                            value={
+                                                form.data.reject_deduction_rate
+                                            }
+                                            aria-invalid={
+                                                !!form.errors
+                                                    .reject_deduction_rate
+                                            }
+                                            aria-describedby={
+                                                form.errors
+                                                    .reject_deduction_rate
+                                                    ? 'rate-reject-error'
+                                                    : undefined
+                                            }
+                                            onChange={(e) =>
+                                                form.setData(
+                                                    'reject_deduction_rate',
+                                                    e.target.value,
+                                                )
+                                            }
+                                        />
+                                    </Field>
+                                </div>
+                                <div className="md:col-span-5">
+                                    <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-3">
+                                        <p className="t-muted text-[10px] font-semibold uppercase tracking-wide">
+                                            Potongan per pcs reject
+                                        </p>
+                                        <p className="num t-strong mt-0.5 text-sm font-bold">
+                                            {rupiah(
+                                                Number(
+                                                    form.data
+                                                        .reject_deduction_rate,
+                                                ) || 0,
+                                            )}
+                                        </p>
+                                        <p className="t-muted mt-0.5 text-[10px] leading-relaxed">
+                                            Tidak boleh negatif. Nilai ini
+                                            mengurangi upah borongan saat ada
+                                            reject.
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+                        </FormSection>
 
-                        <Field
-                            label="Efektif"
-                            error={form.errors.effective_date}
+                        <FormSection
+                            step={4}
+                            title="Masa Berlaku & Status"
+                            description="Tentukan kapan tarif dipakai dan apakah masih aktif."
                         >
-                            <DatePicker
-                                label="Tanggal efektif tarif"
-                                value={form.data.effective_date}
-                                onChange={(value) =>
-                                    form.setData('effective_date', value)
-                                }
-                                fullWidth
-                                showLabel={false}
-                            />
-                        </Field>
-
-                        <Field
-                            label="Tarif per pcs (Rp)"
-                            htmlFor="rate-per-pcs"
-                            error={form.errors.rate_per_pcs}
-                        >
-                            <input
-                                id="rate-per-pcs"
-                                type="number"
-                                className="input num"
-                                value={form.data.rate_per_pcs}
-                                aria-invalid={!!form.errors.rate_per_pcs}
-                                aria-describedby={
-                                    form.errors.rate_per_pcs
-                                        ? 'rate-per-pcs-error'
-                                        : undefined
-                                }
-                                onChange={(e) =>
-                                    form.setData('rate_per_pcs', e.target.value)
-                                }
-                            />
-                        </Field>
-
-                        <Field
-                            label="Potongan reject (Rp)"
-                            htmlFor="rate-reject"
-                            error={form.errors.reject_deduction_rate}
-                            hint="Dipotong per pcs yang reject."
-                        >
-                            <input
-                                id="rate-reject"
-                                type="number"
-                                className="input num"
-                                value={form.data.reject_deduction_rate}
-                                aria-invalid={
-                                    !!form.errors.reject_deduction_rate
-                                }
-                                aria-describedby={
-                                    form.errors.reject_deduction_rate
-                                        ? 'rate-reject-error'
-                                        : undefined
-                                }
-                                onChange={(e) =>
-                                    form.setData(
-                                        'reject_deduction_rate',
-                                        e.target.value,
-                                    )
-                                }
-                            />
-                        </Field>
-
-                        <label className="t-body flex items-center gap-2 px-1 text-xs sm:col-span-2">
-                            <input
-                                type="checkbox"
-                                checked={form.data.is_active}
-                                aria-invalid={!!form.errors.is_active}
-                                onChange={(e) =>
-                                    form.setData('is_active', e.target.checked)
-                                }
-                            />
-                            Tarif aktif (hanya tarif aktif dipakai payroll
-                            borongan)
-                        </label>
+                            <div className="grid gap-4 md:grid-cols-12">
+                                <div className="md:col-span-5">
+                                    <Field
+                                        label="Tanggal efektif"
+                                        required
+                                        error={form.errors.effective_date}
+                                        hint="Format tampilan: 13 Des 2026."
+                                    >
+                                        <DatePicker
+                                            label="Tanggal efektif tarif"
+                                            value={form.data.effective_date}
+                                            onChange={(value) =>
+                                                form.setData(
+                                                    'effective_date',
+                                                    value,
+                                                )
+                                            }
+                                            fullWidth
+                                            showLabel={false}
+                                        />
+                                        <p className="t-muted mt-1.5 flex items-center justify-between px-1 text-[11px]">
+                                            <span>Berlaku mulai:</span>
+                                            <span className="num font-semibold">
+                                                {readableDate(
+                                                    form.data.effective_date,
+                                                )}
+                                            </span>
+                                        </p>
+                                    </Field>
+                                </div>
+                                <div className="md:col-span-7">
+                                    <p className="label mb-1.5 flex items-center gap-1.5">
+                                        <span>Status tarif</span>
+                                        <span
+                                            className="text-[var(--brand)]"
+                                            aria-hidden="true"
+                                        >
+                                            *
+                                        </span>
+                                    </p>
+                                    <label
+                                        htmlFor="rate-active"
+                                        className="flex cursor-pointer items-start gap-2.5 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-3.5 transition-colors hover:border-[var(--border-strong)]"
+                                    >
+                                        <input
+                                            id="rate-active"
+                                            type="checkbox"
+                                            className="mt-0.5"
+                                            checked={form.data.is_active}
+                                            aria-invalid={
+                                                !!form.errors.is_active
+                                            }
+                                            onChange={(e) =>
+                                                form.setData(
+                                                    'is_active',
+                                                    e.target.checked,
+                                                )
+                                            }
+                                        />
+                                        <span className="min-w-0">
+                                            <span className="t-strong block text-xs font-semibold">
+                                                Tarif aktif
+                                            </span>
+                                            <span className="t-muted mt-0.5 block text-[11px] leading-relaxed">
+                                                Hanya tarif aktif yang dipakai
+                                                payroll borongan. Menonaktifkan
+                                                tarif tidak menghapus riwayat
+                                                upah yang sudah tercatat.
+                                            </span>
+                                        </span>
+                                    </label>
+                                </div>
+                            </div>
+                        </FormSection>
                     </div>
                 </FormDialog>
             )}

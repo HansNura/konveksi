@@ -9,6 +9,9 @@ import FilterBar, {
 } from '@/Components/ui/FilterBar';
 import FilterCard, { type FilterChip } from '@/Components/ui/FilterCard';
 import FormDialog from '@/Components/ui/FormDialog';
+import FormErrorSummary from '@/Components/ui/FormErrorSummary';
+import FormGuide from '@/Components/ui/FormGuide';
+import FormSection from '@/Components/ui/FormSection';
 import MonthPicker from '@/Components/ui/MonthPicker';
 import PageHeader from '@/Components/ui/PageHeader';
 import PageTabs from '@/Components/ui/PageTabs';
@@ -1359,16 +1362,43 @@ export default function AttendanceIndex({
                         </div>
                     )}
 
-                    {Object.keys(form.errors).length > 0 && (
-                        <div
-                            className="rounded-2xl border border-[color-mix(in_srgb,var(--bad)_35%,transparent)] bg-[var(--bad-bg)] px-4 py-3 text-xs text-[var(--bad)]"
-                            role="alert"
-                        >
-                            {Object.entries(form.errors).map(([key, error]) => (
-                                <p key={key}>{error}</p>
-                            ))}
-                        </div>
-                    )}
+                    <FormErrorSummary
+                        errors={form.errors}
+                        title="Presensi belum dapat disimpan"
+                    />
+
+                    <FormGuide
+                        title="Panduan singkat"
+                        description="Ikuti lima langkah berikut. Bagian bertanda * wajib diisi, sedangkan langkah override boleh dilewati."
+                        steps={[
+                            {
+                                title: 'Pilih pegawai & tanggal',
+                                description:
+                                    'Cari berdasarkan nama atau NIP, lalu pastikan tanggal presensi benar.',
+                            },
+                            {
+                                title: 'Tentukan status kehadiran',
+                                description:
+                                    'Pilih kondisi sebenarnya agar poin dan potongan dihitung tepat.',
+                            },
+                            {
+                                title: 'Isi jam kerja aktual',
+                                description:
+                                    'Jam masuk dan keluar hanya aktif untuk status Hadir.',
+                            },
+                            {
+                                title: 'Periksa lembur & keterlambatan',
+                                description:
+                                    'Isi bila ada tambahan jam atau menit telat.',
+                            },
+                            {
+                                title: 'Override hanya bila perlu',
+                                description:
+                                    'Sertakan alasan agar perubahan mudah diaudit.',
+                            },
+                        ]}
+                        note="Poin dan potongan tetap dihitung server. Form ini hanya mencatat kondisi aktual dan penyesuaian yang disetujui."
+                    />
 
                     <FormSection
                         step={1}
@@ -2170,45 +2200,6 @@ export default function AttendanceIndex({
                     document.body,
                 )}
         </AuthenticatedLayout>
-    );
-}
-
-function FormSection({
-    step,
-    title,
-    description,
-    accent = false,
-    className = '',
-    children,
-}: {
-    step: number;
-    title: string;
-    description: string;
-    accent?: boolean;
-    className?: string;
-    children: ReactNode;
-}) {
-    return (
-        <section
-            className={`rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-4 shadow-sm sm:p-5 ${className}`}
-        >
-            <div className="flex items-center gap-2.5">
-                <span
-                    className={`grid h-6 w-6 shrink-0 place-items-center rounded-full text-xs font-bold ${
-                        accent
-                            ? 'bg-gradient-to-br from-[var(--brand-2)] to-[var(--brand)] text-white'
-                            : 'bg-[var(--ink)] text-[var(--ink-text)]'
-                    }`}
-                >
-                    {step}
-                </span>
-                <div className="min-w-0">
-                    <h3 className="t-strong text-sm font-bold">{title}</h3>
-                    <p className="t-muted text-[11px]">{description}</p>
-                </div>
-            </div>
-            <div className="mt-4">{children}</div>
-        </section>
     );
 }
 

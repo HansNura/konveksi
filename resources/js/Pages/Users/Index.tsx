@@ -8,8 +8,14 @@ import FilterBar, {
 } from '@/Components/ui/FilterBar';
 import FilterCard, { type FilterChip } from '@/Components/ui/FilterCard';
 import FormDialog from '@/Components/ui/FormDialog';
+import FormErrorSummary from '@/Components/ui/FormErrorSummary';
+import FormGuide from '@/Components/ui/FormGuide';
+import FormSection from '@/Components/ui/FormSection';
 import KpiGrid from '@/Components/ui/KpiGrid';
 import PageHeader from '@/Components/ui/PageHeader';
+import SearchableSelect, {
+    type SearchableSelectOption,
+} from '@/Components/ui/SearchableSelect';
 import SectionHeader from '@/Components/ui/SectionHeader';
 import StatCard from '@/Components/ui/StatCard';
 import TablePagination from '@/Components/ui/TablePagination';
@@ -31,6 +37,55 @@ type UserRow = {
     last_login_at?: string;
 };
 
+/** Ringkasan cakupan tiap peran agar user bisa membedakan saat memilih. */
+const roleHints: Record<string, { description: string; group: string }> = {
+    SUPER_ADMIN: {
+        description: 'Akses penuh seluruh modul dan pengaturan sistem',
+        group: 'Akses sistem',
+    },
+    ADMIN: {
+        description: 'Operasional harian, SDM, dan persetujuan',
+        group: 'Administrator',
+    },
+    ADMIN_GUDANG: {
+        description: 'Inventori, penerimaan, dan pengeluaran barang',
+        group: 'Administrator',
+    },
+    ADMIN_ABSENSI: {
+        description: 'Presensi, jadwal kerja, dan impor mesin',
+        group: 'Administrator',
+    },
+    GUDANG: {
+        description: 'Stok gudang tanpa akses pengaturan',
+        group: 'Operasional',
+    },
+    MANDOR: {
+        description: 'Produksi, SPK, dan pengajuan lembur',
+        group: 'Operasional',
+    },
+    DIREKSI: {
+        description: 'Laporan, payroll, dan persetujuan akhir',
+        group: 'Pimpinan',
+    },
+};
+
+/** Aturan sandi mengikuti validasi server: min 8, huruf besar/kecil, angka. */
+function passwordIssue(value: string): string | null {
+    if (value.length < 8) {
+        return 'Sandi minimal 8 karakter.';
+    }
+
+    if (!/[a-z]/.test(value) || !/[A-Z]/.test(value)) {
+        return 'Sandi harus memuat huruf besar dan huruf kecil.';
+    }
+
+    if (!/[0-9]/.test(value)) {
+        return 'Sandi harus memuat minimal satu angka.';
+    }
+
+    return null;
+}
+
 export default function UsersIndex({
     users,
     roles,
@@ -40,9 +95,11 @@ export default function UsersIndex({
 }) {
     const [editing, setEditing] = useState<UserRow | null>(null);
     const [formOpen, setFormOpen] = useState(false);
+    const [formError, setFormError] = useState<string | null>(null);
     const [deactivating, setDeactivating] = useState<UserRow | null>(null);
     const [deleting, setDeleting] = useState(false);
     const [resetTarget, setResetTarget] = useState<UserRow | null>(null);
+    const [resetError, setResetError] = useState<string | null>(null);
     const resetForm = useForm({
         password: '',
         password_confirmation: '',
@@ -119,14 +176,69 @@ export default function UsersIndex({
         is_active: true,
     });
 
+    const roleOptions: SearchableSelectOption[] = useMemo(
+        () =>
+            roles.map((role) => {
+                const hint = roleHints[role];
+
+                return {
+                    value: role,
+                    label: role.replaceAll('_', ' '),
+                    description: hint?.description,
+                    group: hint?.group,
+                };
+            }),
+        [roles],
+    );
+
     const closeForm = () => {
         setFormOpen(false);
         setEditing(null);
+        setFormError(null);
         form.reset();
     };
 
     const submit = (event: FormEvent) => {
         event.preventDefault();
+
+        if (!form.data.name.trim()) {
+            setFormError('Nama pengguna wajib diisi.');
+            return;
+        }
+
+        if (!form.data.username.trim()) {
+            setFormError('Username wajib diisi dan tidak boleh memuat spasi.');
+            return;
+        }
+
+        if (!form.data.email.trim()) {
+            setFormError('Email wajib diisi, misalnya nama@perusahaan.co.id.');
+            return;
+        }
+
+        if (!form.data.role) {
+            setFormError('Pilih peran akses terlebih dahulu.');
+            return;
+        }
+
+        if (!editing) {
+            const issue = passwordIssue(form.data.password);
+
+            if (issue) {
+                setFormError(`Sandi awal belum memenuhi aturan. ${issue}`);
+                return;
+            }
+
+            if (form.data.password !== form.data.password_confirmation) {
+                setFormError(
+                    'Ulangi sandi belum sama dengan sandi awal. Ketik ulang dengan nilai yang sama.',
+                );
+                return;
+            }
+        }
+
+        setFormError(null);
+
         if (editing) {
             form.put(route('users.update', editing.id), {
                 onSuccess: () => {
@@ -147,6 +259,7 @@ export default function UsersIndex({
 
     const startEdit = (user: UserRow) => {
         setEditing(user);
+        setFormError(null);
         form.setData({
             name: user.name,
             username: user.username,
@@ -161,13 +274,45 @@ export default function UsersIndex({
 
     const openCreate = () => {
         setEditing(null);
+        setFormError(null);
         form.reset();
         setFormOpen(true);
     };
 
-    const submitResetPassword = () => {
+    const closeResetForm = () => {
+        if (resetting) return;
+
+        setResetTarget(null);
+        setResetError(null);
+        resetForm.reset();
+    };
+
+    const openResetForm = (user: UserRow) => {
+        resetForm.reset();
+        setResetError(null);
+        setResetTarget(user);
+    };
+
+    const submitResetPassword = (event: FormEvent) => {
+        event.preventDefault();
+
         if (!resetTarget) return;
 
+        const issue = passwordIssue(resetForm.data.password);
+
+        if (issue) {
+            setResetError(`Sandi baru belum memenuhi aturan. ${issue}`);
+            return;
+        }
+
+        if (resetForm.data.password !== resetForm.data.password_confirmation) {
+            setResetError(
+                'Ulangi sandi baru belum sama. Ketik ulang dengan nilai yang sama.',
+            );
+            return;
+        }
+
+        setResetError(null);
         resetForm.post(route('users.reset-password', resetTarget.id), {
             preserveScroll: true,
             onStart: () => setResetting(true),
@@ -376,12 +521,9 @@ export default function UsersIndex({
                                                     <button
                                                         type="button"
                                                         className="btn btn-ghost btn-xs"
-                                                        onClick={() => {
-                                                            resetForm.reset();
-                                                            setResetTarget(
-                                                                user,
-                                                            );
-                                                        }}
+                                                        onClick={() =>
+                                                            openResetForm(user)
+                                                        }
                                                     >
                                                         Reset sandi
                                                     </button>
@@ -434,207 +576,402 @@ export default function UsersIndex({
 
             <FormDialog
                 open={formOpen}
-                title={editing ? 'Ubah Pengguna' : 'Tambah Pengguna'}
-                description="Akun, peran, dan status akses."
-                submitLabel={editing ? 'Simpan perubahan' : 'Simpan'}
+                size="form"
+                title={
+                    editing ? 'Form Ubah Akun Pengguna' : 'Form Pengguna Baru'
+                }
+                description="Lengkapi identitas akun, tentukan peran akses, lalu atur sandi dan statusnya."
+                submitLabel={
+                    editing ? 'Simpan Perubahan Akun' : 'Buat Akun Pengguna'
+                }
                 processing={form.processing}
-                size="lg"
                 onClose={closeForm}
                 onSubmit={submit}
+                headerExtra={
+                    <div className="hidden items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] px-3 py-1.5 md:flex">
+                        <span className="grid h-8 w-8 place-items-center rounded-full bg-gradient-to-br from-[var(--brand-2)] to-[var(--brand)] text-white">
+                            <ShieldCheck className="h-4 w-4" />
+                        </span>
+                        <span>
+                            <span className="t-muted block text-[9px] font-semibold uppercase tracking-wide">
+                                Peran
+                            </span>
+                            <span className="t-strong block text-xs font-bold">
+                                {form.data.role || 'Belum dipilih'}
+                            </span>
+                        </span>
+                    </div>
+                }
+                footerNote={
+                    <span className="flex items-center gap-1.5">
+                        <Users className="h-3.5 w-3.5 shrink-0" />
+                        Akun aktif:{' '}
+                        <strong className="t-strong">
+                            {editing
+                                ? `${editing.name} (${editing.username})`
+                                : form.data.username || 'Akun baru'}
+                        </strong>
+                    </span>
+                }
             >
-                <div className="grid gap-3 sm:grid-cols-2">
-                    <Field
-                        label="Nama"
-                        htmlFor="user-name"
-                        error={form.errors.name}
-                        className="sm:col-span-2"
-                    >
-                        <input
-                            id="user-name"
-                            className="input"
-                            value={form.data.name}
-                            aria-invalid={!!form.errors.name}
-                            aria-describedby={
-                                form.errors.name ? 'user-name-error' : undefined
-                            }
-                            onChange={(e) =>
-                                form.setData('name', e.target.value)
-                            }
+                <div className="space-y-4 sm:space-y-5">
+                    {formError && (
+                        <FormErrorSummary
+                            errors={[formError]}
+                            title="Akun belum dapat disimpan"
                         />
-                    </Field>
-
-                    <Field
-                        label="Username"
-                        htmlFor="user-username"
-                        error={form.errors.username}
-                        className="sm:col-span-2"
-                    >
-                        <input
-                            id="user-username"
-                            className="input"
-                            value={form.data.username}
-                            aria-invalid={!!form.errors.username}
-                            aria-describedby={
-                                form.errors.username
-                                    ? 'user-username-error'
-                                    : undefined
-                            }
-                            onChange={(e) =>
-                                form.setData('username', e.target.value)
-                            }
-                        />
-                    </Field>
-
-                    <Field
-                        label="Email"
-                        htmlFor="user-email"
-                        error={form.errors.email}
-                        className="sm:col-span-2"
-                    >
-                        <input
-                            id="user-email"
-                            type="email"
-                            className="input"
-                            value={form.data.email}
-                            aria-invalid={!!form.errors.email}
-                            aria-describedby={
-                                form.errors.email
-                                    ? 'user-email-error'
-                                    : undefined
-                            }
-                            onChange={(e) =>
-                                form.setData('email', e.target.value)
-                            }
-                        />
-                    </Field>
-
-                    <Field
-                        label="Peran"
-                        htmlFor="user-role"
-                        error={form.errors.role}
-                        className="sm:col-span-2"
-                    >
-                        <select
-                            id="user-role"
-                            className="select"
-                            value={form.data.role}
-                            aria-invalid={!!form.errors.role}
-                            aria-describedby={
-                                form.errors.role ? 'user-role-error' : undefined
-                            }
-                            onChange={(e) =>
-                                form.setData('role', e.target.value)
-                            }
-                        >
-                            {roles.map((role) => (
-                                <option key={role} value={role}>
-                                    {role}
-                                </option>
-                            ))}
-                        </select>
-                    </Field>
-
-                    {!editing && (
-                        <>
-                            <Field
-                                label="Sandi awal"
-                                htmlFor="user-password"
-                                error={form.errors.password}
-                                hint="Minimal 8 karakter."
-                                className="sm:col-span-2"
-                            >
-                                <input
-                                    id="user-password"
-                                    type="password"
-                                    className="input"
-                                    autoComplete="new-password"
-                                    value={form.data.password}
-                                    aria-invalid={!!form.errors.password}
-                                    aria-describedby={
-                                        form.errors.password
-                                            ? 'user-password-error'
-                                            : undefined
-                                    }
-                                    onChange={(e) =>
-                                        form.setData('password', e.target.value)
-                                    }
-                                />
-                            </Field>
-
-                            <Field
-                                label="Ulangi sandi"
-                                htmlFor="user-password-confirmation"
-                                error={form.errors.password_confirmation}
-                                className="sm:col-span-2"
-                            >
-                                <input
-                                    id="user-password-confirmation"
-                                    type="password"
-                                    className="input"
-                                    autoComplete="new-password"
-                                    value={form.data.password_confirmation}
-                                    aria-invalid={
-                                        !!form.errors.password_confirmation
-                                    }
-                                    aria-describedby={
-                                        form.errors.password_confirmation
-                                            ? 'user-password-confirmation-error'
-                                            : undefined
-                                    }
-                                    onChange={(e) =>
-                                        form.setData(
-                                            'password_confirmation',
-                                            e.target.value,
-                                        )
-                                    }
-                                />
-                            </Field>
-                        </>
                     )}
 
-                    {editing && (
-                        <label
-                            htmlFor="user-is-active"
-                            className="t-body flex items-center gap-2 text-sm sm:col-span-2"
-                        >
-                            <input
-                                id="user-is-active"
-                                type="checkbox"
-                                checked={form.data.is_active}
-                                onChange={(e) =>
-                                    form.setData('is_active', e.target.checked)
-                                }
-                            />
-                            Akun aktif
-                        </label>
-                    )}
+                    <FormErrorSummary
+                        errors={form.errors}
+                        title="Periksa isian akun pengguna"
+                    />
+
+                    <FormGuide
+                        title="Panduan singkat"
+                        description="Tiga langkah: identitas akun, peran akses, lalu sandi dan status."
+                        steps={[
+                            {
+                                title: 'Isi identitas akun',
+                                description:
+                                    'Username dipakai untuk login, email untuk notifikasi.',
+                            },
+                            {
+                                title: 'Tentukan peran akses',
+                                description:
+                                    'Peran menentukan menu dan aksi yang boleh dibuka.',
+                            },
+                            {
+                                title: editing
+                                    ? 'Periksa status akun'
+                                    : 'Atur sandi awal & status',
+                                description: editing
+                                    ? 'Akun nonaktif tidak bisa login; sandi diubah lewat tombol Reset sandi.'
+                                    : 'Sandi baru wajib diganti pengguna saat login pertama.',
+                            },
+                        ]}
+                        note="Perubahan peran dan status langsung berlaku pada akses berikutnya. Tindakan ini tercatat pada audit trail."
+                    />
+
+                    <FormSection
+                        step={1}
+                        title="Identitas Akun"
+                        description="Isi nama tampilan serta kredensial login pengguna."
+                    >
+                        <div className="grid gap-4 md:grid-cols-12">
+                            <div className="md:col-span-6">
+                                <Field
+                                    label="Nama lengkap"
+                                    htmlFor="user-name"
+                                    required
+                                    error={form.errors.name}
+                                    hint="Nama ini tampil di daftar pengguna dan audit trail."
+                                >
+                                    <input
+                                        id="user-name"
+                                        className="input"
+                                        placeholder="cth. Budi Santoso"
+                                        value={form.data.name}
+                                        aria-invalid={!!form.errors.name}
+                                        aria-describedby={
+                                            form.errors.name
+                                                ? 'user-name-error'
+                                                : undefined
+                                        }
+                                        onChange={(e) =>
+                                            form.setData('name', e.target.value)
+                                        }
+                                    />
+                                </Field>
+                            </div>
+
+                            <div className="md:col-span-6">
+                                <Field
+                                    label="Username"
+                                    htmlFor="user-username"
+                                    required
+                                    error={form.errors.username}
+                                    hint="Dipakai untuk login. Maksimal 50 karakter, tanpa spasi."
+                                >
+                                    <input
+                                        id="user-username"
+                                        className="input font-mono"
+                                        placeholder="cth. budi.santoso"
+                                        value={form.data.username}
+                                        aria-invalid={!!form.errors.username}
+                                        aria-describedby={
+                                            form.errors.username
+                                                ? 'user-username-error'
+                                                : undefined
+                                        }
+                                        onChange={(e) =>
+                                            form.setData(
+                                                'username',
+                                                e.target.value,
+                                            )
+                                        }
+                                    />
+                                </Field>
+                            </div>
+
+                            <div className="md:col-span-6">
+                                <Field
+                                    label="Email"
+                                    htmlFor="user-email"
+                                    required
+                                    error={form.errors.email}
+                                    hint="Dipakai untuk notifikasi dan pemulihan akun."
+                                >
+                                    <input
+                                        id="user-email"
+                                        type="email"
+                                        className="input"
+                                        placeholder="cth. budi@perusahaan.co.id"
+                                        value={form.data.email}
+                                        aria-invalid={!!form.errors.email}
+                                        aria-describedby={
+                                            form.errors.email
+                                                ? 'user-email-error'
+                                                : undefined
+                                        }
+                                        onChange={(e) =>
+                                            form.setData(
+                                                'email',
+                                                e.target.value,
+                                            )
+                                        }
+                                    />
+                                </Field>
+                            </div>
+                        </div>
+                    </FormSection>
+
+                    <FormSection
+                        step={2}
+                        title="Peran & Akses"
+                        description="Satu akun memakai satu peran utama yang menentukan menunya."
+                    >
+                        <div className="grid gap-4 md:grid-cols-12">
+                            <div className="md:col-span-6">
+                                <Field
+                                    label="Peran"
+                                    htmlFor="user-role"
+                                    required
+                                    error={form.errors.role}
+                                    hint="Peran langsung berlaku setelah akun disimpan."
+                                >
+                                    <SearchableSelect
+                                        id="user-role"
+                                        value={form.data.role}
+                                        onChange={(value) =>
+                                            form.setData('role', value)
+                                        }
+                                        options={roleOptions}
+                                        placeholder="Pilih peran"
+                                        searchPlaceholder="Cari peran atau cakupannya…"
+                                        emptyMessage="Peran tidak ditemukan"
+                                        clearable={false}
+                                        invalid={!!form.errors.role}
+                                        describedBy={
+                                            form.errors.role
+                                                ? 'user-role-error'
+                                                : undefined
+                                        }
+                                    />
+                                </Field>
+                            </div>
+                            <div className="md:col-span-6">
+                                <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-3">
+                                    <p className="t-muted text-[10px] font-semibold uppercase tracking-wide">
+                                        Akibat perubahan peran
+                                    </p>
+                                    <p className="t-muted mt-1 text-[11px] leading-relaxed">
+                                        Peran menentukan menu dan aksi yang
+                                        dapat dibuka. Akun Direksi hanya dapat
+                                        dikelola Super Admin, dan pengguna tidak
+                                        dapat menurunkan perannya sendiri.
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+                    </FormSection>
+
+                    <FormSection
+                        step={3}
+                        title={
+                            editing
+                                ? 'Sandi & Status Akun'
+                                : 'Sandi Awal & Status'
+                        }
+                        description={
+                            editing
+                                ? 'Ubah status akses akun. Sandi diubah lewat tombol Reset sandi di daftar pengguna.'
+                                : 'Tentukan sandi awal yang wajib diganti saat login pertama.'
+                        }
+                    >
+                        {editing ? (
+                            <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-3.5">
+                                <p className="t-muted text-[10px] font-semibold uppercase tracking-wide">
+                                    Status akun
+                                </p>
+                                <label
+                                    htmlFor="user-is-active"
+                                    className="mt-1 flex cursor-pointer items-start gap-2.5"
+                                >
+                                    <input
+                                        id="user-is-active"
+                                        type="checkbox"
+                                        className="mt-0.5"
+                                        checked={form.data.is_active}
+                                        onChange={(e) =>
+                                            form.setData(
+                                                'is_active',
+                                                e.target.checked,
+                                            )
+                                        }
+                                    />
+                                    <span>
+                                        <span className="t-strong block text-xs font-semibold">
+                                            Akun aktif
+                                        </span>
+                                        <span className="t-muted mt-0.5 block text-[11px] leading-relaxed">
+                                            Akun nonaktif tidak bisa login,
+                                            tetapi riwayat pekerjaan dan
+                                            absensinya tetap tersimpan.
+                                        </span>
+                                    </span>
+                                </label>
+                            </div>
+                        ) : (
+                            <div className="grid gap-4 md:grid-cols-12">
+                                <div className="md:col-span-6">
+                                    <Field
+                                        label="Sandi awal"
+                                        htmlFor="user-password"
+                                        required
+                                        error={form.errors.password}
+                                        hint="Minimal 8 karakter, kombinasi huruf besar, huruf kecil, dan angka."
+                                    >
+                                        <input
+                                            id="user-password"
+                                            type="password"
+                                            className="input"
+                                            autoComplete="new-password"
+                                            value={form.data.password}
+                                            aria-invalid={
+                                                !!form.errors.password
+                                            }
+                                            aria-describedby={
+                                                form.errors.password
+                                                    ? 'user-password-error'
+                                                    : undefined
+                                            }
+                                            onChange={(e) =>
+                                                form.setData(
+                                                    'password',
+                                                    e.target.value,
+                                                )
+                                            }
+                                        />
+                                    </Field>
+                                </div>
+
+                                <div className="md:col-span-6">
+                                    <Field
+                                        label="Ulangi sandi awal"
+                                        htmlFor="user-password-confirmation"
+                                        required
+                                        error={
+                                            form.errors.password_confirmation
+                                        }
+                                        hint="Ketik ulang sandi yang sama untuk menghindari salah ketik."
+                                    >
+                                        <input
+                                            id="user-password-confirmation"
+                                            type="password"
+                                            className="input"
+                                            autoComplete="new-password"
+                                            value={
+                                                form.data.password_confirmation
+                                            }
+                                            aria-invalid={
+                                                !!form.errors
+                                                    .password_confirmation
+                                            }
+                                            aria-describedby={
+                                                form.errors
+                                                    .password_confirmation
+                                                    ? 'user-password-confirmation-error'
+                                                    : undefined
+                                            }
+                                            onChange={(e) =>
+                                                form.setData(
+                                                    'password_confirmation',
+                                                    e.target.value,
+                                                )
+                                            }
+                                        />
+                                    </Field>
+                                </div>
+
+                                <div className="md:col-span-12">
+                                    <p className="flex items-start gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-[11px] leading-relaxed text-[var(--text-2)]">
+                                        <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                                        Pengguna wajib mengganti sandi ini saat
+                                        login pertama. Sampaikan sandi awal
+                                        lewat jalur pribadi, bukan grup.
+                                    </p>
+                                </div>
+                            </div>
+                        )}
+                    </FormSection>
                 </div>
             </FormDialog>
 
-            <ConfirmDialog
+            <FormDialog
                 open={resetTarget !== null}
-                title="Reset sandi pengguna"
+                size="sm"
+                title="Form Reset Sandi Pengguna"
                 description={
                     resetTarget
-                        ? `Sandi baru untuk akun ${resetTarget.username}.`
+                        ? `Tetapkan sandi baru untuk akun ${resetTarget.username}.`
                         : undefined
                 }
-                confirmLabel="Reset Sandi"
-                processing={resetting}
-                onConfirm={submitResetPassword}
-                onClose={() => {
-                    if (!resetting) {
-                        setResetTarget(null);
-                        resetForm.reset();
-                    }
-                }}
+                submitLabel="Reset Sandi"
+                processing={resetting || resetForm.processing}
+                onClose={closeResetForm}
+                onSubmit={submitResetPassword}
+                footerNote={
+                    resetTarget ? (
+                        <span className="flex items-center gap-1.5">
+                            <Users className="h-3.5 w-3.5 shrink-0" />
+                            Akun:{' '}
+                            <strong className="t-strong">
+                                {resetTarget.name} ({resetTarget.username})
+                            </strong>
+                        </span>
+                    ) : undefined
+                }
             >
-                <div className="space-y-3">
+                <div className="space-y-4">
+                    {resetError && (
+                        <FormErrorSummary
+                            errors={[resetError]}
+                            title="Sandi belum dapat direset"
+                        />
+                    )}
+
+                    <FormErrorSummary
+                        errors={resetForm.errors}
+                        title="Periksa isian sandi"
+                    />
+
                     <Field
                         label="Sandi baru"
                         htmlFor="reset-password"
+                        required
                         error={resetForm.errors.password}
-                        hint="Minimal 8 karakter, kombinasi huruf besar/kecil dan angka."
+                        hint="Minimal 8 karakter, kombinasi huruf besar, huruf kecil, dan angka."
                     >
                         <input
                             id="reset-password"
@@ -642,15 +979,24 @@ export default function UsersIndex({
                             className="input"
                             autoComplete="new-password"
                             value={resetForm.data.password}
+                            aria-invalid={!!resetForm.errors.password}
+                            aria-describedby={
+                                resetForm.errors.password
+                                    ? 'reset-password-error'
+                                    : undefined
+                            }
                             onChange={(e) =>
                                 resetForm.setData('password', e.target.value)
                             }
                         />
                     </Field>
+
                     <Field
                         label="Ulangi sandi baru"
                         htmlFor="reset-password-confirmation"
+                        required
                         error={resetForm.errors.password_confirmation}
+                        hint="Ketik ulang sandi yang sama untuk menghindari salah ketik."
                     >
                         <input
                             id="reset-password-confirmation"
@@ -658,6 +1004,14 @@ export default function UsersIndex({
                             className="input"
                             autoComplete="new-password"
                             value={resetForm.data.password_confirmation}
+                            aria-invalid={
+                                !!resetForm.errors.password_confirmation
+                            }
+                            aria-describedby={
+                                resetForm.errors.password_confirmation
+                                    ? 'reset-password-confirmation-error'
+                                    : undefined
+                            }
                             onChange={(e) =>
                                 resetForm.setData(
                                     'password_confirmation',
@@ -666,8 +1020,14 @@ export default function UsersIndex({
                             }
                         />
                     </Field>
+
+                    <p className="flex items-start gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-[11px] leading-relaxed text-[var(--text-2)]">
+                        <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                        Setelah direset, pengguna wajib mengganti sandi saat
+                        login berikutnya dan penghitung gagal login dibersihkan.
+                    </p>
                 </div>
-            </ConfirmDialog>
+            </FormDialog>
 
             <ConfirmDialog
                 open={deactivating !== null}

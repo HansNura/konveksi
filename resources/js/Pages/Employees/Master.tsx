@@ -1,5 +1,6 @@
 import ConfirmDialog from '@/Components/ui/ConfirmDialog';
 import CountUp from '@/Components/ui/CountUp';
+import DatePicker from '@/Components/ui/DatePicker';
 import EmptyState from '@/Components/ui/EmptyState';
 import Field from '@/Components/ui/Field';
 import FilterBar, {
@@ -7,13 +8,20 @@ import FilterBar, {
     FilterSelect,
 } from '@/Components/ui/FilterBar';
 import FormDialog from '@/Components/ui/FormDialog';
+import FormErrorSummary from '@/Components/ui/FormErrorSummary';
+import FormGuide from '@/Components/ui/FormGuide';
+import FormSection from '@/Components/ui/FormSection';
 import KpiGrid from '@/Components/ui/KpiGrid';
 import PageHeader from '@/Components/ui/PageHeader';
 import PageTabs from '@/Components/ui/PageTabs';
+import SearchableSelect, {
+    type SearchableSelectOption,
+} from '@/Components/ui/SearchableSelect';
 import SectionHeader from '@/Components/ui/SectionHeader';
 import StatCard from '@/Components/ui/StatCard';
 import TablePagination from '@/Components/ui/TablePagination';
 import TableSearch, { useDebouncedValue } from '@/Components/ui/TableSearch';
+import TimeRangePicker from '@/Components/ui/TimeRangePicker';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { today } from '@/lib/date';
 import { usePageTab } from '@/lib/usePageTab';
@@ -79,6 +87,7 @@ const dayLabels: Record<number, string> = {
 
 const dayTypeChip = (dayType: string) => {
     if (dayType === 'CUTI') return 'chip chip-info';
+    if (dayType === 'CUTI_BERSAMA') return 'chip chip-info';
     if (dayType === 'MINGGU_LEMBUR') return 'chip chip-warn';
 
     return 'chip chip-neutral';
@@ -86,6 +95,7 @@ const dayTypeChip = (dayType: string) => {
 
 const dayTypeLabel = (dayType: string) => {
     if (dayType === 'CUTI') return 'Cuti';
+    if (dayType === 'CUTI_BERSAMA') return 'Cuti Bersama';
     if (dayType === 'MINGGU_LEMBUR') return 'Minggu Lembur';
     if (dayType === 'LIBUR') return 'Libur';
 
@@ -287,13 +297,7 @@ export default function EmployeeMaster({
     if (activeTab === 'work-calendars' && dayTypeFilter) {
         filterChips.push({
             key: 'day-type',
-            label: `Tipe: ${
-                {
-                    LIBUR: 'Libur',
-                    CUTI: 'Cuti',
-                    MINGGU_LEMBUR: 'Minggu Lembur',
-                }[dayTypeFilter] ?? dayTypeFilter
-            }`,
+            label: `Tipe: ${dayTypeLabel(dayTypeFilter)}`,
             onClear: () => setDayTypeFilter(''),
         });
     }
@@ -328,6 +332,18 @@ export default function EmployeeMaster({
         day_type: 'LIBUR',
         note: '',
     });
+
+    const divisionOptions: SearchableSelectOption[] = useMemo(
+        () =>
+            divisions.map((division) => ({
+                value: String(division.id),
+                label: division.name,
+                description: `Kode ${division.code}`,
+                meta: division.is_active ? 'Aktif' : 'Nonaktif',
+                group: division.is_active ? 'Divisi aktif' : 'Divisi nonaktif',
+            })),
+        [divisions],
+    );
 
     const closeDivisionForm = () => {
         setDivisionOpen(false);
@@ -699,6 +715,10 @@ export default function EmployeeMaster({
                                 options={[
                                     { value: 'LIBUR', label: 'Libur' },
                                     { value: 'CUTI', label: 'Cuti' },
+                                    {
+                                        value: 'CUTI_BERSAMA',
+                                        label: 'Cuti Bersama',
+                                    },
                                     {
                                         value: 'MINGGU_LEMBUR',
                                         label: 'Minggu Lembur',
@@ -1256,10 +1276,10 @@ export default function EmployeeMaster({
                 open={divisionOpen}
                 title={
                     editingDivision
-                        ? `Ubah Divisi ${editingDivision.code}`
-                        : 'Tambah Divisi'
+                        ? `Form Ubah Divisi ${editingDivision.code}`
+                        : 'Form Tambah Divisi'
                 }
-                description="Kode singkat dan nama unit kerja."
+                description="Divisi mengelompokkan jabatan dan pegawai. Kode singkat dipakai pada laporan dan rekap."
                 submitLabel={
                     editingDivision ? 'Simpan Divisi' : 'Tambah Divisi'
                 }
@@ -1267,211 +1287,413 @@ export default function EmployeeMaster({
                 onClose={closeDivisionForm}
                 onSubmit={submitDivision}
             >
-                <div className="grid gap-3 sm:grid-cols-2">
-                    <Field
-                        label="Kode divisi"
-                        htmlFor="division-code"
-                        error={divisionForm.errors.code}
-                    >
+                <div className="space-y-4">
+                    <FormErrorSummary
+                        errors={divisionForm.errors}
+                        title="Divisi belum dapat disimpan"
+                        description="Perbaiki isian yang ditandai, lalu simpan ulang."
+                    />
+
+                    <div className="grid gap-3 sm:grid-cols-2">
+                        <Field
+                            label="Kode divisi"
+                            htmlFor="division-code"
+                            error={divisionForm.errors.code}
+                            required
+                            hint="Kode unik, maks 20 karakter. Contoh: PRD."
+                        >
+                            <input
+                                id="division-code"
+                                className="input"
+                                placeholder="cth. PRD"
+                                value={divisionForm.data.code}
+                                onChange={(e) =>
+                                    divisionForm.setData('code', e.target.value)
+                                }
+                            />
+                        </Field>
+                        <Field
+                            label="Nama divisi"
+                            htmlFor="division-name"
+                            error={divisionForm.errors.name}
+                            required
+                            hint="Nama lengkap unit kerja. Contoh: Produksi."
+                        >
+                            <input
+                                id="division-name"
+                                className="input"
+                                placeholder="cth. Produksi"
+                                value={divisionForm.data.name}
+                                onChange={(e) =>
+                                    divisionForm.setData('name', e.target.value)
+                                }
+                            />
+                        </Field>
+                    </div>
+
+                    <label className="flex items-start gap-2.5 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-3 text-xs">
                         <input
-                            id="division-code"
-                            className="input"
-                            placeholder="cth. PRD"
-                            value={divisionForm.data.code}
+                            type="checkbox"
+                            className="mt-0.5"
+                            checked={divisionForm.data.is_active}
                             onChange={(e) =>
-                                divisionForm.setData('code', e.target.value)
+                                divisionForm.setData(
+                                    'is_active',
+                                    e.target.checked,
+                                )
                             }
                         />
-                    </Field>
-                    <Field
-                        label="Nama divisi"
-                        htmlFor="division-name"
-                        error={divisionForm.errors.name}
-                    >
-                        <input
-                            id="division-name"
-                            className="input"
-                            placeholder="cth. Produksi"
-                            value={divisionForm.data.name}
-                            onChange={(e) =>
-                                divisionForm.setData('name', e.target.value)
-                            }
-                        />
-                    </Field>
+                        <span>
+                            <span className="t-strong block font-semibold">
+                                Divisi aktif
+                            </span>
+                            <span className="t-muted block text-[11px]">
+                                Divisi nonaktif tidak muncul saat menambah
+                                jabatan atau pegawai, tetapi data lama tetap
+                                tersimpan.
+                            </span>
+                        </span>
+                    </label>
                 </div>
             </FormDialog>
 
             <FormDialog
                 open={roleOpen}
-                title={editingRole ? 'Ubah Jabatan' : 'Tambah Jabatan'}
-                description="Posisi beserta divisi dan tingkatnya."
+                title={
+                    editingRole
+                        ? `Form Ubah Jabatan ${editingRole.name}`
+                        : 'Form Tambah Jabatan'
+                }
+                description="Jabatan menempel pada satu divisi dan menentukan tingkat (PJ/SPV atau staf)."
                 submitLabel={editingRole ? 'Simpan Jabatan' : 'Tambah Jabatan'}
                 processing={roleForm.processing}
                 onClose={closeRoleForm}
                 onSubmit={submitRole}
             >
-                <div className="grid gap-3 sm:grid-cols-2">
-                    <Field
-                        label="Nama jabatan"
-                        htmlFor="role-name"
-                        error={roleForm.errors.name}
-                    >
+                <div className="space-y-4">
+                    <FormErrorSummary
+                        errors={roleForm.errors}
+                        title="Jabatan belum dapat disimpan"
+                        description="Perbaiki isian yang ditandai, lalu simpan ulang."
+                    />
+
+                    <div className="grid gap-3 sm:grid-cols-2">
+                        <Field
+                            label="Nama jabatan"
+                            htmlFor="role-name"
+                            error={roleForm.errors.name}
+                            required
+                            hint="Nama unik, maks 100 karakter. Contoh: Operator Jahit."
+                            className="sm:col-span-2"
+                        >
+                            <input
+                                id="role-name"
+                                className="input"
+                                placeholder="cth. Operator Jahit"
+                                value={roleForm.data.name}
+                                onChange={(e) =>
+                                    roleForm.setData('name', e.target.value)
+                                }
+                            />
+                        </Field>
+                        <Field
+                            label="Divisi"
+                            htmlFor="role-division"
+                            error={roleForm.errors.division_id}
+                            required
+                            hint="Menentukan penempatan pegawai yang memakai jabatan ini."
+                        >
+                            <SearchableSelect
+                                id="role-division"
+                                value={roleForm.data.division_id}
+                                onChange={(value) =>
+                                    roleForm.setData('division_id', value)
+                                }
+                                options={divisionOptions}
+                                placeholder="Pilih divisi"
+                                searchPlaceholder="Cari nama atau kode divisi…"
+                                emptyMessage="Divisi tidak ditemukan"
+                                clearable={false}
+                                invalid={!!roleForm.errors.division_id}
+                                describedBy={
+                                    roleForm.errors.division_id
+                                        ? 'role-division-error'
+                                        : undefined
+                                }
+                            />
+                        </Field>
+                        <Field
+                            label="Tingkat jabatan"
+                            htmlFor="role-level"
+                            error={roleForm.errors.position_level}
+                            required
+                            hint="PJ/SPV dihitung sebagai supervisor pada KPI pegawai."
+                        >
+                            <select
+                                id="role-level"
+                                className="select"
+                                value={roleForm.data.position_level}
+                                onChange={(e) =>
+                                    roleForm.setData(
+                                        'position_level',
+                                        e.target.value,
+                                    )
+                                }
+                            >
+                                <option value="PJ_SPV">PJ/SPV</option>
+                                <option value="STAFF">Staf</option>
+                            </select>
+                        </Field>
+                        <Field
+                            label="Deskripsi jabatan"
+                            htmlFor="role-description"
+                            error={roleForm.errors.description}
+                            optional
+                            hint="Tugas utama jabatan ini, boleh dikosongkan."
+                            className="sm:col-span-2"
+                        >
+                            <textarea
+                                id="role-description"
+                                rows={2}
+                                className="input"
+                                placeholder="cth. Menjahit panel sesuai target SPK"
+                                value={roleForm.data.description}
+                                onChange={(e) =>
+                                    roleForm.setData(
+                                        'description',
+                                        e.target.value,
+                                    )
+                                }
+                            />
+                        </Field>
+                    </div>
+
+                    <label className="flex items-start gap-2.5 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-3 text-xs">
                         <input
-                            id="role-name"
-                            className="input"
-                            placeholder="cth. Operator Jahit"
-                            value={roleForm.data.name}
+                            type="checkbox"
+                            className="mt-0.5"
+                            checked={roleForm.data.is_active}
                             onChange={(e) =>
-                                roleForm.setData('name', e.target.value)
+                                roleForm.setData('is_active', e.target.checked)
                             }
                         />
-                    </Field>
-                    <Field
-                        label="Divisi"
-                        htmlFor="role-division"
-                        error={roleForm.errors.division_id}
-                    >
-                        <select
-                            id="role-division"
-                            className="select"
-                            value={roleForm.data.division_id}
-                            onChange={(e) =>
-                                roleForm.setData('division_id', e.target.value)
-                            }
-                        >
-                            {divisions.map((division) => (
-                                <option key={division.id} value={division.id}>
-                                    {division.name}
-                                </option>
-                            ))}
-                        </select>
-                    </Field>
-                    <Field
-                        label="Tingkat jabatan"
-                        htmlFor="role-level"
-                        error={roleForm.errors.position_level}
-                    >
-                        <select
-                            id="role-level"
-                            className="select"
-                            value={roleForm.data.position_level}
-                            onChange={(e) =>
-                                roleForm.setData(
-                                    'position_level',
-                                    e.target.value,
-                                )
-                            }
-                        >
-                            <option value="PJ_SPV">PJ/SPV</option>
-                            <option value="STAFF">Staf</option>
-                        </select>
-                    </Field>
-                    <Field
-                        label="Deskripsi jabatan"
-                        htmlFor="role-description"
-                        error={roleForm.errors.description}
-                        className="sm:col-span-2"
-                    >
-                        <textarea
-                            id="role-description"
-                            rows={2}
-                            className="input"
-                            value={roleForm.data.description}
-                            onChange={(e) =>
-                                roleForm.setData('description', e.target.value)
-                            }
-                        />
-                    </Field>
+                        <span>
+                            <span className="t-strong block font-semibold">
+                                Jabatan aktif
+                            </span>
+                            <span className="t-muted block text-[11px]">
+                                Jabatan nonaktif tidak ditawarkan saat menambah
+                                atau mengubah pegawai. Pegawai yang sudah
+                                memakainya tidak berubah.
+                            </span>
+                        </span>
+                    </label>
                 </div>
             </FormDialog>
 
             <FormDialog
                 open={scheduleOpen}
+                size="form"
                 title={
                     editingSchedule
-                        ? `Ubah Jadwal ${editingSchedule.name}`
-                        : 'Tambah Jadwal Kerja'
+                        ? `Form Ubah Jadwal ${editingSchedule.name}`
+                        : 'Form Tambah Jadwal Kerja'
                 }
-                description="Jam standar, toleransi, dan hari aktif."
+                description="Tetapkan jam standar, hari aktif, dan toleransi telat yang dipakai presensi."
                 submitLabel={
                     editingSchedule ? 'Simpan Jadwal' : 'Tambah Jadwal'
                 }
                 processing={scheduleForm.processing}
-                size="lg"
                 onClose={closeScheduleForm}
                 onSubmit={submitSchedule}
             >
-                <div className="grid gap-3 sm:grid-cols-2">
-                    <Field
-                        label="Nama jadwal"
-                        htmlFor="schedule-name"
-                        error={scheduleForm.errors.name}
+                <div className="space-y-4 sm:space-y-5">
+                    <FormErrorSummary
+                        errors={scheduleForm.errors}
+                        title="Jadwal kerja belum dapat disimpan"
+                        description="Perbaiki isian yang ditandai, lalu simpan ulang."
+                    />
+
+                    <FormGuide
+                        title="Panduan singkat"
+                        description="Tiga langkah. Bagian bertanda * wajib diisi."
+                        steps={[
+                            {
+                                title: 'Beri nama & pilih hari aktif',
+                                description:
+                                    'Hari yang tidak dipilih dianggap libur mingguan saat presensi dihitung.',
+                            },
+                            {
+                                title: 'Tentukan jam standar',
+                                description:
+                                    'Jam masuk dan pulang menjadi acuan keterlambatan serta pulang cepat.',
+                            },
+                            {
+                                title: 'Atur toleransi telat',
+                                description:
+                                    'Toleransi menentukan kapan telat dihitung, batas tingkat 1 memisahkan telat ringan dan berat.',
+                            },
+                        ]}
+                        note="Perubahan jadwal berlaku untuk perhitungan presensi berikutnya; riwayat presensi lama tidak dihitung ulang otomatis."
+                    />
+
+                    <FormSection
+                        step={1}
+                        title="Identitas & Hari Aktif"
+                        description="Beri nama jadwal yang mudah dikenali, lalu pilih hari kerja yang berlaku."
                     >
-                        <input
-                            id="schedule-name"
-                            className="input"
-                            placeholder="cth. Shift Pagi"
-                            value={scheduleForm.data.name}
-                            onChange={(e) =>
-                                scheduleForm.setData('name', e.target.value)
-                            }
-                        />
-                    </Field>
-                    <Field
-                        label="Hari aktif"
-                        htmlFor="schedule-days"
-                        hint="Angka hari dipisah koma, mis. 1,2,3,4,5 (1 = Senin)."
-                        error={scheduleForm.errors.active_days}
+                        <div className="grid gap-4 md:grid-cols-12">
+                            <Field
+                                label="Nama jadwal"
+                                htmlFor="schedule-name"
+                                error={scheduleForm.errors.name}
+                                required
+                                hint="Contoh: Shift Pagi, Shift Malam, Non-Shift Kantor."
+                                className="md:col-span-5"
+                            >
+                                <input
+                                    id="schedule-name"
+                                    className="input"
+                                    placeholder="cth. Shift Pagi"
+                                    value={scheduleForm.data.name}
+                                    onChange={(e) =>
+                                        scheduleForm.setData(
+                                            'name',
+                                            e.target.value,
+                                        )
+                                    }
+                                />
+                            </Field>
+                            <Field
+                                label="Hari aktif"
+                                htmlFor="schedule-days"
+                                error={scheduleForm.errors.active_days}
+                                required
+                                hint="Angka hari dipisah koma, mis. 1,2,3,4,5 (1 = Senin, 7 = Minggu). Minimal satu hari."
+                                className="md:col-span-7"
+                            >
+                                <input
+                                    id="schedule-days"
+                                    className="input num"
+                                    placeholder="1,2,3,4,5"
+                                    value={scheduleForm.data.active_days}
+                                    onChange={(e) =>
+                                        scheduleForm.setData(
+                                            'active_days',
+                                            e.target.value,
+                                        )
+                                    }
+                                />
+                            </Field>
+                        </div>
+                    </FormSection>
+
+                    <FormSection
+                        step={2}
+                        title="Jam Standar"
+                        description="Jam masuk dan jam pulang yang menjadi acuan presensi harian."
                     >
-                        <input
-                            id="schedule-days"
-                            className="input"
-                            placeholder="1,2,3,4,5"
-                            value={scheduleForm.data.active_days}
-                            onChange={(e) =>
-                                scheduleForm.setData(
-                                    'active_days',
-                                    e.target.value,
-                                )
-                            }
+                        <TimeRangePicker
+                            label="Jam standar kerja"
+                            startValue={scheduleForm.data.standard_in_time}
+                            endValue={scheduleForm.data.standard_out_time}
+                            onChange={(start, end) => {
+                                scheduleForm.setData('standard_in_time', start);
+                                scheduleForm.setData('standard_out_time', end);
+                            }}
+                            defaultStart="08:00"
+                            defaultEnd="17:00"
+                            fullWidth
                         />
-                    </Field>
-                    <Field
-                        label="Jam masuk"
-                        htmlFor="schedule-in"
-                        error={scheduleForm.errors.standard_in_time}
+                        {(scheduleForm.errors.standard_in_time ||
+                            scheduleForm.errors.standard_out_time) && (
+                            <p
+                                className="mt-1 text-[11px] font-medium"
+                                style={{ color: 'var(--bad)' }}
+                                role="alert"
+                            >
+                                {scheduleForm.errors.standard_in_time ??
+                                    scheduleForm.errors.standard_out_time}
+                            </p>
+                        )}
+                        <p className="t-muted mt-1.5 px-1 text-[11px]">
+                            Format 24 jam (HH:mm). Jam pulang tidak boleh lebih
+                            awal dari jam masuk.
+                        </p>
+                    </FormSection>
+
+                    <FormSection
+                        step={3}
+                        title="Toleransi Keterlambatan"
+                        description="Tentukan seberapa longgar jam masuk dan batas telat tingkat 1."
+                        accent
                     >
-                        <input
-                            id="schedule-in"
-                            className="input"
-                            type="time"
-                            value={scheduleForm.data.standard_in_time}
-                            onChange={(e) =>
-                                scheduleForm.setData(
-                                    'standard_in_time',
-                                    e.target.value,
-                                )
-                            }
-                        />
-                    </Field>
-                    <Field
-                        label="Jam pulang"
-                        htmlFor="schedule-out"
-                        error={scheduleForm.errors.standard_out_time}
-                    >
-                        <input
-                            id="schedule-out"
-                            className="input"
-                            type="time"
-                            value={scheduleForm.data.standard_out_time}
-                            onChange={(e) =>
-                                scheduleForm.setData(
-                                    'standard_out_time',
-                                    e.target.value,
-                                )
-                            }
-                        />
-                    </Field>
+                        <div className="grid gap-4 md:grid-cols-12">
+                            <Field
+                                label="Toleransi masuk"
+                                htmlFor="schedule-grace"
+                                error={scheduleForm.errors.grace_period_minutes}
+                                required
+                                hint="Menit setelah jam masuk yang masih dianggap tepat waktu. 0 = tanpa toleransi, maks 120."
+                                className="md:col-span-6"
+                            >
+                                <div className="flex items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] px-3.5 py-2 transition-colors focus-within:border-[var(--ink)] focus-within:bg-[var(--surface)]">
+                                    <input
+                                        id="schedule-grace"
+                                        type="number"
+                                        min={0}
+                                        max={120}
+                                        value={
+                                            scheduleForm.data
+                                                .grace_period_minutes
+                                        }
+                                        style={{ boxShadow: 'none' }}
+                                        className="num min-w-0 flex-1 border-0 bg-transparent p-0 text-sm font-bold outline-none"
+                                        onChange={(e) =>
+                                            scheduleForm.setData(
+                                                'grace_period_minutes',
+                                                e.target.value,
+                                            )
+                                        }
+                                    />
+                                    <span className="chip chip-neutral shrink-0 text-[10px]">
+                                        Menit
+                                    </span>
+                                </div>
+                            </Field>
+                            <Field
+                                label="Batas telat tingkat 1"
+                                htmlFor="schedule-late-tier1"
+                                error={scheduleForm.errors.late_tier1_minutes}
+                                required
+                                hint="Menit maksimal untuk telat tingkat 1. Lewat dari ini dihitung telat tingkat 2 (1–240)."
+                                className="md:col-span-6"
+                            >
+                                <div className="flex items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] px-3.5 py-2 transition-colors focus-within:border-[var(--ink)] focus-within:bg-[var(--surface)]">
+                                    <input
+                                        id="schedule-late-tier1"
+                                        type="number"
+                                        min={1}
+                                        max={240}
+                                        value={
+                                            scheduleForm.data.late_tier1_minutes
+                                        }
+                                        style={{ boxShadow: 'none' }}
+                                        className="num min-w-0 flex-1 border-0 bg-transparent p-0 text-sm font-bold outline-none"
+                                        onChange={(e) =>
+                                            scheduleForm.setData(
+                                                'late_tier1_minutes',
+                                                e.target.value,
+                                            )
+                                        }
+                                    />
+                                    <span className="chip chip-neutral shrink-0 text-[10px]">
+                                        Menit
+                                    </span>
+                                </div>
+                            </Field>
+                        </div>
+                    </FormSection>
                 </div>
             </FormDialog>
 
@@ -1479,86 +1701,156 @@ export default function EmployeeMaster({
                 open={calendarOpen}
                 title={
                     editingCalendar
-                        ? 'Ubah Kalender Libur'
-                        : 'Tambah Kalender Libur'
+                        ? `Form Ubah Kalender ${editingCalendar.name}`
+                        : 'Form Tambah Kalender Libur'
                 }
-                description="Hari libur, cuti bersama, atau minggu lembur."
+                description="Kalender menentukan hari yang tidak dihitung sebagai hari kerja pada periode payroll."
                 submitLabel={
-                    editingCalendar ? 'Simpan Perubahan' : 'Tambah Kalender'
+                    editingCalendar ? 'Simpan Kalender' : 'Tambah Kalender'
                 }
                 processing={calendarForm.processing}
                 onClose={closeCalendarForm}
                 onSubmit={submitCalendar}
             >
-                <div className="grid gap-3 sm:grid-cols-2">
-                    <Field
-                        label="Tanggal"
-                        htmlFor="calendar-date"
-                        error={calendarForm.errors.calendar_date}
+                <div className="space-y-4 sm:space-y-5">
+                    <FormErrorSummary
+                        errors={calendarForm.errors}
+                        title="Kalender belum dapat disimpan"
+                        description="Perbaiki isian yang ditandai, lalu simpan ulang."
+                    />
+
+                    <FormGuide
+                        compact
+                        title="Panduan singkat"
+                        description="Tiga langkah. Bagian bertanda * wajib diisi."
+                        steps={[
+                            {
+                                title: 'Pilih tanggal',
+                                description:
+                                    'Satu kalender hanya mewakili satu tanggal; tanggal yang sama tidak boleh dobel.',
+                            },
+                            {
+                                title: 'Tentukan jenis hari',
+                                description:
+                                    'Libur, cuti, cuti bersama, atau minggu lembur menentukan perhitungan poin.',
+                            },
+                            {
+                                title: 'Beri nama & catatan',
+                                description:
+                                    'Nama yang jelas memudahkan audit payroll periode tersebut.',
+                            },
+                        ]}
+                        note="Hari bertipe Libur/Cuti/Cuti Bersama tidak dihitung alpa; Minggu Lembur tetap dihitung kerja dengan perhitungan lembur."
+                    />
+
+                    <FormSection
+                        step={1}
+                        title="Tanggal & Jenis Hari"
+                        description="Tentukan tanggal dan bagaimana hari itu dihitung pada presensi."
                     >
-                        <input
-                            id="calendar-date"
-                            className="input"
-                            type="date"
-                            value={calendarForm.data.calendar_date}
-                            onChange={(e) =>
-                                calendarForm.setData(
-                                    'calendar_date',
-                                    e.target.value,
-                                )
-                            }
-                        />
-                    </Field>
-                    <Field
-                        label="Nama hari"
-                        htmlFor="calendar-name"
-                        error={calendarForm.errors.name}
+                        <div className="grid gap-4 md:grid-cols-12">
+                            <Field
+                                label="Tanggal kalender"
+                                error={calendarForm.errors.calendar_date}
+                                required
+                                hint="Satu tanggal per baris kalender; tanggal yang sama tidak boleh dobel."
+                                className="md:col-span-6"
+                            >
+                                <DatePicker
+                                    label="Tanggal kalender"
+                                    value={calendarForm.data.calendar_date}
+                                    onChange={(value) =>
+                                        calendarForm.setData(
+                                            'calendar_date',
+                                            value,
+                                        )
+                                    }
+                                    fullWidth
+                                    showLabel={false}
+                                />
+                            </Field>
+                            <Field
+                                label="Jenis hari"
+                                htmlFor="calendar-type"
+                                error={calendarForm.errors.day_type}
+                                required
+                                hint="Menentukan perlakuan poin presensi pada tanggal ini."
+                                className="md:col-span-6"
+                            >
+                                <select
+                                    id="calendar-type"
+                                    className="select"
+                                    value={calendarForm.data.day_type}
+                                    onChange={(e) =>
+                                        calendarForm.setData(
+                                            'day_type',
+                                            e.target.value,
+                                        )
+                                    }
+                                >
+                                    <option value="LIBUR">Libur</option>
+                                    <option value="CUTI">Cuti</option>
+                                    <option value="CUTI_BERSAMA">
+                                        Cuti Bersama
+                                    </option>
+                                    <option value="MINGGU_LEMBUR">
+                                        Minggu Lembur
+                                    </option>
+                                </select>
+                            </Field>
+                        </div>
+                    </FormSection>
+
+                    <FormSection
+                        step={2}
+                        title="Nama & Catatan"
+                        description="Beri nama hari libur agar mudah dicari saat audit."
                     >
-                        <input
-                            id="calendar-name"
-                            className="input"
-                            placeholder="cth. Idul Fitri"
-                            value={calendarForm.data.name}
-                            onChange={(e) =>
-                                calendarForm.setData('name', e.target.value)
-                            }
-                        />
-                    </Field>
-                    <Field
-                        label="Jenis hari"
-                        htmlFor="calendar-type"
-                        error={calendarForm.errors.day_type}
-                    >
-                        <select
-                            id="calendar-type"
-                            className="select"
-                            value={calendarForm.data.day_type}
-                            onChange={(e) =>
-                                calendarForm.setData('day_type', e.target.value)
-                            }
-                        >
-                            <option value="LIBUR">Libur</option>
-                            <option value="CUTI">Cuti</option>
-                            <option value="CUTI_BERSAMA">Cuti Bersama</option>
-                            <option value="MINGGU_LEMBUR">Minggu Lembur</option>
-                        </select>
-                    </Field>
-                    <Field
-                        label="Catatan"
-                        htmlFor="calendar-note"
-                        error={calendarForm.errors.note}
-                        className="sm:col-span-2"
-                    >
-                        <textarea
-                            id="calendar-note"
-                            rows={2}
-                            className="input"
-                            value={calendarForm.data.note}
-                            onChange={(e) =>
-                                calendarForm.setData('note', e.target.value)
-                            }
-                        />
-                    </Field>
+                        <div className="grid gap-4 md:grid-cols-12">
+                            <Field
+                                label="Nama hari"
+                                htmlFor="calendar-name"
+                                error={calendarForm.errors.name}
+                                required
+                                hint="Contoh: Idul Fitri, Cuti Bersama Natal."
+                                className="md:col-span-6"
+                            >
+                                <input
+                                    id="calendar-name"
+                                    className="input"
+                                    placeholder="cth. Idul Fitri"
+                                    value={calendarForm.data.name}
+                                    onChange={(e) =>
+                                        calendarForm.setData(
+                                            'name',
+                                            e.target.value,
+                                        )
+                                    }
+                                />
+                            </Field>
+                            <Field
+                                label="Catatan"
+                                htmlFor="calendar-note"
+                                error={calendarForm.errors.note}
+                                optional
+                                hint="Dasar penetapan, mis. surat keputusan bersama."
+                                className="md:col-span-6"
+                            >
+                                <input
+                                    id="calendar-note"
+                                    className="input"
+                                    placeholder="cth. SKB 3 menteri"
+                                    value={calendarForm.data.note}
+                                    onChange={(e) =>
+                                        calendarForm.setData(
+                                            'note',
+                                            e.target.value,
+                                        )
+                                    }
+                                />
+                            </Field>
+                        </div>
+                    </FormSection>
                 </div>
             </FormDialog>
 
