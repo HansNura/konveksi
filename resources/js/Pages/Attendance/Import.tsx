@@ -1,6 +1,7 @@
 import CountUp from '@/Components/ui/CountUp';
 import EmptyState from '@/Components/ui/EmptyState';
 import Field from '@/Components/ui/Field';
+import FilterCard, { type FilterChip } from '@/Components/ui/FilterCard';
 import FormDialog from '@/Components/ui/FormDialog';
 import KpiGrid from '@/Components/ui/KpiGrid';
 import PageHeader from '@/Components/ui/PageHeader';
@@ -9,6 +10,7 @@ import StatCard from '@/Components/ui/StatCard';
 import TablePagination from '@/Components/ui/TablePagination';
 import TableSearch, { useDebouncedValue } from '@/Components/ui/TableSearch';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
+import { usePageTab } from '@/lib/usePageTab';
 import { usePagination } from '@/lib/usePagination';
 import { Head, router, useForm } from '@inertiajs/react';
 import axios from 'axios';
@@ -53,6 +55,7 @@ export default function AttendanceImport({
     }[];
     unmapped_total: number;
 }) {
+    const activeTab = usePageTab(['import', 'mapping'] as const, 'import');
     const [preview, setPreview] = useState<Preview | null>(null);
     const [previewing, setPreviewing] = useState(false);
     const [previewError, setPreviewError] = useState<string | null>(null);
@@ -74,6 +77,15 @@ export default function AttendanceImport({
         });
     }, [unmapped, debouncedUnmappedQuery]);
     const unmappedPagination = usePagination(filteredUnmapped);
+    const mappingChips: FilterChip[] = [];
+
+    if (unmappedQuery.trim()) {
+        mappingChips.push({
+            key: 'query',
+            label: `Cari: “${unmappedQuery.trim()}”`,
+            onClear: () => setUnmappedQuery(''),
+        });
+    }
 
     const form = useForm({
         file: null as File | null,
@@ -151,15 +163,28 @@ export default function AttendanceImport({
 
     return (
         <AuthenticatedLayout>
-            <Head title="Impor Presensi" />
+            <Head
+                title={
+                    activeTab === 'mapping' ? 'Pemetaan PIN' : 'Impor Presensi'
+                }
+            />
 
             <PageHeader
-                title="Impor Presensi"
-                subtitle="CSV/XLSX hasil mesin fingerprint dengan pemetaan kolom."
+                title={
+                    activeTab === 'mapping' ? 'Pemetaan PIN' : 'Impor Presensi'
+                }
+                subtitle={
+                    activeTab === 'mapping'
+                        ? 'Cocokkan PIN mesin fingerprint dengan pegawai.'
+                        : 'CSV/XLSX hasil mesin fingerprint dengan pemetaan kolom.'
+                }
                 breadcrumb={[
                     { label: 'SDM' },
                     { label: 'Presensi' },
-                    { label: 'Impor' },
+                    {
+                        label:
+                            activeTab === 'mapping' ? 'Pemetaan PIN' : 'Impor',
+                    },
                 ]}
             />
 
@@ -173,8 +198,17 @@ export default function AttendanceImport({
                     },
                     {
                         label: 'Impor',
-                        href: route('attendance.import'),
-                        active: !!route().current('attendance.import'),
+                        href: route('attendance.import', { tab: 'import' }),
+                        active:
+                            !!route().current('attendance.import') &&
+                            activeTab === 'import',
+                    },
+                    {
+                        label: 'Pemetaan PIN',
+                        href: route('attendance.import', { tab: 'mapping' }),
+                        active:
+                            !!route().current('attendance.import') &&
+                            activeTab === 'mapping',
                     },
                     {
                         label: 'Lembur',
@@ -206,7 +240,11 @@ export default function AttendanceImport({
                 />
             </KpiGrid>
 
-            <div className="grid max-w-5xl items-start gap-5 lg:grid-cols-12">
+            <div
+                className={`grid max-w-5xl items-start gap-5 lg:grid-cols-12 ${
+                    activeTab === 'import' ? '' : 'hidden'
+                }`}
+            >
                 <form
                     onSubmit={submit}
                     className="card space-y-4 p-5 sm:p-6 lg:col-span-7"
@@ -487,119 +525,154 @@ export default function AttendanceImport({
                 </aside>
             </div>
 
-            {unmapped.length > 0 && (
-                <section className="card mt-5 p-5 sm:p-6">
-                    <div className="mb-3">
-                        <h2 className="display t-strong text-base font-bold">
-                            PIN Memerlukan Pemetaan
-                        </h2>
-                        <p className="t-muted mt-0.5 text-xs">
-                            {filteredUnmapped.length} dari {unmapped_total}{' '}
-                            baris belum dikenali. Petakan ke pegawai agar masuk
-                            ke presensi.
-                        </p>
-                    </div>
+            {activeTab === 'mapping' && (
+                <FilterCard
+                    title="Filter Pemetaan PIN"
+                    description="Cari PIN, status, atau waktu scan yang belum dikenali."
+                    summary={`${filteredUnmapped.length} dari ${unmapped_total} baris`}
+                    chips={mappingChips}
+                    emptyText="Menampilkan semua PIN yang menunggu pemetaan."
+                >
                     <TableSearch
                         value={unmappedQuery}
                         onChange={setUnmappedQuery}
                         placeholder="Cari PIN, status, atau waktu scan…"
                     />
-                    <div className="table-wrap">
-                        <table className="data">
-                            <thead>
-                                <tr>
-                                    <th scope="col">PIN</th>
-                                    <th scope="col">Scan</th>
-                                    <th scope="col">Status</th>
-                                    <th scope="col">Pegawai</th>
-                                    <th scope="col" className="text-right">
-                                        Aksi
-                                    </th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {unmappedPagination.paged.map((row) => (
-                                    <tr key={row.id}>
-                                        <td className="num font-semibold">
-                                            {row.raw_pin}
-                                        </td>
-                                        <td className="num">{row.scan_time}</td>
-                                        <td>{row.scan_type ?? 'HADIR'}</td>
-                                        <td>
-                                            <select
-                                                className="select"
-                                                aria-label={`Pegawai untuk PIN ${row.raw_pin}`}
-                                                value={
-                                                    mappingEmployee[row.id] ??
-                                                    ''
-                                                }
-                                                onChange={(event) =>
-                                                    setMappingEmployee({
-                                                        ...mappingEmployee,
-                                                        [row.id]:
-                                                            event.target.value,
-                                                    })
-                                                }
-                                            >
-                                                <option value="">
-                                                    — pilih pegawai —
-                                                </option>
-                                                {employees.map((employee) => (
-                                                    <option
-                                                        key={employee.id}
-                                                        value={employee.id}
-                                                    >
-                                                        {employee.full_name} (
-                                                        {employee.nip})
-                                                    </option>
-                                                ))}
-                                            </select>
-                                        </td>
-                                        <td className="text-right">
-                                            <button
-                                                type="button"
-                                                className="btn btn-soft btn-xs"
-                                                disabled={
-                                                    !mappingEmployee[row.id]
-                                                }
-                                                onClick={() =>
-                                                    router.post(
-                                                        route(
-                                                            'attendance.import.unmapped.resolve',
-                                                            row.id,
-                                                        ),
-                                                        {
-                                                            employee_id:
-                                                                mappingEmployee[
-                                                                    row.id
-                                                                ],
-                                                        },
-                                                        {
-                                                            preserveScroll: true,
-                                                        },
-                                                    )
-                                                }
-                                            >
-                                                Petakan
-                                            </button>
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
-                    <TablePagination
-                        page={unmappedPagination.page}
-                        pageCount={unmappedPagination.pageCount}
-                        total={unmappedPagination.total}
-                        perPage={unmappedPagination.perPage}
-                        start={unmappedPagination.start}
-                        onPageChange={unmappedPagination.setPage}
-                        onPerPageChange={unmappedPagination.setPerPage}
-                        label="PIN"
-                    />
-                </section>
+                </FilterCard>
             )}
+
+            <section
+                className={`card p-5 sm:p-6 ${
+                    activeTab === 'mapping' ? '' : 'hidden'
+                }`}
+            >
+                <div className="mb-3">
+                    <h2 className="display t-strong text-base font-bold">
+                        PIN Memerlukan Pemetaan
+                    </h2>
+                    <p className="t-muted mt-0.5 text-xs">
+                        {filteredUnmapped.length} dari {unmapped_total} baris
+                        belum dikenali. Petakan ke pegawai agar masuk ke
+                        presensi.
+                    </p>
+                </div>
+                {unmapped.length === 0 ? (
+                    <EmptyState
+                        icon={Check}
+                        title="Semua PIN sudah terpetakan"
+                        description="Tidak ada baris presensi yang menunggu pemetaan."
+                    />
+                ) : (
+                    <>
+                        <div className="table-wrap">
+                            <table className="data">
+                                <thead>
+                                    <tr>
+                                        <th scope="col">PIN</th>
+                                        <th scope="col">Scan</th>
+                                        <th scope="col">Status</th>
+                                        <th scope="col">Pegawai</th>
+                                        <th scope="col" className="text-right">
+                                            Aksi
+                                        </th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {unmappedPagination.paged.map((row) => (
+                                        <tr key={row.id}>
+                                            <td className="num font-semibold">
+                                                {row.raw_pin}
+                                            </td>
+                                            <td className="num">
+                                                {row.scan_time}
+                                            </td>
+                                            <td>{row.scan_type ?? 'HADIR'}</td>
+                                            <td>
+                                                <select
+                                                    className="select"
+                                                    aria-label={`Pegawai untuk PIN ${row.raw_pin}`}
+                                                    value={
+                                                        mappingEmployee[
+                                                            row.id
+                                                        ] ?? ''
+                                                    }
+                                                    onChange={(event) =>
+                                                        setMappingEmployee({
+                                                            ...mappingEmployee,
+                                                            [row.id]:
+                                                                event.target
+                                                                    .value,
+                                                        })
+                                                    }
+                                                >
+                                                    <option value="">
+                                                        — pilih pegawai —
+                                                    </option>
+                                                    {employees.map(
+                                                        (employee) => (
+                                                            <option
+                                                                key={
+                                                                    employee.id
+                                                                }
+                                                                value={
+                                                                    employee.id
+                                                                }
+                                                            >
+                                                                {
+                                                                    employee.full_name
+                                                                }{' '}
+                                                                ({employee.nip})
+                                                            </option>
+                                                        ),
+                                                    )}
+                                                </select>
+                                            </td>
+                                            <td className="text-right">
+                                                <button
+                                                    type="button"
+                                                    className="btn btn-soft btn-xs"
+                                                    disabled={
+                                                        !mappingEmployee[row.id]
+                                                    }
+                                                    onClick={() =>
+                                                        router.post(
+                                                            route(
+                                                                'attendance.import.unmapped.resolve',
+                                                                row.id,
+                                                            ),
+                                                            {
+                                                                employee_id:
+                                                                    mappingEmployee[
+                                                                        row.id
+                                                                    ],
+                                                            },
+                                                            {
+                                                                preserveScroll: true,
+                                                            },
+                                                        )
+                                                    }
+                                                >
+                                                    Petakan
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                        <TablePagination
+                            page={unmappedPagination.page}
+                            pageCount={unmappedPagination.pageCount}
+                            total={unmappedPagination.total}
+                            perPage={unmappedPagination.perPage}
+                            start={unmappedPagination.start}
+                            onPageChange={unmappedPagination.setPage}
+                            onPerPageChange={unmappedPagination.setPerPage}
+                            label="PIN"
+                        />
+                    </>
+                )}
+            </section>
 
             <FormDialog
                 open={profileOpen}

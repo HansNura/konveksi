@@ -7,8 +7,10 @@ import FilterBar, {
     FilterReset,
     FilterSelect,
 } from '@/Components/ui/FilterBar';
+import FilterCard, { type FilterChip } from '@/Components/ui/FilterCard';
 import FormDialog from '@/Components/ui/FormDialog';
 import KpiGrid from '@/Components/ui/KpiGrid';
+import MonthPicker from '@/Components/ui/MonthPicker';
 import PageHeader from '@/Components/ui/PageHeader';
 import PageTabs from '@/Components/ui/PageTabs';
 import StatCard from '@/Components/ui/StatCard';
@@ -16,6 +18,7 @@ import TablePagination from '@/Components/ui/TablePagination';
 import TableSearch, { useDebouncedValue } from '@/Components/ui/TableSearch';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { shortDate } from '@/lib/format';
+import { usePageTab } from '@/lib/usePageTab';
 import { usePagination } from '@/lib/usePagination';
 import { Head, router, useForm } from '@inertiajs/react';
 import { Check, Clock, Plus, Users, X } from 'lucide-react';
@@ -38,7 +41,7 @@ const statusMap: Record<string, { label: string; className: string }> = {
     REJECTED: { label: 'Ditolak', className: 'chip chip-bad' },
 };
 
-const presensiTabs = () => [
+const presensiTabs = (activeTab: 'import' | 'mapping') => [
     {
         label: 'Harian',
         href: route('attendance.index'),
@@ -46,8 +49,15 @@ const presensiTabs = () => [
     },
     {
         label: 'Impor',
-        href: route('attendance.import'),
-        active: !!route().current('attendance.import'),
+        href: route('attendance.import', { tab: 'import' }),
+        active:
+            !!route().current('attendance.import') && activeTab === 'import',
+    },
+    {
+        label: 'Pemetaan PIN',
+        href: route('attendance.import', { tab: 'mapping' }),
+        active:
+            !!route().current('attendance.import') && activeTab === 'mapping',
     },
     {
         label: 'Lembur',
@@ -67,6 +77,7 @@ export default function AttendanceOvertime({
     canPropose: boolean;
     canApprove: boolean;
 }) {
+    const activeTab = usePageTab(['import', 'mapping'] as const, 'import');
     const [selected, setSelected] = useState<Log | null>(null);
     const [query, setQuery] = useState('');
     const [statusFilter, setStatusFilter] = useState('');
@@ -138,6 +149,30 @@ export default function AttendanceOvertime({
         overtimeOnly ? 'overtime' : '',
     ].filter(Boolean).length;
 
+    const filterChips: FilterChip[] = [];
+
+    if (query.trim()) {
+        filterChips.push({
+            key: 'query',
+            label: `Cari: “${query.trim()}”`,
+            onClear: () => setQuery(''),
+        });
+    }
+    if (statusFilter) {
+        filterChips.push({
+            key: 'status',
+            label: `Status: ${statusMap[statusFilter]?.label ?? statusFilter}`,
+            onClear: () => setStatusFilter(''),
+        });
+    }
+    if (overtimeOnly) {
+        filterChips.push({
+            key: 'overtime-only',
+            label: 'Hanya yang ada jam lembur',
+            onClear: () => setOvertimeOnly(false),
+        });
+    }
+
     const resetFilters = () => {
         setQuery('');
         setStatusFilter('');
@@ -193,7 +228,10 @@ export default function AttendanceOvertime({
                 ]}
             />
 
-            <PageTabs ariaLabel="Tampilan presensi" tabs={presensiTabs()} />
+            <PageTabs
+                ariaLabel="Tampilan presensi"
+                tabs={presensiTabs(activeTab)}
+            />
 
             <KpiGrid>
                 <StatCard
@@ -234,31 +272,13 @@ export default function AttendanceOvertime({
                 <ChartBars data={chartData} height={170} />
             </section>
 
-            <section className="card p-5 sm:p-6">
-                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                        <h2 className="display t-strong text-base font-bold">
-                            Usulan Lembur
-                        </h2>
-                        <p className="t-muted mt-0.5 text-xs">
-                            {filtered.length} dari {logs.length} baris
-                        </p>
-                    </div>
-                    <input
-                        className="input w-auto"
-                        type="month"
-                        aria-label="Pilih bulan lembur"
-                        value={month}
-                        onChange={(event) =>
-                            router.get(
-                                route('attendance.overtime.index'),
-                                { month: event.target.value },
-                                { preserveState: true, preserveScroll: true },
-                            )
-                        }
-                    />
-                </div>
-
+            <FilterCard
+                title="Filter Lembur"
+                description="Saring usulan lembur pada tab Lembur."
+                summary={`${filtered.length} dari ${logs.length} baris`}
+                chips={filterChips}
+                emptyText="Menampilkan semua usulan lembur pada periode ini."
+            >
                 <FilterBar
                     columns={4}
                     action={
@@ -295,6 +315,30 @@ export default function AttendanceOvertime({
                         Hanya yang ada jam lembur
                     </label>
                 </FilterBar>
+            </FilterCard>
+
+            <section className="card p-5 sm:p-6">
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <h2 className="display t-strong text-base font-bold">
+                            Usulan Lembur
+                        </h2>
+                        <p className="t-muted mt-0.5 text-xs">
+                            {filtered.length} dari {logs.length} baris
+                        </p>
+                    </div>
+                    <MonthPicker
+                        label="Periode Lembur"
+                        value={month}
+                        onChange={(value) =>
+                            router.get(
+                                route('attendance.overtime.index'),
+                                { month: value },
+                                { preserveState: true, preserveScroll: true },
+                            )
+                        }
+                    />
+                </div>
 
                 <p className="table-hint">
                     Geser ke samping untuk kolom lain →
