@@ -1,18 +1,22 @@
 import ConfirmDialog from '@/Components/ui/ConfirmDialog';
 import CountUp from '@/Components/ui/CountUp';
 import DatePicker from '@/Components/ui/DatePicker';
+import DateRangePicker from '@/Components/ui/DateRangePicker';
 import EmptyState from '@/Components/ui/EmptyState';
 import Field from '@/Components/ui/Field';
 import FilterBar, {
-    FilterDate,
     FilterReset,
     FilterSelect,
 } from '@/Components/ui/FilterBar';
 import FilterCard, { type FilterChip } from '@/Components/ui/FilterCard';
 import FormDialog from '@/Components/ui/FormDialog';
+import FormErrorSummary from '@/Components/ui/FormErrorSummary';
+import FormGuide from '@/Components/ui/FormGuide';
+import FormSection from '@/Components/ui/FormSection';
 import KpiGrid from '@/Components/ui/KpiGrid';
 import PageHeader from '@/Components/ui/PageHeader';
 import PageTabs from '@/Components/ui/PageTabs';
+import SearchableSelect from '@/Components/ui/SearchableSelect';
 import SectionHeader from '@/Components/ui/SectionHeader';
 import StatCard from '@/Components/ui/StatCard';
 import TablePagination from '@/Components/ui/TablePagination';
@@ -23,11 +27,13 @@ import { rupiah } from '@/lib/format';
 import { usePagination } from '@/lib/usePagination';
 import { Head, router, useForm } from '@inertiajs/react';
 import {
+    AlertCircle,
     ClipboardList,
     Download,
     PackageCheck,
     PackageSearch,
     Plus,
+    Trash2,
 } from 'lucide-react';
 import { FormEvent, useMemo, useState } from 'react';
 
@@ -75,6 +81,15 @@ const poStatus: Record<string, { label: string; className: string }> = {
 
 const statusMeta = (status: string) =>
     poStatus[status] ?? { label: status, className: 'chip chip-neutral' };
+
+/** Tanggal ISO (yyyy-mm-dd) menjadi dd/mm/yyyy untuk teks bantu. */
+const readableDate = (value?: string): string => {
+    if (!value) return 'belum dipilih';
+
+    const match = value.match(/^(\d{4})-(\d{2})-(\d{2})/);
+
+    return match ? `${match[3]}/${match[2]}/${match[1]}` : value;
+};
 
 /** Ambang approval PO (config konveksi.po_approval_threshold). */
 const defaultApprovalThreshold = 5_000_000;
@@ -176,7 +191,9 @@ export default function PurchasingIndex({
     const pagination = usePagination(filteredOrders);
     const [rejectOrder, setRejectOrder] = useState<Order | null>(null);
     const [rejectReason, setRejectReason] = useState('');
+    const [rejectAttempted, setRejectAttempted] = useState(false);
     const [poOpen, setPoOpen] = useState(false);
+    const [formError, setFormError] = useState<string | null>(null);
 
     const form = useForm({
         vendor_id: String(vendors[0]?.id ?? ''),
@@ -206,20 +223,91 @@ export default function PurchasingIndex({
             },
         ]);
 
+    /** Validasi client, disamakan dengan aturan server PurchaseOrderController::store. */
+    const orderIssue = (): string | null => {
+        if (!form.data.order_date) {
+            return 'Tentukan tanggal PO terlebih dahulu.';
+        }
+
+        if (!form.data.vendor_id) {
+            return 'Pilih vendor pengirim terlebih dahulu.';
+        }
+
+        if (
+            form.data.expected_delivery_date &&
+            form.data.order_date &&
+            form.data.expected_delivery_date < form.data.order_date
+        ) {
+            return 'Perkiraan datang tidak boleh lebih awal dari tanggal PO.';
+        }
+
+        if (form.data.items.length === 0) {
+            return 'Tambahkan minimal satu baris barang sebelum menyimpan PO.';
+        }
+
+        for (let index = 0; index < form.data.items.length; index++) {
+            const line = form.data.items[index];
+            const label = `baris ${index + 1}`;
+
+            if (!line.item_id) {
+                return `Pilih barang pada ${label}.`;
+            }
+
+            if (line.unit_name.trim() === '') {
+                return `Isi satuan pada ${label}, misalnya METER atau PACK.`;
+            }
+
+            if (!(Number(line.conversion_ratio) > 0)) {
+                return `Rasio konversi ${label} harus lebih dari 0. Isi 1 bila satuan PO sama dengan satuan dasar.`;
+            }
+
+            if (!(Number(line.qty) > 0)) {
+                return `Qty ${label} harus lebih dari 0.`;
+            }
+
+            if (line.unit_price.trim() === '' || Number(line.unit_price) < 0) {
+                return `Isi harga satuan pada ${label}. Isi 0 bila barang gratis.`;
+            }
+        }
+
+        return null;
+    };
+
     const submit = (event: FormEvent) => {
         event.preventDefault();
+
+        const issue = orderIssue();
+
+        if (issue) {
+            setFormError(issue);
+
+            return;
+        }
+
+        setFormError(null);
         form.post(route('purchasing.store'), {
+            preserveScroll: true,
             onSuccess: () => {
                 setPoOpen(false);
+                setFormError(null);
                 resetItems();
             },
         });
     };
 
+    const openPoForm = () => {
+        setFormError(null);
+        setPoOpen(true);
+    };
+
     const closeForm = () => {
         setPoOpen(false);
+        setFormError(null);
         resetItems();
     };
+
+    const hasReceipts = (order: Order): boolean =>
+        order.items.some((item) => item.received_qty > 0);
 
     const updateLine = (index: number, key: string, value: string) => {
         const next = form.data.items.map((line, i) =>
@@ -244,22 +332,72 @@ export default function PurchasingIndex({
     const fieldError = (key: string): string | undefined =>
         errorText((form.errors as Record<string, unknown>)[key]);
 
-    const errorMessages = useMemo(() => {
-        const seen = new Set<string>();
-        const list: string[] = [];
+    const vendorOptions = useMemo(
+        () => [
+            { value: '', label: 'Pilih vendor' },
+            ...vendors.map((vendor) => ({
+                value: String(vendor.id),
+                label: vendor.name,
+            })),
+        ],
+        [vendors],
+    );
+    const vendorFilterOptions = useMemo(
+        () => [
+            { value: '', label: 'Semua vendor' },
+            ...vendors.map((vendor) => ({
+                value: vendor.name,
+                label: vendor.name,
+            })),
+        ],
+        [vendors],
+    );
+    const warehouseOptions = useMemo(
+        () => [
+            { value: '', label: 'Belum ditentukan' },
+            ...warehouses.map((warehouse) => ({
+                value: String(warehouse.id),
+                label: warehouse.name,
+            })),
+        ],
+        [warehouses],
+    );
+    const warehouseFilterOptions = useMemo(
+        () => [
+            { value: '', label: 'Semua gudang' },
+            ...warehouses.map((warehouse) => ({
+                value: warehouse.name,
+                label: warehouse.name,
+            })),
+        ],
+        [warehouses],
+    );
+    const poItemOptions = useMemo(
+        () => [
+            { value: '', label: 'Pilih barang' },
+            ...items.map((item) => ({
+                value: String(item.id),
+                label: item.name,
+                description: `Satuan dasar ${item.base_unit}`,
+                meta: item.sku,
+            })),
+        ],
+        [items],
+    );
 
-        Object.values(form.errors as Record<string, unknown>).forEach(
-            (value) => {
+    /** Ringkasan error server: array/nested dirapikan menjadi satu pesan per kunci. */
+    const summaryErrors = useMemo(() => {
+        const bag: Record<string, string> = {};
+
+        Object.entries(form.errors as Record<string, unknown>).forEach(
+            ([key, value]) => {
                 const text = errorText(value);
 
-                if (text && !seen.has(text)) {
-                    seen.add(text);
-                    list.push(text);
-                }
+                if (text) bag[key] = text;
             },
         );
 
-        return list;
+        return bag;
     }, [form.errors]);
 
     const approve = () => {
@@ -278,7 +416,7 @@ export default function PurchasingIndex({
     };
 
     const confirmCancel = () => {
-        if (!cancelOrder) return;
+        if (!cancelOrder || hasReceipts(cancelOrder)) return;
 
         setBusy(true);
         router.post(
@@ -293,21 +431,34 @@ export default function PurchasingIndex({
     };
 
     const confirmReject = () => {
-        if (!rejectOrder || rejectReason.trim() === '') return;
+        if (!rejectOrder) return;
+
+        if (rejectReason.trim() === '') {
+            setRejectAttempted(true);
+
+            return;
+        }
 
         setBusy(true);
         router.post(
             route('purchasing.reject', rejectOrder.id),
-            { reason: rejectReason },
+            { reason: rejectReason.trim() },
             {
                 preserveScroll: true,
                 onSuccess: () => {
                     setRejectOrder(null);
                     setRejectReason('');
+                    setRejectAttempted(false);
                 },
                 onFinish: () => setBusy(false),
             },
         );
+    };
+
+    const closeReject = () => {
+        setRejectOrder(null);
+        setRejectReason('');
+        setRejectAttempted(false);
     };
 
     const pendingApproval = orders.filter(
@@ -420,7 +571,7 @@ export default function PurchasingIndex({
                             <button
                                 type="button"
                                 className="btn btn-ink btn-sm"
-                                onClick={() => setPoOpen(true)}
+                                onClick={openPoForm}
                             >
                                 <Plus className="h-3.5 w-3.5" />
                                 Buat PO
@@ -559,7 +710,7 @@ export default function PurchasingIndex({
                     emptyText="Menampilkan semua purchase order yang tercatat."
                 >
                     <FilterBar
-                        columns={4}
+                        columns={5}
                         action={
                             <FilterReset
                                 onClick={resetFilters}
@@ -584,35 +735,41 @@ export default function PurchasingIndex({
                                 }),
                             )}
                         />
-                        <FilterSelect
-                            label="Filter vendor"
+                        <label className="sr-only" htmlFor="po-vendor-filter">
+                            Filter vendor
+                        </label>
+                        <SearchableSelect
+                            id="po-vendor-filter"
                             value={vendorFilter}
                             onChange={setVendorFilter}
-                            allLabel="Semua vendor"
-                            options={vendors.map((vendor) => ({
-                                value: vendor.name,
-                                label: vendor.name,
-                            }))}
+                            placeholder="Semua vendor"
+                            searchPlaceholder="Cari vendor…"
+                            emptyMessage="Vendor tidak ditemukan"
+                            options={vendorFilterOptions}
                         />
-                        <FilterSelect
-                            label="Filter gudang"
+                        <label
+                            className="sr-only"
+                            htmlFor="po-warehouse-filter"
+                        >
+                            Filter gudang
+                        </label>
+                        <SearchableSelect
+                            id="po-warehouse-filter"
                             value={warehouseFilter}
                             onChange={setWarehouseFilter}
-                            allLabel="Semua gudang"
-                            options={warehouses.map((warehouse) => ({
-                                value: warehouse.name,
-                                label: warehouse.name,
-                            }))}
+                            placeholder="Semua gudang"
+                            searchPlaceholder="Cari gudang…"
+                            emptyMessage="Gudang tidak ditemukan"
+                            options={warehouseFilterOptions}
                         />
-                        <FilterDate
-                            label="Tanggal PO dari"
-                            value={dateFrom}
-                            onChange={setDateFrom}
-                        />
-                        <FilterDate
-                            label="Tanggal PO sampai"
-                            value={dateTo}
-                            onChange={setDateTo}
+                        <DateRangePicker
+                            label="Rentang tanggal PO"
+                            value={{ start: dateFrom, end: dateTo }}
+                            onChange={({ start, end }) => {
+                                setDateFrom(start);
+                                setDateTo(end);
+                            }}
+                            fullWidth
                         />
                     </FilterBar>
                 </FilterCard>
@@ -646,6 +803,7 @@ export default function PurchasingIndex({
                             <tbody>
                                 {pagination.paged.map((order) => {
                                     const status = statusMeta(order.status);
+                                    const alreadyReceived = hasReceipts(order);
 
                                     return (
                                         <tr key={order.id}>
@@ -708,18 +866,34 @@ export default function PurchasingIndex({
                                                     ].includes(
                                                         order.status,
                                                     ) && (
-                                                        <button
-                                                            type="button"
-                                                            className="btn btn-danger btn-xs"
-                                                            onClick={() =>
-                                                                setCancelOrder(
-                                                                    order,
-                                                                )
-                                                            }
-                                                            disabled={busy}
-                                                        >
-                                                            Batalkan
-                                                        </button>
+                                                        <div className="flex flex-col items-end gap-1">
+                                                            <button
+                                                                type="button"
+                                                                className="btn btn-danger btn-xs"
+                                                                onClick={() =>
+                                                                    setCancelOrder(
+                                                                        order,
+                                                                    )
+                                                                }
+                                                                disabled={
+                                                                    busy ||
+                                                                    alreadyReceived
+                                                                }
+                                                                title={
+                                                                    alreadyReceived
+                                                                        ? 'PO sudah memiliki penerimaan — tidak dapat dibatalkan.'
+                                                                        : 'Batalkan PO yang belum diterima gudang.'
+                                                                }
+                                                            >
+                                                                Batalkan
+                                                            </button>
+                                                            {alreadyReceived && (
+                                                                <span className="t-muted max-w-[140px] text-[10px] leading-tight">
+                                                                    Sudah ada
+                                                                    penerimaan
+                                                                </span>
+                                                            )}
+                                                        </div>
                                                     )}
                                             </td>
                                         </tr>
@@ -771,17 +945,45 @@ export default function PurchasingIndex({
             >
                 {approveOrder && (
                     <div>
-                        <dl className="mb-3 grid grid-cols-2 gap-x-3 gap-y-1 rounded-xl border p-3 text-[11px] sm:grid-cols-3">
+                        <dl className="mb-3 grid grid-cols-2 gap-x-3 gap-y-1.5 rounded-xl border p-3 text-[11px] sm:grid-cols-3">
+                            <div className="min-w-0">
+                                <dt className="t-muted">Nomor PO</dt>
+                                <dd className="num t-strong font-mono font-semibold">
+                                    {approveOrder.number}
+                                </dd>
+                            </div>
+                            <div className="min-w-0">
+                                <dt className="t-muted">Vendor</dt>
+                                <dd className="t-strong truncate font-semibold">
+                                    {approveOrder.vendor ?? '—'}
+                                </dd>
+                            </div>
+                            <div className="min-w-0">
+                                <dt className="t-muted">Status saat ini</dt>
+                                <dd>
+                                    <span
+                                        className={
+                                            statusMeta(approveOrder.status)
+                                                .className
+                                        }
+                                    >
+                                        {statusMeta(approveOrder.status).label}
+                                    </span>
+                                </dd>
+                            </div>
                             <div className="min-w-0">
                                 <dt className="t-muted">Tanggal PO</dt>
                                 <dd className="num t-strong font-semibold">
-                                    {approveOrder.order_date}
+                                    {readableDate(approveOrder.order_date)}
                                 </dd>
                             </div>
                             <div className="min-w-0">
                                 <dt className="t-muted">Perkiraan datang</dt>
                                 <dd className="num t-strong font-semibold">
-                                    {approveOrder.expected_delivery_date ?? '—'}
+                                    {readableDate(
+                                        approveOrder.expected_delivery_date ??
+                                            undefined,
+                                    )}
                                 </dd>
                             </div>
                             <div className="min-w-0">
@@ -806,7 +1008,10 @@ export default function PurchasingIndex({
                                             Qty
                                         </th>
                                         <th scope="col" className="text-right">
-                                            Harga
+                                            Harga satuan
+                                        </th>
+                                        <th scope="col" className="text-right">
+                                            Subtotal
                                         </th>
                                     </tr>
                                 </thead>
@@ -821,6 +1026,9 @@ export default function PurchasingIndex({
                                                 {item.ordered_qty}
                                             </td>
                                             <td className="num text-right">
+                                                {rupiah(item.unit_price)}
+                                            </td>
+                                            <td className="num text-right">
                                                 {rupiah(
                                                     item.ordered_qty *
                                                         item.unit_price,
@@ -829,8 +1037,24 @@ export default function PurchasingIndex({
                                         </tr>
                                     ))}
                                 </tbody>
+                                <tfoot>
+                                    <tr>
+                                        <th scope="row" colSpan={3}>
+                                            Total PO
+                                        </th>
+                                        <td className="num t-strong text-right font-bold">
+                                            {rupiah(approveOrder.total_amount)}
+                                        </td>
+                                    </tr>
+                                </tfoot>
                             </table>
                         </div>
+                        <p className="t-muted mt-3 text-[11px] leading-relaxed">
+                            Setelah disetujui, PO boleh diterima gudang dan
+                            persetujuan tercatat di audit trail atas nama Anda.
+                            Sebelum disetujui, gudang belum dapat mencatat
+                            barang masuk untuk PO ini.
+                        </p>
                     </div>
                 )}
             </ConfirmDialog>
@@ -840,7 +1064,7 @@ export default function PurchasingIndex({
                 title="Batalkan purchase order?"
                 description={
                     cancelOrder
-                        ? `PO ${cancelOrder.number} akan berstatus dibatalkan dan tidak bisa diterima.`
+                        ? `PO ${cancelOrder.number} akan berstatus Dibatalkan dan tidak bisa diterima gudang. Tindakan ini tidak dapat dibatalkan.`
                         : undefined
                 }
                 confirmLabel="Batalkan PO"
@@ -848,373 +1072,106 @@ export default function PurchasingIndex({
                 processing={busy}
                 onConfirm={confirmCancel}
                 onClose={() => setCancelOrder(null)}
-            />
+            >
+                {cancelOrder && (
+                    <div className="rounded-xl border p-3 text-[11px]">
+                        <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5">
+                            <div className="min-w-0">
+                                <dt className="t-muted">Vendor</dt>
+                                <dd className="t-strong truncate font-semibold">
+                                    {cancelOrder.vendor ?? '—'}
+                                </dd>
+                            </div>
+                            <div className="min-w-0">
+                                <dt className="t-muted">Nilai PO</dt>
+                                <dd className="num t-strong font-semibold">
+                                    {rupiah(cancelOrder.total_amount)}
+                                </dd>
+                            </div>
+                            <div className="col-span-2 min-w-0">
+                                <dt className="t-muted">Barang</dt>
+                                <dd className="num">
+                                    {cancelOrder.items.length} baris ·{' '}
+                                    {cancelOrder.items.reduce(
+                                        (total, item) =>
+                                            total + item.received_qty,
+                                        0,
+                                    )}{' '}
+                                    qty sudah diterima
+                                </dd>
+                            </div>
+                        </dl>
+                        <p className="t-muted mt-2 leading-relaxed">
+                            PO yang sudah memiliki penerimaan tidak dapat
+                            dibatalkan. Gunakan penolakan atau selesaikan
+                            penerimaan lebih dulu.
+                        </p>
+                    </div>
+                )}
+            </ConfirmDialog>
 
             <ConfirmDialog
                 open={rejectOrder !== null}
                 title="Tolak purchase order?"
                 description={
                     rejectOrder
-                        ? `PO ${rejectOrder.number} akan ditolak dan tidak dapat diproses lagi.`
+                        ? `PO ${rejectOrder.number} akan berstatus Ditolak, tidak dapat diproses, dan tidak dapat diterima gudang.`
                         : undefined
                 }
                 confirmLabel="Tolak PO"
                 tone="danger"
                 processing={busy}
                 onConfirm={confirmReject}
-                onClose={() => {
-                    setRejectOrder(null);
-                    setRejectReason('');
-                }}
+                onClose={closeReject}
             >
                 <Field
                     label="Alasan penolakan"
                     htmlFor="reject-reason"
-                    hint="Alasan wajib diisi agar vendor dapat menindaklanjuti."
+                    required
+                    error={
+                        rejectAttempted && rejectReason.trim() === ''
+                            ? 'Alasan penolakan wajib diisi sebelum menolak PO.'
+                            : undefined
+                    }
+                    hint="Alasan tersimpan pada catatan PO agar vendor tahu bagian yang harus diperbaiki. Maksimal 255 karakter."
                 >
                     <textarea
                         id="reject-reason"
                         rows={3}
                         className="input"
+                        maxLength={255}
                         value={rejectReason}
                         onChange={(e) => setRejectReason(e.target.value)}
-                        placeholder="cth. Harga di atas kesepakatan"
+                        placeholder="cth. Harga di atas kesepakatan, mohon revisi penawaran"
                     />
                 </Field>
-                {rejectReason.trim() === '' && (
-                    <p
-                        className="mt-2 text-[11px] font-medium"
-                        style={{ color: 'var(--bad)' }}
-                        role="alert"
-                    >
-                        Alasan penolakan belum diisi.
-                    </p>
-                )}
+                <p className="t-muted num mt-1 text-right text-[10px]">
+                    {rejectReason.length}/255 karakter
+                </p>
             </ConfirmDialog>
 
             <FormDialog
                 open={poOpen}
-                title="Buat Purchase Order"
-                description="Vendor, gudang tujuan, dan baris barang."
+                size="form"
+                title="Form Purchase Order"
+                description="Susun PO vendor baris demi baris, lalu lihat status akhir yang akan dipakai sistem begitu disimpan."
                 submitLabel="Simpan PO"
                 processing={form.processing}
-                size="xl"
                 onClose={closeForm}
                 onSubmit={submit}
-            >
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                    <Field
-                        label="Vendor"
-                        htmlFor="po-vendor"
-                        error={form.errors.vendor_id}
-                    >
-                        <select
-                            id="po-vendor"
-                            className="select"
-                            value={form.data.vendor_id}
-                            onChange={(e) =>
-                                form.setData('vendor_id', e.target.value)
-                            }
-                        >
-                            {vendors.map((vendor) => (
-                                <option key={vendor.id} value={vendor.id}>
-                                    {vendor.name}
-                                </option>
-                            ))}
-                        </select>
-                    </Field>
-                    <Field
-                        label="Gudang tujuan"
-                        htmlFor="po-warehouse"
-                        error={form.errors.warehouse_id}
-                    >
-                        <select
-                            id="po-warehouse"
-                            className="select"
-                            value={form.data.warehouse_id}
-                            onChange={(e) =>
-                                form.setData('warehouse_id', e.target.value)
-                            }
-                        >
-                            {warehouses.map((warehouse) => (
-                                <option key={warehouse.id} value={warehouse.id}>
-                                    {warehouse.name}
-                                </option>
-                            ))}
-                        </select>
-                    </Field>
-                    <div>
-                        <DatePicker
-                            label="Tanggal PO"
-                            value={form.data.order_date}
-                            onChange={(value) =>
-                                form.setData('order_date', value)
-                            }
-                            fullWidth
-                        />
-                        {fieldError('order_date') && (
-                            <p
-                                className="mt-1 text-[11px] font-medium"
-                                style={{ color: 'var(--bad)' }}
-                                role="alert"
-                            >
-                                {fieldError('order_date')}
-                            </p>
-                        )}
-                    </div>
-                    <Field
-                        label="Perkiraan datang"
-                        htmlFor="po-expected-date"
-                        error={fieldError('expected_delivery_date')}
-                        hint="Opsional, tidak lebih awal dari tanggal PO."
-                    >
-                        <input
-                            id="po-expected-date"
-                            type="date"
-                            className="input"
-                            min={form.data.order_date || undefined}
-                            value={form.data.expected_delivery_date}
-                            onChange={(e) =>
-                                form.setData(
-                                    'expected_delivery_date',
-                                    e.target.value,
-                                )
-                            }
-                        />
-                    </Field>
-                    <Field
-                        label="Catatan PO"
-                        htmlFor="po-notes"
-                        className="sm:col-span-2 lg:col-span-4"
-                        error={fieldError('notes')}
-                        hint="Ikut tercetak di PDF PO dan tampil pada kartu approval."
-                    >
-                        <textarea
-                            id="po-notes"
-                            rows={2}
-                            className="input"
-                            value={form.data.notes}
-                            onChange={(e) =>
-                                form.setData('notes', e.target.value)
-                            }
-                            placeholder="cth. Kirim bertahap, pecah 2 pengiriman"
-                        />
-                    </Field>
-                </div>
-
-                <div className="mb-2 mt-5 flex flex-wrap items-center justify-between gap-2">
-                    <p className="t-strong text-xs font-semibold">
-                        Baris barang
-                    </p>
-                    <p className="t-muted text-[11px]">
-                        {form.data.items.length} baris · isi barang, qty, dan
-                        harga satuan.
-                    </p>
-                </div>
-
-                <div className="flex flex-col gap-2">
-                    {form.data.items.map((line, index) => (
-                        <div key={index} className="subcard p-3">
-                            <div className="mb-2 flex items-center justify-between gap-2">
-                                <p className="t-muted text-[11px] font-semibold">
-                                    Baris {index + 1}
-                                </p>
-                                <button
-                                    type="button"
-                                    className="btn btn-ghost btn-xs"
-                                    onClick={() =>
-                                        form.setData(
-                                            'items',
-                                            form.data.items.filter(
-                                                (_, i) => i !== index,
-                                            ),
-                                        )
-                                    }
-                                >
-                                    Hapus Baris
-                                </button>
-                            </div>
-                            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-                                <Field
-                                    label="Barang"
-                                    htmlFor={`po-line-item-${index}`}
-                                    className="sm:col-span-2 lg:col-span-4"
-                                    error={fieldError(`items.${index}.item_id`)}
-                                >
-                                    <select
-                                        id={`po-line-item-${index}`}
-                                        className="select"
-                                        value={line.item_id}
-                                        onChange={(e) =>
-                                            updateLine(
-                                                index,
-                                                'item_id',
-                                                e.target.value,
-                                            )
-                                        }
-                                    >
-                                        <option value="">Pilih barang</option>
-                                        {items.map((item) => (
-                                            <option
-                                                key={item.id}
-                                                value={item.id}
-                                            >
-                                                {item.name} ({item.sku})
-                                            </option>
-                                        ))}
-                                    </select>
-                                </Field>
-                                <Field
-                                    label="Satuan"
-                                    htmlFor={`po-line-unit-${index}`}
-                                >
-                                    <input
-                                        id={`po-line-unit-${index}`}
-                                        className="input"
-                                        value={line.unit_name}
-                                        onChange={(e) =>
-                                            updateLine(
-                                                index,
-                                                'unit_name',
-                                                e.target.value,
-                                            )
-                                        }
-                                        placeholder="cth. ROLL"
-                                    />
-                                </Field>
-                                <Field
-                                    label="Rasio konversi"
-                                    htmlFor={`po-line-ratio-${index}`}
-                                >
-                                    <input
-                                        id={`po-line-ratio-${index}`}
-                                        className="input"
-                                        type="number"
-                                        value={line.conversion_ratio}
-                                        onChange={(e) =>
-                                            updateLine(
-                                                index,
-                                                'conversion_ratio',
-                                                e.target.value,
-                                            )
-                                        }
-                                    />
-                                </Field>
-                                <Field
-                                    label="Qty"
-                                    htmlFor={`po-line-qty-${index}`}
-                                    error={fieldError(`items.${index}.qty`)}
-                                >
-                                    <input
-                                        id={`po-line-qty-${index}`}
-                                        className="input"
-                                        type="number"
-                                        value={line.qty}
-                                        onChange={(e) =>
-                                            updateLine(
-                                                index,
-                                                'qty',
-                                                e.target.value,
-                                            )
-                                        }
-                                    />
-                                </Field>
-                                <Field
-                                    label="Harga satuan"
-                                    htmlFor={`po-line-price-${index}`}
-                                    error={fieldError(
-                                        `items.${index}.unit_price`,
-                                    )}
-                                >
-                                    <input
-                                        id={`po-line-price-${index}`}
-                                        className="input"
-                                        type="number"
-                                        value={line.unit_price}
-                                        onChange={(e) =>
-                                            updateLine(
-                                                index,
-                                                'unit_price',
-                                                e.target.value,
-                                            )
-                                        }
-                                    />
-                                </Field>
-                            </div>
-                            <p className="t-muted num mt-2 text-right text-[11px]">
-                                Subtotal baris:{' '}
-                                <span
-                                    className="t-strong font-semibold"
-                                    style={{
-                                        color:
-                                            lineSubtotal(line) > 0
-                                                ? 'var(--text)'
-                                                : 'var(--text-2)',
-                                    }}
-                                >
-                                    {rupiah(lineSubtotal(line))}
-                                </span>
-                            </p>
-                        </div>
-                    ))}
-                </div>
-
-                <button
-                    type="button"
-                    className="btn btn-soft btn-sm mt-3 w-full"
-                    onClick={() =>
-                        form.setData('items', [
-                            ...form.data.items,
-                            {
-                                item_id: '',
-                                unit_name: 'METER',
-                                conversion_ratio: '1',
-                                qty: '',
-                                unit_price: '',
-                            },
-                        ])
-                    }
-                >
-                    + Tambah Baris
-                </button>
-
-                <div className="subcard mt-3 p-3" aria-live="polite">
-                    <div className="flex flex-wrap items-end justify-between gap-3">
-                        <div>
-                            <p className="t-muted text-[11px] font-semibold uppercase">
-                                Total PO (subtotal baris)
-                            </p>
-                            <p className="num display t-strong text-lg font-bold">
+                headerExtra={
+                    <div className="hidden items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] px-3 py-1.5 md:flex">
+                        <span className="grid h-8 w-8 place-items-center rounded-full bg-gradient-to-br from-[var(--brand-2)] to-[var(--brand)] text-white">
+                            <ClipboardList className="h-4 w-4" />
+                        </span>
+                        <span>
+                            <span className="t-muted block text-[9px] font-semibold uppercase tracking-wide">
+                                Total PO · {thresholdPercent}% ambang
+                            </span>
+                            <span className="t-strong num block text-xs font-bold">
                                 {rupiah(formTotal)}
-                            </p>
-                        </div>
-                        <div className="text-right">
-                            <p className="t-muted text-[11px]">
-                                Ambang approval Direksi
-                            </p>
-                            <p className="num t-strong text-xs font-semibold">
-                                {rupiah(approvalLimit)}
-                            </p>
-                        </div>
-                    </div>
-
-                    <div
-                        className="mt-2 h-1.5 w-full overflow-hidden rounded-full"
-                        style={{ background: 'var(--surface-2)' }}
-                        role="presentation"
-                    >
-                        <div
-                            className="h-full rounded-full transition-all"
-                            style={{
-                                width: `${thresholdPercent}%`,
-                                background: needsApproval
-                                    ? 'var(--warn)'
-                                    : 'var(--brand)',
-                            }}
-                        />
-                    </div>
-
-                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                            </span>
+                        </span>
                         <span
                             className={
                                 needsApproval
@@ -1223,38 +1180,546 @@ export default function PurchasingIndex({
                             }
                         >
                             {needsApproval
-                                ? 'Perlu approval Direksi'
-                                : 'Langsung dipesan (di bawah ambang)'}
+                                ? 'Perlu approval'
+                                : 'Di bawah ambang'}
                         </span>
-                        <span className="t-muted num text-[11px]">
-                            {thresholdPercent}% dari ambang
-                        </span>
-                        {needsApproval && (
-                            <span className="t-muted text-[11px]">
-                                PO akan berstatus PENDING_APPROVAL setelah
-                                disimpan.
-                            </span>
-                        )}
                     </div>
-                </div>
+                }
+                footerNote={
+                    <span className="flex flex-wrap items-center gap-1.5">
+                        <ClipboardList className="h-3.5 w-3.5 shrink-0" />
+                        Status akhir:{' '}
+                        <strong className="t-strong">
+                            {needsApproval
+                                ? 'Menunggu Approval Direksi'
+                                : 'Dipesan ke vendor'}
+                        </strong>
+                        <span>
+                            · {form.data.items.length} baris ·{' '}
+                            {rupiah(formTotal)}
+                        </span>
+                    </span>
+                }
+            >
+                <div className="space-y-4 sm:space-y-5">
+                    {formError && (
+                        <div
+                            className="flex items-center gap-2.5 rounded-2xl border border-[color-mix(in_srgb,var(--bad)_35%,transparent)] bg-[var(--bad-bg)] px-4 py-3 text-xs font-medium text-[var(--bad)]"
+                            role="alert"
+                        >
+                            <AlertCircle className="h-4 w-4 shrink-0" />
+                            <span>{formError}</span>
+                        </div>
+                    )}
 
-                {errorMessages.length > 0 && (
-                    <div
-                        className="mt-3 flex flex-col gap-1"
-                        role="alert"
-                        aria-live="polite"
+                    <FormErrorSummary
+                        errors={summaryErrors}
+                        title="PO belum dapat disimpan"
+                        description="Perbaiki isian yang ditandai di bawah, lalu simpan ulang."
+                    />
+
+                    <FormGuide
+                        title="Panduan singkat"
+                        description="Ikuti lima langkah berikut. Bagian bertanda * wajib diisi, catatan dan perkiraan datang boleh dilewati."
+                        steps={[
+                            {
+                                title: 'Pilih vendor & gudang tujuan',
+                                description:
+                                    'Vendor yang menerima PO dan gudang yang nanti menampung barang datang.',
+                            },
+                            {
+                                title: 'Tentukan tanggal PO',
+                                description:
+                                    'Perkiraan datang opsional dan tidak boleh lebih awal dari tanggal PO.',
+                            },
+                            {
+                                title: 'Tambahkan baris barang',
+                                description:
+                                    'Minimal satu baris: barang, satuan, rasio, qty, dan harga satuan.',
+                            },
+                            {
+                                title: 'Periksa total & ambang approval',
+                                description:
+                                    'Total di atas ambang harus disetujui Direksi sebelum bisa diterima.',
+                            },
+                            {
+                                title: 'Simpan & tindak lanjuti',
+                                description:
+                                    'PO tersimpan sebagai Dipesan atau Menunggu Approval sesuai total.',
+                            },
+                        ]}
+                        note="Subtotal baris = qty × harga satuan. Total akhir, nomor PO, dan status approval dihitung ulang oleh server saat disimpan."
+                    />
+
+                    <FormSection
+                        step={1}
+                        title="Dokumen & Vendor"
+                        description="Tentukan vendor pengirim, gudang tujuan, tanggal PO, dan perkiraan kedatangan."
                     >
-                        {errorMessages.map((message) => (
-                            <p
-                                key={message}
-                                className="text-[11px] font-medium"
-                                style={{ color: 'var(--bad)' }}
+                        <div className="grid gap-4 md:grid-cols-12">
+                            <div className="md:col-span-7">
+                                <Field
+                                    label="Vendor"
+                                    htmlFor="po-vendor"
+                                    required
+                                    error={fieldError('vendor_id')}
+                                    hint="Hanya vendor aktif yang tampil di daftar ini."
+                                >
+                                    <SearchableSelect
+                                        id="po-vendor"
+                                        value={form.data.vendor_id}
+                                        onChange={(value) =>
+                                            form.setData('vendor_id', value)
+                                        }
+                                        options={vendorOptions}
+                                        placeholder="Pilih vendor"
+                                        searchPlaceholder="Cari vendor…"
+                                        emptyMessage="Vendor tidak ditemukan"
+                                        invalid={!!fieldError('vendor_id')}
+                                        describedBy={
+                                            fieldError('vendor_id')
+                                                ? 'po-vendor-error'
+                                                : undefined
+                                        }
+                                    />
+                                </Field>
+                            </div>
+                            <div className="md:col-span-5">
+                                <Field
+                                    label="Gudang tujuan"
+                                    htmlFor="po-warehouse"
+                                    optional
+                                    error={fieldError('warehouse_id')}
+                                    hint="Gudang yang akan menerima barang. Boleh dikosongkan bila belum diputuskan."
+                                >
+                                    <SearchableSelect
+                                        id="po-warehouse"
+                                        value={form.data.warehouse_id}
+                                        onChange={(value) =>
+                                            form.setData('warehouse_id', value)
+                                        }
+                                        options={warehouseOptions}
+                                        placeholder="Belum ditentukan"
+                                        searchPlaceholder="Cari gudang tujuan…"
+                                        emptyMessage="Gudang tidak ditemukan"
+                                        invalid={!!fieldError('warehouse_id')}
+                                        describedBy={
+                                            fieldError('warehouse_id')
+                                                ? 'po-warehouse-error'
+                                                : undefined
+                                        }
+                                    />
+                                </Field>
+                            </div>
+
+                            <div className="md:col-span-6">
+                                <div className="mb-1.5 flex items-center justify-between px-1">
+                                    <label className="text-xs font-semibold">
+                                        Tanggal PO{' '}
+                                        <span className="text-[var(--brand)]">
+                                            *
+                                        </span>
+                                    </label>
+                                    <span className="t-muted text-[10px]">
+                                        1 tanggal
+                                    </span>
+                                </div>
+                                <DatePicker
+                                    label="Tanggal PO"
+                                    value={form.data.order_date}
+                                    onChange={(value) =>
+                                        form.setData('order_date', value)
+                                    }
+                                    fullWidth
+                                    showLabel={false}
+                                />
+                                <p className="t-muted mt-1.5 flex items-center justify-between px-1 text-[11px]">
+                                    <span>Format tampilan:</span>
+                                    <span className="num font-semibold">
+                                        {readableDate(form.data.order_date)}
+                                    </span>
+                                </p>
+                                {fieldError('order_date') && (
+                                    <p
+                                        className="mt-1 px-1 text-[11px] font-medium"
+                                        style={{ color: 'var(--bad)' }}
+                                        role="alert"
+                                    >
+                                        {fieldError('order_date')}
+                                    </p>
+                                )}
+                            </div>
+
+                            <div className="md:col-span-6">
+                                <div className="mb-1.5 flex items-center justify-between gap-2 px-1">
+                                    <label className="text-xs font-semibold">
+                                        Perkiraan Datang
+                                    </label>
+                                    {form.data.expected_delivery_date ? (
+                                        <button
+                                            type="button"
+                                            className="text-[11px] font-semibold text-[var(--brand)] hover:underline"
+                                            onClick={() =>
+                                                form.setData(
+                                                    'expected_delivery_date',
+                                                    '',
+                                                )
+                                            }
+                                        >
+                                            Kosongkan
+                                        </button>
+                                    ) : (
+                                        <span className="chip chip-neutral text-[10px]">
+                                            Opsional
+                                        </span>
+                                    )}
+                                </div>
+                                <DatePicker
+                                    label="Perkiraan Datang"
+                                    value={form.data.expected_delivery_date}
+                                    onChange={(value) =>
+                                        form.setData(
+                                            'expected_delivery_date',
+                                            value,
+                                        )
+                                    }
+                                    min={form.data.order_date || undefined}
+                                    fullWidth
+                                    showLabel={false}
+                                />
+                                <p className="t-muted mt-1 px-1 text-[11px]">
+                                    Tidak boleh lebih awal dari tanggal PO.
+                                    Tanggal ini menjadi ETA pada kartu approval.
+                                </p>
+                                {fieldError('expected_delivery_date') && (
+                                    <p
+                                        className="mt-1 px-1 text-[11px] font-medium"
+                                        style={{ color: 'var(--bad)' }}
+                                        role="alert"
+                                    >
+                                        {fieldError('expected_delivery_date')}
+                                    </p>
+                                )}
+                            </div>
+
+                            <div className="md:col-span-12">
+                                <Field
+                                    label="Catatan PO"
+                                    htmlFor="po-notes"
+                                    optional
+                                    error={fieldError('notes')}
+                                    hint="Ikut tercetak di PDF PO dan tampil pada kartu approval. Jelaskan misalnya pengiriman bertahap."
+                                >
+                                    <textarea
+                                        id="po-notes"
+                                        rows={2}
+                                        className="input"
+                                        value={form.data.notes}
+                                        onChange={(e) =>
+                                            form.setData(
+                                                'notes',
+                                                e.target.value,
+                                            )
+                                        }
+                                        placeholder="cth. Kirim bertahap, pecah 2 pengiriman"
+                                    />
+                                </Field>
+                            </div>
+                        </div>
+                    </FormSection>
+
+                    <FormSection
+                        step={2}
+                        title="Baris Barang"
+                        description="Tambahkan minimal satu baris. Subtotal tiap baris dihitung otomatis dari qty × harga satuan."
+                    >
+                        <div className="flex flex-col gap-2">
+                            {form.data.items.map((line, index) => (
+                                <div
+                                    key={`po-line-${index}`}
+                                    className="rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-3"
+                                >
+                                    <div className="mb-2 flex items-center justify-between gap-2">
+                                        <p className="t-muted text-[11px] font-semibold">
+                                            Baris {index + 1}
+                                        </p>
+                                        <button
+                                            type="button"
+                                            className="btn btn-ghost btn-xs"
+                                            onClick={() =>
+                                                form.setData(
+                                                    'items',
+                                                    form.data.items.filter(
+                                                        (_, i) => i !== index,
+                                                    ),
+                                                )
+                                            }
+                                            disabled={
+                                                form.data.items.length <= 1
+                                            }
+                                            aria-label={`Hapus baris ${index + 1}`}
+                                            title={
+                                                form.data.items.length <= 1
+                                                    ? 'PO wajib punya minimal satu baris barang.'
+                                                    : `Hapus baris ${index + 1}`
+                                            }
+                                        >
+                                            <Trash2
+                                                className="h-3.5 w-3.5"
+                                                aria-hidden="true"
+                                            />
+                                            Hapus
+                                        </button>
+                                    </div>
+                                    <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                                        <Field
+                                            label="Barang"
+                                            htmlFor={`po-line-item-${index}`}
+                                            className="sm:col-span-2 lg:col-span-4"
+                                            required
+                                            error={fieldError(
+                                                `items.${index}.item_id`,
+                                            )}
+                                        >
+                                            <SearchableSelect
+                                                id={`po-line-item-${index}`}
+                                                value={line.item_id}
+                                                onChange={(value) =>
+                                                    updateLine(
+                                                        index,
+                                                        'item_id',
+                                                        value,
+                                                    )
+                                                }
+                                                options={poItemOptions}
+                                                placeholder="Pilih barang"
+                                                searchPlaceholder="Cari SKU atau nama barang…"
+                                                emptyMessage="Barang tidak ditemukan"
+                                                invalid={
+                                                    !!fieldError(
+                                                        `items.${index}.item_id`,
+                                                    )
+                                                }
+                                                describedBy={
+                                                    fieldError(
+                                                        `items.${index}.item_id`,
+                                                    )
+                                                        ? `po-line-item-${index}-error`
+                                                        : undefined
+                                                }
+                                            />
+                                        </Field>
+                                        <Field
+                                            label="Satuan"
+                                            htmlFor={`po-line-unit-${index}`}
+                                            required
+                                            hint="Satuan beli, mis. ROLL atau PACK."
+                                            error={fieldError(
+                                                `items.${index}.unit_name`,
+                                            )}
+                                        >
+                                            <input
+                                                id={`po-line-unit-${index}`}
+                                                className="input"
+                                                value={line.unit_name}
+                                                onChange={(e) =>
+                                                    updateLine(
+                                                        index,
+                                                        'unit_name',
+                                                        e.target.value,
+                                                    )
+                                                }
+                                                placeholder="cth. ROLL"
+                                            />
+                                        </Field>
+                                        <Field
+                                            label="Rasio konversi"
+                                            htmlFor={`po-line-ratio-${index}`}
+                                            required
+                                            hint="Isi 1 bila satuan PO sama dengan satuan dasar."
+                                            error={fieldError(
+                                                `items.${index}.conversion_ratio`,
+                                            )}
+                                        >
+                                            <input
+                                                id={`po-line-ratio-${index}`}
+                                                className="input"
+                                                type="number"
+                                                min="0.0001"
+                                                step="0.01"
+                                                value={line.conversion_ratio}
+                                                onChange={(e) =>
+                                                    updateLine(
+                                                        index,
+                                                        'conversion_ratio',
+                                                        e.target.value,
+                                                    )
+                                                }
+                                            />
+                                        </Field>
+                                        <Field
+                                            label="Qty"
+                                            htmlFor={`po-line-qty-${index}`}
+                                            required
+                                            hint="Minimal 0,01."
+                                            error={fieldError(
+                                                `items.${index}.qty`,
+                                            )}
+                                        >
+                                            <input
+                                                id={`po-line-qty-${index}`}
+                                                className="input"
+                                                type="number"
+                                                min="0.01"
+                                                step="0.01"
+                                                value={line.qty}
+                                                onChange={(e) =>
+                                                    updateLine(
+                                                        index,
+                                                        'qty',
+                                                        e.target.value,
+                                                    )
+                                                }
+                                                placeholder="0"
+                                            />
+                                        </Field>
+                                        <Field
+                                            label="Harga satuan"
+                                            htmlFor={`po-line-price-${index}`}
+                                            required
+                                            hint="Isi 0 bila barang gratis."
+                                            error={fieldError(
+                                                `items.${index}.unit_price`,
+                                            )}
+                                        >
+                                            <input
+                                                id={`po-line-price-${index}`}
+                                                className="input"
+                                                type="number"
+                                                min="0"
+                                                step="0.01"
+                                                value={line.unit_price}
+                                                onChange={(e) =>
+                                                    updateLine(
+                                                        index,
+                                                        'unit_price',
+                                                        e.target.value,
+                                                    )
+                                                }
+                                                placeholder="0"
+                                            />
+                                        </Field>
+                                    </div>
+                                    <p className="t-muted num mt-2 text-right text-[11px]">
+                                        Subtotal baris:{' '}
+                                        <span
+                                            className="t-strong font-semibold"
+                                            style={{
+                                                color:
+                                                    lineSubtotal(line) > 0
+                                                        ? 'var(--text)'
+                                                        : 'var(--text-2)',
+                                            }}
+                                        >
+                                            {rupiah(lineSubtotal(line))}
+                                        </span>
+                                    </p>
+                                </div>
+                            ))}
+                        </div>
+
+                        <button
+                            type="button"
+                            className="btn btn-soft btn-sm mt-3 w-full"
+                            onClick={() =>
+                                form.setData('items', [
+                                    ...form.data.items,
+                                    {
+                                        item_id: '',
+                                        unit_name: 'METER',
+                                        conversion_ratio: '1',
+                                        qty: '',
+                                        unit_price: '',
+                                    },
+                                ])
+                            }
+                        >
+                            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                            Tambah Baris
+                        </button>
+                    </FormSection>
+
+                    <FormSection
+                        step={3}
+                        title="Total & Ambang Approval"
+                        description="Total dibanding ambang menentukan apakah PO perlu persetujuan Direksi sebelum diterima gudang."
+                    >
+                        <div
+                            className="rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-3.5"
+                            aria-live="polite"
+                        >
+                            <div className="flex flex-wrap items-end justify-between gap-3">
+                                <div>
+                                    <p className="t-muted text-[11px] font-semibold uppercase">
+                                        Total PO (jumlah subtotal baris)
+                                    </p>
+                                    <p className="num display t-strong text-lg font-bold">
+                                        {rupiah(formTotal)}
+                                    </p>
+                                </div>
+                                <div className="text-right">
+                                    <p className="t-muted text-[11px]">
+                                        Ambang approval Direksi
+                                    </p>
+                                    <p className="num t-strong text-xs font-semibold">
+                                        {rupiah(approvalLimit)}
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div
+                                className="mt-2 h-1.5 w-full overflow-hidden rounded-full"
+                                style={{ background: 'var(--surface-3)' }}
+                                role="presentation"
                             >
-                                {message}
+                                <div
+                                    className="h-full rounded-full transition-all"
+                                    style={{
+                                        width: `${thresholdPercent}%`,
+                                        background: needsApproval
+                                            ? 'var(--warn)'
+                                            : 'var(--brand)',
+                                    }}
+                                />
+                            </div>
+
+                            <div className="mt-2 flex flex-wrap items-center gap-2">
+                                <span
+                                    className={
+                                        needsApproval
+                                            ? 'chip chip-warn'
+                                            : 'chip chip-ok'
+                                    }
+                                >
+                                    {needsApproval
+                                        ? 'Perlu approval Direksi'
+                                        : 'Langsung dipesan'}
+                                </span>
+                                <span className="t-muted num text-[11px]">
+                                    {thresholdPercent}% dari ambang
+                                </span>
+                            </div>
+
+                            <p className="t-muted mt-2 text-[11px] leading-relaxed">
+                                {needsApproval
+                                    ? 'Setelah disimpan, PO berstatus Menunggu Approval. Gudang baru bisa mencatat barang masuk setelah Direksi menyetujui PO ini.'
+                                    : 'Setelah disimpan, PO langsung berstatus Dipesan dan gudang sudah bisa mencatat barang masuk.'}{' '}
+                                Total dan status dihitung ulang server dari
+                                baris yang Anda isi.
                             </p>
-                        ))}
-                    </div>
-                )}
+                        </div>
+                    </FormSection>
+                </div>
             </FormDialog>
         </AuthenticatedLayout>
     );

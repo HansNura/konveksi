@@ -1,10 +1,10 @@
 import ChartLine from '@/Components/ui/ChartLine';
 import ConfirmDialog from '@/Components/ui/ConfirmDialog';
 import CountUp from '@/Components/ui/CountUp';
+import DateRangePicker from '@/Components/ui/DateRangePicker';
 import EmptyState from '@/Components/ui/EmptyState';
 import Field from '@/Components/ui/Field';
 import FilterBar, {
-    FilterDate,
     FilterReset,
     FilterSelect,
 } from '@/Components/ui/FilterBar';
@@ -12,6 +12,7 @@ import FilterCard, { type FilterChip } from '@/Components/ui/FilterCard';
 import KpiGrid from '@/Components/ui/KpiGrid';
 import PageHeader from '@/Components/ui/PageHeader';
 import PageTabs from '@/Components/ui/PageTabs';
+import SearchableSelect from '@/Components/ui/SearchableSelect';
 import SectionHeader from '@/Components/ui/SectionHeader';
 import StatCard from '@/Components/ui/StatCard';
 import TablePagination from '@/Components/ui/TablePagination';
@@ -23,6 +24,7 @@ import {
     BookOpen,
     Download,
     History,
+    Info,
     TrendingDown,
     TrendingUp,
 } from 'lucide-react';
@@ -72,6 +74,7 @@ export default function InventoryMovements({
 }) {
     const [voidRow, setVoidRow] = useState<LedgerRow | null>(null);
     const [voidReason, setVoidReason] = useState('');
+    const [voidAttempted, setVoidAttempted] = useState(false);
     const [voiding, setVoiding] = useState(false);
     const [search, setSearch] = useState('');
     const [ledgerCategory, setLedgerCategory] = useState('');
@@ -79,6 +82,18 @@ export default function InventoryMovements({
     const [ledgerFrom, setLedgerFrom] = useState('');
     const [ledgerTo, setLedgerTo] = useState('');
     const debouncedSearch = useDebouncedValue(search);
+
+    const categoryFilterOptions = useMemo(
+        () => [
+            { value: '', label: 'Semua kategori' },
+            ...categories.map((category) => ({
+                value: category.name,
+                label: category.name,
+                meta: category.code,
+            })),
+        ],
+        [categories],
+    );
 
     const filteredLedger = useMemo(() => {
         const needle = debouncedSearch.trim().toLowerCase();
@@ -203,17 +218,29 @@ export default function InventoryMovements({
     const closeVoid = () => {
         setVoidRow(null);
         setVoidReason('');
+        setVoidAttempted(false);
     };
 
+    const openVoid = (row: LedgerRow) => {
+        setVoidRow(row);
+        setVoidReason('');
+        setVoidAttempted(false);
+    };
+
+    const voidReasonMissing = voidReason.trim() === '';
+
     const submitVoid = () => {
-        if (!voidRow || voidReason.trim() === '') return;
+        setVoidAttempted(true);
+
+        if (!voidRow || voidReasonMissing) return;
 
         setVoiding(true);
         router.post(
             route('inventory.void', voidRow.id),
-            { reason: voidReason },
+            { reason: voidReason.trim() },
             {
                 preserveScroll: true,
+                preserveState: true,
                 onSuccess: () => closeVoid(),
                 onFinish: () => setVoiding(false),
             },
@@ -303,7 +330,7 @@ export default function InventoryMovements({
                     emptyText="Menampilkan semua mutasi terakhir."
                 >
                     <FilterBar
-                        columns={5}
+                        columns={4}
                         action={
                             <FilterReset
                                 onClick={resetFilters}
@@ -316,15 +343,20 @@ export default function InventoryMovements({
                             onChange={setSearch}
                             placeholder="Cari barang atau referensi…"
                         />
-                        <FilterSelect
-                            label="Filter kategori barang"
+                        <label
+                            className="sr-only"
+                            htmlFor="ledger-category-filter"
+                        >
+                            Filter kategori barang
+                        </label>
+                        <SearchableSelect
+                            id="ledger-category-filter"
                             value={ledgerCategory}
                             onChange={setLedgerCategory}
-                            allLabel="Semua kategori"
-                            options={categories.map((category) => ({
-                                value: category.name,
-                                label: category.name,
-                            }))}
+                            placeholder="Semua kategori"
+                            searchPlaceholder="Cari kategori barang…"
+                            emptyMessage="Kategori tidak ditemukan"
+                            options={categoryFilterOptions}
                         />
                         <FilterSelect
                             label="Filter jenis mutasi"
@@ -335,15 +367,14 @@ export default function InventoryMovements({
                                 ([value, label]) => ({ value, label }),
                             )}
                         />
-                        <FilterDate
-                            label="Mutasi dari tanggal"
-                            value={ledgerFrom}
-                            onChange={setLedgerFrom}
-                        />
-                        <FilterDate
-                            label="Mutasi sampai tanggal"
-                            value={ledgerTo}
-                            onChange={setLedgerTo}
+                        <DateRangePicker
+                            label="Rentang tanggal mutasi"
+                            value={{ start: ledgerFrom, end: ledgerTo }}
+                            onChange={({ start, end }) => {
+                                setLedgerFrom(start);
+                                setLedgerTo(end);
+                            }}
+                            fullWidth
                         />
                     </FilterBar>
                 </FilterCard>
@@ -422,7 +453,7 @@ export default function InventoryMovements({
                                                         className="btn btn-danger btn-xs"
                                                         aria-label={`Void transaksi ${row.reference}`}
                                                         onClick={() =>
-                                                            setVoidRow(row)
+                                                            openVoid(row)
                                                         }
                                                     >
                                                         Void
@@ -463,7 +494,7 @@ export default function InventoryMovements({
                 title="Void transaksi ledger?"
                 description={
                     voidRow
-                        ? `Transaksi ${voidRow.reference} akan dibalik dengan jurnal koreksi.`
+                        ? `Transaksi ${voidRow.reference} akan dibalik dengan jurnal koreksi. Transaksi asli tetap tersimpan dan tidak dapat dihapus.`
                         : undefined
                 }
                 confirmLabel="Void Transaksi"
@@ -576,26 +607,47 @@ export default function InventoryMovements({
                 <Field
                     label="Alasan void"
                     htmlFor="void-reason"
-                    hint="Alasan wajib diisi dan ikut tercatat di ledger."
+                    required
+                    hint="Alasan wajib diisi, maksimal 255 karakter, dan ikut tercatat di ledger."
+                    error={
+                        voidAttempted && voidReasonMissing
+                            ? 'Alasan void wajib diisi agar koreksi mudah diaudit.'
+                            : undefined
+                    }
                 >
                     <textarea
                         id="void-reason"
                         rows={3}
+                        maxLength={255}
                         className="input"
                         value={voidReason}
                         onChange={(e) => setVoidReason(e.target.value)}
                         placeholder="cth. Salah input qty penerimaan"
+                        aria-invalid={voidAttempted && voidReasonMissing}
                     />
                 </Field>
-                {voidReason.trim() === '' && (
-                    <p
-                        className="mt-2 text-[11px] font-medium"
-                        style={{ color: 'var(--bad)' }}
-                        role="alert"
-                    >
-                        Alasan void belum diisi.
-                    </p>
-                )}
+                <p className="t-muted mt-1 flex items-center justify-between px-1 text-[11px]">
+                    <span>
+                        Contoh: salah input qty, barang rusak, atau salah
+                        gudang.
+                    </span>
+                    <span className="num font-semibold">
+                        {voidReason.length}/255
+                    </span>
+                </p>
+
+                <p className="t-muted mt-3 flex items-start gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-3 text-[11px]">
+                    <Info
+                        className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--warn)]"
+                        aria-hidden="true"
+                    />
+                    <span>
+                        Void tidak menghapus transaksi. Sistem membuat jurnal
+                        koreksi bernilai kebalikan, sehingga saldo kembali
+                        seperti sebelum transaksi. Alasan, waktu, dan pengguna
+                        yang melakukan void tercatat permanen di audit trail.
+                    </span>
+                </p>
             </ConfirmDialog>
         </AuthenticatedLayout>
     );

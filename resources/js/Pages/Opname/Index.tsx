@@ -2,17 +2,21 @@ import ChartBars from '@/Components/ui/ChartBars';
 import ConfirmDialog from '@/Components/ui/ConfirmDialog';
 import CountUp from '@/Components/ui/CountUp';
 import DatePicker from '@/Components/ui/DatePicker';
+import DateRangePicker from '@/Components/ui/DateRangePicker';
 import EmptyState from '@/Components/ui/EmptyState';
 import Field from '@/Components/ui/Field';
 import FilterBar, {
-    FilterDate,
     FilterReset,
     FilterSelect,
 } from '@/Components/ui/FilterBar';
 import FilterCard, { type FilterChip } from '@/Components/ui/FilterCard';
 import FormDialog from '@/Components/ui/FormDialog';
+import FormErrorSummary from '@/Components/ui/FormErrorSummary';
+import FormGuide from '@/Components/ui/FormGuide';
+import FormSection from '@/Components/ui/FormSection';
 import KpiGrid from '@/Components/ui/KpiGrid';
 import PageHeader from '@/Components/ui/PageHeader';
+import SearchableSelect from '@/Components/ui/SearchableSelect';
 import SectionHeader from '@/Components/ui/SectionHeader';
 import StatCard from '@/Components/ui/StatCard';
 import TablePagination from '@/Components/ui/TablePagination';
@@ -23,8 +27,11 @@ import { compactRupiah } from '@/lib/format';
 import { usePagination } from '@/lib/usePagination';
 import { Head, router } from '@inertiajs/react';
 import {
+    AlertCircle,
+    Check,
     ClipboardList,
     ClipboardX,
+    Lock,
     Plus,
     Scale,
     ShieldCheck,
@@ -67,6 +74,20 @@ const opnameStatus: Record<string, { label: string; className: string }> = {
     REJECTED: { label: 'Ditolak', className: 'chip chip-bad' },
 };
 
+const reasonOptions = [
+    { value: 'KOREKSI', label: 'Koreksi hitung' },
+    { value: 'SUSUT', label: 'Susut' },
+    { value: 'CACAT', label: 'Cacat' },
+    { value: 'RUSAK', label: 'Rusak' },
+    { value: 'HILANG', label: 'Hilang' },
+];
+
+const qtyFormat = new Intl.NumberFormat('id-ID', {
+    maximumFractionDigits: 2,
+});
+
+const qty = (value: number): string => qtyFormat.format(Number(value) || 0);
+
 export default function OpnameIndex({
     warehouses,
     items,
@@ -93,8 +114,11 @@ export default function OpnameIndex({
     const [submitting, setSubmitting] = useState(false);
     const [rejectTarget, setRejectTarget] = useState<Opname | null>(null);
     const [rejectionNotes, setRejectionNotes] = useState('');
-    const [rejectError, setRejectError] = useState(false);
+    const [rejectError, setRejectError] = useState<string | null>(null);
+    const [rejectProcessing, setRejectProcessing] = useState(false);
     const [approveTarget, setApproveTarget] = useState<Opname | null>(null);
+    const [approveError, setApproveError] = useState<string | null>(null);
+    const [approveProcessing, setApproveProcessing] = useState(false);
     const [query, setQuery] = useState('');
     const [statusFilter, setStatusFilter] = useState('');
     const [warehouseFilter, setWarehouseFilter] = useState('');
@@ -102,6 +126,25 @@ export default function OpnameIndex({
     const [dateTo, setDateTo] = useState('');
 
     const debouncedQuery = useDebouncedValue(query);
+
+    const warehouseOptions = useMemo(
+        () =>
+            warehouses.map((warehouse) => ({
+                value: String(warehouse.id),
+                label: warehouse.name,
+            })),
+        [warehouses],
+    );
+    const warehouseFilterOptions = useMemo(
+        () => [
+            { value: '', label: 'Semua gudang' },
+            ...warehouses.map((warehouse) => ({
+                value: warehouse.name,
+                label: warehouse.name,
+            })),
+        ],
+        [warehouses],
+    );
     const filteredOpnames = useMemo(() => {
         const needle = debouncedQuery.trim().toLowerCase();
 
@@ -228,6 +271,45 @@ export default function OpnameIndex({
         [items, warehouseId],
     );
 
+    const physicalOf = (item: Item) => physical[item.id] ?? '';
+    const differenceOf = (item: Item) =>
+        Number(physicalOf(item) || 0) - stockFor(item);
+
+    const selectedWarehouse = warehouses.find(
+        (warehouse) => String(warehouse.id) === warehouseId,
+    );
+
+    const filledItems = useMemo(
+        () => warehouseItems.filter((item) => (physical[item.id] ?? '') !== ''),
+        [physical, warehouseItems],
+    );
+
+    const differenceRows = useMemo(() => {
+        if (!showSystemStock) return filledItems;
+
+        return filledItems.filter((item) => {
+            const system =
+                item.stocks.find(
+                    (stock) => stock.warehouse_id === Number(warehouseId),
+                )?.qty ?? 0;
+
+            return Math.abs(Number(physical[item.id] ?? 0) - system) > 0.001;
+        });
+    }, [filledItems, physical, showSystemStock, warehouseId]);
+
+    const netDifference = useMemo(() => {
+        if (!showSystemStock) return null;
+
+        return filledItems.reduce((total, item) => {
+            const system =
+                item.stocks.find(
+                    (stock) => stock.warehouse_id === Number(warehouseId),
+                )?.qty ?? 0;
+
+            return total + (Number(physical[item.id] ?? 0) - system);
+        }, 0);
+    }, [filledItems, physical, showSystemStock, warehouseId]);
+
     const changeWarehouse = (value: string) => {
         setWarehouseId(value);
         setPhysical({});
@@ -245,8 +327,14 @@ export default function OpnameIndex({
 
     const submit = (event: FormEvent) => {
         event.preventDefault();
+
+        if (!warehouseId) {
+            setSubmitErrors(['Pilih gudang yang dihitung terlebih dahulu.']);
+            return;
+        }
+
         const rows = Object.entries(physical)
-            .filter(([, value]) => value !== '')
+            .filter(([, value]) => String(value).trim() !== '')
             .map(([id, value]) => ({
                 item_id: Number(id),
                 physical_stock_qty: value,
@@ -254,7 +342,22 @@ export default function OpnameIndex({
             }));
 
         if (rows.length === 0) {
-            setSubmitErrors(['Isi minimal satu stok fisik.']);
+            setSubmitErrors([
+                'Isi minimal satu baris stok fisik. Baris kosong tidak dikirim.',
+            ]);
+            return;
+        }
+
+        const invalid = rows.find(
+            (row) =>
+                !Number.isFinite(Number(row.physical_stock_qty)) ||
+                Number(row.physical_stock_qty) < 0,
+        );
+
+        if (invalid) {
+            setSubmitErrors([
+                'Stok fisik harus berupa angka 0 atau lebih. Perbaiki baris yang ditandai.',
+            ]);
             return;
         }
 
@@ -274,7 +377,7 @@ export default function OpnameIndex({
 
             if (missingReason) {
                 setSubmitErrors([
-                    'Setiap baris dengan selisih wajib memilih alasan.',
+                    'Setiap baris dengan selisih wajib diberi alasan penyesuaian.',
                 ]);
                 return;
             }
@@ -303,7 +406,7 @@ export default function OpnameIndex({
                     setSubmitErrors(
                         messages.length > 0
                             ? messages
-                            : ['Opname gagal disimpan. Periksa kembali isian.'],
+                            : ['Opname gagal diajukan. Periksa kembali isian.'],
                     );
                 },
                 onFinish: () => setSubmitting(false),
@@ -311,32 +414,78 @@ export default function OpnameIndex({
         );
     };
 
+    const openReject = (opname: Opname) => {
+        setRejectTarget(opname);
+        setRejectionNotes('');
+        setRejectError(null);
+    };
+
     const cancelReject = () => {
         setRejectTarget(null);
         setRejectionNotes('');
-        setRejectError(false);
+        setRejectError(null);
+    };
+
+    const openApprove = (opname: Opname) => {
+        setApproveTarget(opname);
+        setApproveError(null);
+    };
+
+    const closeApprove = () => {
+        if (approveProcessing) return;
+
+        setApproveTarget(null);
+        setApproveError(null);
     };
 
     const approveOpname = () => {
-        if (!approveTarget) return;
+        if (!approveTarget || approveProcessing) return;
 
-        router.post(route('opname.approve', approveTarget.id));
-        setApproveTarget(null);
+        setApproveProcessing(true);
+        setApproveError(null);
+
+        router.post(route('opname.approve', approveTarget.id), undefined, {
+            preserveScroll: true,
+            onSuccess: () => setApproveTarget(null),
+            onError: (errors) =>
+                setApproveError(
+                    errors.status ??
+                        errors.items ??
+                        'Opname gagal disetujui. Coba lagi setelah memeriksa stok.',
+                ),
+            onFinish: () => setApproveProcessing(false),
+        });
     };
 
     const rejectOpname = () => {
-        if (!rejectTarget) return;
+        if (!rejectTarget || rejectProcessing) return;
 
         if (rejectionNotes.trim() === '') {
-            setRejectError(true);
+            setRejectError('Alasan penolakan wajib diisi.');
             return;
         }
 
-        router.post(route('opname.reject', rejectTarget.id), {
-            rejection_notes: rejectionNotes,
-        });
+        setRejectProcessing(true);
+        setRejectError(null);
 
-        cancelReject();
+        router.post(
+            route('opname.reject', rejectTarget.id),
+            { rejection_notes: rejectionNotes },
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    setRejectTarget(null);
+                    setRejectionNotes('');
+                },
+                onError: (errors) =>
+                    setRejectError(
+                        errors.rejection_notes ??
+                            errors.status ??
+                            'Opname gagal ditolak. Coba lagi.',
+                    ),
+                onFinish: () => setRejectProcessing(false),
+            },
+        );
     };
 
     return (
@@ -416,7 +565,7 @@ export default function OpnameIndex({
                 emptyText="Menampilkan semua sesi opname yang tercatat."
             >
                 <FilterBar
-                    columns={5}
+                    columns={4}
                     action={
                         <FilterReset
                             onClick={resetFilters}
@@ -441,25 +590,29 @@ export default function OpnameIndex({
                             }),
                         )}
                     />
-                    <FilterSelect
-                        label="Filter gudang"
+                    <label
+                        className="sr-only"
+                        htmlFor="opname-warehouse-filter"
+                    >
+                        Filter gudang
+                    </label>
+                    <SearchableSelect
+                        id="opname-warehouse-filter"
                         value={warehouseFilter}
                         onChange={setWarehouseFilter}
-                        allLabel="Semua gudang"
-                        options={warehouses.map((warehouse) => ({
-                            value: warehouse.name,
-                            label: warehouse.name,
-                        }))}
+                        placeholder="Semua gudang"
+                        searchPlaceholder="Cari gudang…"
+                        emptyMessage="Gudang tidak ditemukan"
+                        options={warehouseFilterOptions}
                     />
-                    <FilterDate
-                        label="Tanggal opname mulai"
-                        value={dateFrom}
-                        onChange={setDateFrom}
-                    />
-                    <FilterDate
-                        label="Tanggal opname sampai"
-                        value={dateTo}
-                        onChange={setDateTo}
+                    <DateRangePicker
+                        label="Rentang tanggal opname"
+                        value={{ start: dateFrom, end: dateTo }}
+                        onChange={({ start, end }) => {
+                            setDateFrom(start);
+                            setDateTo(end);
+                        }}
+                        fullWidth
                     />
                 </FilterBar>
             </FilterCard>
@@ -477,7 +630,7 @@ export default function OpnameIndex({
                         description={
                             canCreate
                                 ? 'Ajukan hitung fisik pertama lewat tombol Buat Opname di kanan atas.'
-                                : 'Belum ada sesi stock opname yang tercatat.'
+                                : 'Belum ada sesi stock opname yang tercatat. Sesi muncul setelah gudang mengajukan hitung fisik.'
                         }
                     />
                 ) : (
@@ -514,8 +667,12 @@ export default function OpnameIndex({
                                                             type="button"
                                                             className="btn btn-ink btn-xs"
                                                             aria-label={`Setujui opname ${opname.number}`}
+                                                            disabled={
+                                                                approveProcessing ||
+                                                                rejectProcessing
+                                                            }
                                                             onClick={() =>
-                                                                setApproveTarget(
+                                                                openApprove(
                                                                     opname,
                                                                 )
                                                             }
@@ -526,17 +683,15 @@ export default function OpnameIndex({
                                                             type="button"
                                                             className="btn btn-danger btn-xs"
                                                             aria-label={`Tolak opname ${opname.number}`}
-                                                            onClick={() => {
-                                                                setRejectTarget(
+                                                            disabled={
+                                                                approveProcessing ||
+                                                                rejectProcessing
+                                                            }
+                                                            onClick={() =>
+                                                                openReject(
                                                                     opname,
-                                                                );
-                                                                setRejectionNotes(
-                                                                    '',
-                                                                );
-                                                                setRejectError(
-                                                                    false,
-                                                                );
-                                                            }}
+                                                                )
+                                                            }
                                                         >
                                                             Tolak
                                                         </button>
@@ -579,174 +734,411 @@ export default function OpnameIndex({
             {canCreate && (
                 <FormDialog
                     open={opnameOpen}
-                    title="Hitung Fisik"
-                    description="Masukkan hasil hitung fisik per barang pada gudang terpilih."
+                    size="form"
+                    title="Form Hitung Fisik Opname"
+                    description="Hitung stok fisik per barang, lalu ajukan hasilnya ke Direksi untuk disetujui."
                     submitLabel="Ajukan Opname"
-                    size="xl"
+                    processing={submitting}
                     onClose={closeOpnameForm}
                     onSubmit={submit}
-                    processing={submitting}
-                >
-                    <div className="grid gap-3 sm:grid-cols-2">
-                        <Field label="Gudang" htmlFor="opname-warehouse">
-                            <select
-                                id="opname-warehouse"
-                                className="select"
-                                value={warehouseId}
-                                onChange={(e) =>
-                                    changeWarehouse(e.target.value)
-                                }
-                            >
-                                {warehouses.map((warehouse) => (
-                                    <option
-                                        key={warehouse.id}
-                                        value={warehouse.id}
-                                    >
-                                        {warehouse.name}
-                                    </option>
-                                ))}
-                            </select>
-                        </Field>
-
-                        <Field label="Tanggal opname">
-                            <DatePicker
-                                label="Tanggal opname"
-                                value={date}
-                                onChange={setDate}
-                                fullWidth
-                                showLabel={false}
-                            />
-                        </Field>
-                    </div>
-
-                    {submitErrors.length > 0 && (
-                        <div
-                            className="mt-3 space-y-1 rounded-2xl border px-4 py-3 text-xs font-medium"
-                            style={{
-                                borderColor:
-                                    'color-mix(in srgb, var(--bad) 35%, transparent)',
-                                background: 'var(--bad-bg)',
-                                color: 'var(--bad)',
-                            }}
-                            role="alert"
-                        >
-                            {submitErrors.map((message, index) => (
-                                <p key={index}>{message}</p>
-                            ))}
+                    headerExtra={
+                        <div className="hidden items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] px-3 py-1.5 md:flex">
+                            <span className="grid h-8 w-8 place-items-center rounded-full bg-gradient-to-br from-[var(--brand-2)] to-[var(--brand)] text-white">
+                                <ClipboardList
+                                    className="h-4 w-4"
+                                    aria-hidden="true"
+                                />
+                            </span>
+                            <span>
+                                <span className="t-muted block text-[9px] font-semibold uppercase tracking-wide">
+                                    {filledItems.length} baris terisi
+                                </span>
+                                <span className="t-strong num block text-xs font-bold">
+                                    {netDifference === null
+                                        ? 'Selisih disembunyikan'
+                                        : `Selisih ${netDifference > 0 ? '+' : ''}${qty(netDifference)}`}
+                                </span>
+                            </span>
                         </div>
-                    )}
-
-                    <div className="mt-4">
-                        {items.length === 0 ? (
-                            <EmptyState
-                                icon={ClipboardList}
-                                title="Belum ada barang"
-                                description="Belum ada barang yang dapat dihitung pada gudang ini."
+                    }
+                    footerNote={
+                        <span className="flex items-center gap-1.5">
+                            <ShieldCheck
+                                className="h-3.5 w-3.5 shrink-0"
+                                aria-hidden="true"
                             />
-                        ) : (
-                            <>
-                                <p className="table-hint">
-                                    Geser ke samping untuk kolom lain →
-                                </p>
-                                <div className="table-wrap">
-                                    <table className="data">
-                                        <thead>
-                                            <tr>
-                                                <th scope="col">SKU</th>
-                                                <th scope="col">Barang</th>
-                                                {showSystemStock && (
-                                                    <th
-                                                        scope="col"
-                                                        className="text-right"
-                                                    >
-                                                        Stok Sistem
-                                                    </th>
-                                                )}
-                                                <th scope="col">Fisik</th>
-                                                <th scope="col">Alasan</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            {warehouseItems.map((item) => (
-                                                <tr key={item.id}>
-                                                    <td className="num t-muted whitespace-nowrap">
-                                                        {item.sku}
-                                                    </td>
-                                                    <td className="t-strong">
-                                                        {item.name}
-                                                    </td>
-                                                    {showSystemStock && (
-                                                        <td className="num whitespace-nowrap text-right">
-                                                            {stockFor(item)}{' '}
-                                                            {item.base_unit}
-                                                        </td>
-                                                    )}
-                                                    <td>
-                                                        <input
-                                                            className="input num max-w-[120px]"
-                                                            type="number"
-                                                            step="0.01"
-                                                            aria-label={`Stok fisik ${item.sku}`}
-                                                            value={
-                                                                physical[
-                                                                    item.id
-                                                                ] ?? ''
-                                                            }
-                                                            onChange={(e) =>
-                                                                setPhysical({
-                                                                    ...physical,
-                                                                    [item.id]:
-                                                                        e.target
-                                                                            .value,
-                                                                })
-                                                            }
-                                                        />
-                                                    </td>
-                                                    <td>
-                                                        <select
-                                                            className="select max-w-[160px]"
-                                                            aria-label={`Alasan penyesuaian ${item.sku}`}
-                                                            value={
-                                                                reasons[
-                                                                    item.id
-                                                                ] ?? ''
-                                                            }
-                                                            onChange={(e) =>
-                                                                setReasons({
-                                                                    ...reasons,
-                                                                    [item.id]:
-                                                                        e.target
-                                                                            .value,
-                                                                })
-                                                            }
-                                                        >
-                                                            <option value="">
-                                                                — pilih alasan —
-                                                            </option>
-                                                            <option value="KOREKSI">
-                                                                Koreksi Hitung
-                                                            </option>
-                                                            <option value="SUSUT">
-                                                                Susut
-                                                            </option>
-                                                            <option value="CACAT">
-                                                                Cacat
-                                                            </option>
-                                                            <option value="RUSAK">
-                                                                Rusak
-                                                            </option>
-                                                            <option value="HILANG">
-                                                                Hilang
-                                                            </option>
-                                                        </select>
-                                                    </td>
-                                                </tr>
-                                            ))}
-                                        </tbody>
-                                    </table>
+                            Gudang:{' '}
+                            <strong className="t-strong">
+                                {selectedWarehouse?.name ?? '-'}
+                            </strong>
+                            {' · '}
+                            Status setelah diajukan: menunggu persetujuan
+                            Direksi
+                        </span>
+                    }
+                >
+                    <div className="space-y-4 sm:space-y-5">
+                        <FormErrorSummary
+                            errors={submitErrors}
+                            title="Opname belum dapat diajukan"
+                            description="Perbaiki isian di bawah, lalu ajukan ulang."
+                        />
+
+                        <FormGuide
+                            title="Panduan singkat"
+                            description="Ikuti empat langkah berikut. Bagian bertanda * wajib diisi."
+                            steps={[
+                                {
+                                    title: 'Pilih gudang & tanggal',
+                                    description:
+                                        'Daftar barang mengikuti gudang yang dipilih; tanggal menjadi tanggal sesi opname.',
+                                },
+                                {
+                                    title: 'Isi stok fisik',
+                                    description:
+                                        'Masukkan hasil hitung aktual per barang. Minimal satu baris wajib diisi, nilai 0 tetap dihitung.',
+                                },
+                                {
+                                    title: 'Tandai alasan selisih',
+                                    description:
+                                        'Diminta hanya untuk baris yang berbeda dari stok sistem, agar penyesuaian dapat diaudit.',
+                                },
+                                {
+                                    title: 'Periksa & ajukan',
+                                    description:
+                                        'Sesi masuk antrean approval Direksi; stok baru berubah setelah disetujui.',
+                                },
+                            ]}
+                            note="Saat blind count aktif, stok sistem disembunyikan dari petugas gudang. Penyesuaian stok hanya diposting setelah Direksi menyetujui opname, dan keputusan tercatat di audit trail."
+                        />
+
+                        <FormSection
+                            step={1}
+                            title="Gudang & Tanggal"
+                            description="Tentukan gudang yang dihitung dan tanggal pelaksanaan hitung fisik."
+                        >
+                            <div className="grid gap-4 md:grid-cols-12">
+                                <div className="md:col-span-7">
+                                    <Field
+                                        label="Gudang"
+                                        htmlFor="opname-warehouse"
+                                        required
+                                        hint="Daftar barang dan stok sistem mengikuti gudang ini."
+                                    >
+                                        <SearchableSelect
+                                            id="opname-warehouse"
+                                            value={warehouseId}
+                                            onChange={changeWarehouse}
+                                            options={warehouseOptions}
+                                            placeholder="Pilih gudang"
+                                            searchPlaceholder="Cari gudang…"
+                                            emptyMessage="Gudang tidak ditemukan"
+                                            clearable={false}
+                                        />
+                                    </Field>
                                 </div>
-                            </>
-                        )}
+
+                                <div className="md:col-span-5">
+                                    <p className="label">
+                                        <span>Tanggal Opname</span>
+                                        <span
+                                            className="text-[var(--brand)]"
+                                            aria-hidden="true"
+                                        >
+                                            *
+                                        </span>
+                                    </p>
+                                    <DatePicker
+                                        label="Tanggal Opname"
+                                        value={date}
+                                        onChange={setDate}
+                                        fullWidth
+                                        showLabel={false}
+                                    />
+                                    <p className="t-muted mt-1.5 px-1 text-[11px]">
+                                        Tanggal ini dipakai pada nomor dan arsip
+                                        sesi opname.
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div className="t-muted mt-3 flex items-start gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-3 text-[11px]">
+                                {showSystemStock ? (
+                                    <ClipboardList
+                                        className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--brand)]"
+                                        aria-hidden="true"
+                                    />
+                                ) : (
+                                    <Lock
+                                        className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--warn)]"
+                                        aria-hidden="true"
+                                    />
+                                )}
+                                <span>
+                                    {showSystemStock
+                                        ? 'Stok sistem ditampilkan sebagai pembanding. Selisih dihitung otomatis saat Anda mengisi stok fisik.'
+                                        : 'Blind count aktif: stok sistem disembunyikan. Isi angka hasil hitung apa adanya, tanpa menyesuaikan ke sistem.'}
+                                </span>
+                            </div>
+                        </FormSection>
+
+                        <FormSection
+                            step={2}
+                            title="Hitung Fisik"
+                            description="Masukkan hasil hitung aktual per barang. Baris yang dikosongkan tidak ikut dikirim."
+                        >
+                            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                                <span className="chip chip-neutral inline-flex items-center gap-1.5 text-[10px]">
+                                    <ClipboardList
+                                        className="h-3 w-3"
+                                        aria-hidden="true"
+                                    />
+                                    {warehouseItems.length} barang di gudang ini
+                                </span>
+                                <span className="t-muted text-[10px]">
+                                    {filledItems.length} baris terisi
+                                </span>
+                            </div>
+
+                            {warehouseItems.length === 0 ? (
+                                <EmptyState
+                                    icon={ClipboardList}
+                                    title="Belum ada barang di gudang ini"
+                                    description="Pilih gudang lain, atau catat penerimaan stok lebih dulu agar barang bisa dihitung."
+                                />
+                            ) : (
+                                <>
+                                    <p className="table-hint">
+                                        Geser ke samping untuk kolom lain →
+                                    </p>
+                                    <div className="table-wrap">
+                                        <table className="data">
+                                            <thead>
+                                                <tr>
+                                                    <th scope="col">SKU</th>
+                                                    <th scope="col">Barang</th>
+                                                    {showSystemStock && (
+                                                        <th
+                                                            scope="col"
+                                                            className="text-right"
+                                                        >
+                                                            Stok Sistem
+                                                        </th>
+                                                    )}
+                                                    <th scope="col">
+                                                        Stok Fisik{' '}
+                                                        <span className="text-[var(--brand)]">
+                                                            *
+                                                        </span>
+                                                    </th>
+                                                    {showSystemStock && (
+                                                        <th scope="col">
+                                                            Selisih
+                                                        </th>
+                                                    )}
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                {warehouseItems.map((item) => {
+                                                    const value =
+                                                        physicalOf(item);
+                                                    const difference =
+                                                        differenceOf(item);
+                                                    const hasDifference =
+                                                        Math.abs(difference) >
+                                                        0.001;
+
+                                                    return (
+                                                        <tr key={item.id}>
+                                                            <td className="num t-muted whitespace-nowrap">
+                                                                {item.sku}
+                                                            </td>
+                                                            <td className="t-strong">
+                                                                {item.name}
+                                                            </td>
+                                                            {showSystemStock && (
+                                                                <td className="num whitespace-nowrap text-right">
+                                                                    {qty(
+                                                                        stockFor(
+                                                                            item,
+                                                                        ),
+                                                                    )}{' '}
+                                                                    {
+                                                                        item.base_unit
+                                                                    }
+                                                                </td>
+                                                            )}
+                                                            <td>
+                                                                <input
+                                                                    className="input num max-w-[130px]"
+                                                                    type="number"
+                                                                    min={0}
+                                                                    step="0.01"
+                                                                    inputMode="decimal"
+                                                                    aria-label={`Stok fisik ${item.sku}`}
+                                                                    value={
+                                                                        value
+                                                                    }
+                                                                    onChange={(
+                                                                        event,
+                                                                    ) =>
+                                                                        setPhysical(
+                                                                            {
+                                                                                ...physical,
+                                                                                [item.id]:
+                                                                                    event
+                                                                                        .target
+                                                                                        .value,
+                                                                            },
+                                                                        )
+                                                                    }
+                                                                />
+                                                            </td>
+                                                            {showSystemStock && (
+                                                                <td>
+                                                                    {value ===
+                                                                    '' ? (
+                                                                        <span className="t-muted text-xs">
+                                                                            Belum
+                                                                            diisi
+                                                                        </span>
+                                                                    ) : hasDifference ? (
+                                                                        <span
+                                                                            className={
+                                                                                difference >
+                                                                                0
+                                                                                    ? 'chip chip-ok'
+                                                                                    : 'chip chip-bad'
+                                                                            }
+                                                                        >
+                                                                            {difference >
+                                                                            0
+                                                                                ? '+'
+                                                                                : '−'}
+                                                                            {qty(
+                                                                                Math.abs(
+                                                                                    difference,
+                                                                                ),
+                                                                            )}{' '}
+                                                                            {
+                                                                                item.base_unit
+                                                                            }
+                                                                        </span>
+                                                                    ) : (
+                                                                        <span className="chip chip-neutral">
+                                                                            Sesuai
+                                                                        </span>
+                                                                    )}
+                                                                </td>
+                                                            )}
+                                                        </tr>
+                                                    );
+                                                })}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </>
+                            )}
+
+                            <p className="t-muted mt-2 flex items-start gap-2 text-[11px]">
+                                <AlertCircle
+                                    className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--warn)]"
+                                    aria-hidden="true"
+                                />
+                                Isi 0 bila barang memang habis. Baris kosong
+                                dianggap belum dihitung dan tidak dikirim.
+                            </p>
+                        </FormSection>
+
+                        <FormSection
+                            step={3}
+                            title="Alasan Selisih"
+                            description="Alasan hanya relevan saat fisik berbeda dari stok sistem, dan wajib agar penyesuaian dapat diaudit."
+                            accent
+                        >
+                            {!showSystemStock && (
+                                <div className="mb-3 flex items-start gap-2.5 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-3 text-[11px]">
+                                    <Lock
+                                        className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--warn)]"
+                                        aria-hidden="true"
+                                    />
+                                    <span className="t-muted">
+                                        Blind count aktif: Anda tidak melihat
+                                        stok sistem, jadi alasan bersifat
+                                        opsional di sini. Bila server menemukan
+                                        selisih tanpa alasan, pengajuan akan
+                                        ditolak.
+                                    </span>
+                                </div>
+                            )}
+
+                            {differenceRows.length === 0 ? (
+                                <div className="flex items-start gap-2.5 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-3 text-[11px]">
+                                    <Check
+                                        className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--ok)]"
+                                        aria-hidden="true"
+                                    />
+                                    <span className="t-muted">
+                                        {showSystemStock
+                                            ? 'Belum ada baris berselisih. Alasan tidak diperlukan selama fisik sama dengan stok sistem.'
+                                            : 'Belum ada baris terisi. Isi stok fisik lebih dulu bila ada selisih yang perlu dijelaskan.'}
+                                    </span>
+                                </div>
+                            ) : (
+                                <div className="space-y-3">
+                                    {differenceRows.map((item) => (
+                                        <Field
+                                            key={item.id}
+                                            label={`${item.sku} — ${item.name}`}
+                                            htmlFor={`opname-reason-${item.id}`}
+                                            required={showSystemStock}
+                                            optional={!showSystemStock}
+                                            hint={
+                                                showSystemStock
+                                                    ? `Selisih ${differenceOf(item) > 0 ? '+' : '−'}${qty(Math.abs(differenceOf(item)))} ${item.base_unit} dari stok sistem.`
+                                                    : 'Isi bila Anda mengetahui penyebab selisih baris ini.'
+                                            }
+                                        >
+                                            <select
+                                                id={`opname-reason-${item.id}`}
+                                                className="select"
+                                                aria-label={`Alasan penyesuaian ${item.sku}`}
+                                                value={reasons[item.id] ?? ''}
+                                                onChange={(event) =>
+                                                    setReasons({
+                                                        ...reasons,
+                                                        [item.id]:
+                                                            event.target.value,
+                                                    })
+                                                }
+                                            >
+                                                <option value="">
+                                                    — pilih alasan —
+                                                </option>
+                                                {reasonOptions.map((option) => (
+                                                    <option
+                                                        key={option.value}
+                                                        value={option.value}
+                                                    >
+                                                        {option.label}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </Field>
+                                    ))}
+                                </div>
+                            )}
+                        </FormSection>
+
+                        <div className="t-muted flex items-start gap-2 text-[11px]">
+                            <ShieldCheck
+                                className="mt-0.5 h-3.5 w-3.5 shrink-0"
+                                aria-hidden="true"
+                            />
+                            Opname diajukan ke Direksi. Stok hanya disesuaikan
+                            setelah disetujui, dan sesi yang ditolak
+                            dikembalikan ke gudang tanpa mengubah stok.
+                        </div>
                     </div>
                 </FormDialog>
             )}
@@ -760,13 +1152,27 @@ export default function OpnameIndex({
                         : undefined
                 }
                 confirmLabel="Setujui & Sesuaikan Stok"
+                tone="danger"
+                processing={approveProcessing}
                 onConfirm={approveOpname}
-                onClose={() => setApproveTarget(null)}
+                onClose={closeApprove}
             >
-                <p className="t-muted text-xs">
-                    Tindakan ini tercatat di audit trail dan tidak dapat
-                    dibatalkan.
-                </p>
+                <div className="space-y-2">
+                    <p className="t-muted text-xs">
+                        Selisih tiap baris langsung diposting ke stok gudang dan
+                        ledger. Tindakan ini tercatat di audit trail dan tidak
+                        dapat dibatalkan.
+                    </p>
+                    {approveError && (
+                        <p
+                            className="text-xs font-medium"
+                            style={{ color: 'var(--bad)' }}
+                            role="alert"
+                        >
+                            {approveError}
+                        </p>
+                    )}
+                </div>
             </ConfirmDialog>
 
             <ConfirmDialog
@@ -774,35 +1180,39 @@ export default function OpnameIndex({
                 title="Tolak opname?"
                 description={
                     rejectTarget
-                        ? `Sesi ${rejectTarget.number} akan ditolak dan dikembalikan ke gudang.`
+                        ? `Sesi ${rejectTarget.number} akan ditolak dan dikembalikan ke gudang. Stok tidak berubah.`
                         : undefined
                 }
                 confirmLabel="Tolak opname"
                 tone="danger"
+                processing={rejectProcessing}
                 onConfirm={rejectOpname}
                 onClose={cancelReject}
             >
                 <Field
                     label="Alasan penolakan"
                     htmlFor="rejection-notes"
-                    error={
-                        rejectError
-                            ? 'Alasan penolakan wajib diisi.'
-                            : undefined
-                    }
-                    hint="Alasan dikirim ke Admin Gudang melalui notifikasi."
+                    required
+                    error={rejectError ?? undefined}
+                    hint="Alasan dikirim ke Admin Gudang melalui notifikasi dan menjadi dasar hitung ulang."
                 >
                     <textarea
                         id="rejection-notes"
                         className="input"
                         rows={3}
+                        maxLength={500}
                         value={rejectionNotes}
-                        onChange={(e) => {
-                            setRejectionNotes(e.target.value);
-                            setRejectError(false);
+                        onChange={(event) => {
+                            setRejectionNotes(event.target.value);
+                            setRejectError(null);
                         }}
+                        placeholder="Jelaskan bagian yang perlu dihitung ulang, misalnya barang tertukar atau satuan salah…"
                     />
                 </Field>
+                <p className="t-muted mt-1 text-[10px]">
+                    {rejectionNotes.length}/500 karakter. Sesi yang ditolak
+                    harus diajukan ulang dari gudang.
+                </p>
             </ConfirmDialog>
         </AuthenticatedLayout>
     );

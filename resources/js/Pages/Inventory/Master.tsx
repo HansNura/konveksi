@@ -8,9 +8,13 @@ import FilterBar, {
 } from '@/Components/ui/FilterBar';
 import FilterCard, { type FilterChip } from '@/Components/ui/FilterCard';
 import FormDialog from '@/Components/ui/FormDialog';
+import FormErrorSummary from '@/Components/ui/FormErrorSummary';
+import FormGuide from '@/Components/ui/FormGuide';
+import FormSection from '@/Components/ui/FormSection';
 import KpiGrid from '@/Components/ui/KpiGrid';
 import PageHeader from '@/Components/ui/PageHeader';
 import PageTabs from '@/Components/ui/PageTabs';
+import SearchableSelect from '@/Components/ui/SearchableSelect';
 import SectionHeader from '@/Components/ui/SectionHeader';
 import StatCard from '@/Components/ui/StatCard';
 import TablePagination from '@/Components/ui/TablePagination';
@@ -22,7 +26,9 @@ import { usePagination } from '@/lib/usePagination';
 import { Head, router, useForm } from '@inertiajs/react';
 import {
     Boxes,
+    Info,
     Layers,
+    Lock,
     Plus,
     Ruler,
     Tags,
@@ -115,6 +121,17 @@ export default function InventoryMaster({
     const [warehouseOpen, setWarehouseOpen] = useState(false);
     const [unitOpen, setUnitOpen] = useState(false);
     const [itemOpen, setItemOpen] = useState(false);
+    const [itemClientError, setItemClientError] = useState<string | null>(null);
+    const [deactivateAcknowledged, setDeactivateAcknowledged] = useState(false);
+    const [categoryClientError, setCategoryClientError] = useState<
+        string | null
+    >(null);
+    const [warehouseClientError, setWarehouseClientError] = useState<
+        string | null
+    >(null);
+    const [unitClientError, setUnitClientError] = useState<string | null>(null);
+    const [deleteProcessing, setDeleteProcessing] = useState(false);
+    const [deleteError, setDeleteError] = useState<string | null>(null);
     const [query, setQuery] = useState('');
     const [categoryFilter, setCategoryFilter] = useState('');
     const [activeFilter, setActiveFilter] = useState('');
@@ -230,44 +247,69 @@ export default function InventoryMaster({
     });
 
     const closeCategoryForm = () => {
+        if (categoryForm.processing) return;
+
         setCategoryOpen(false);
         setEditingCategory(null);
+        setCategoryClientError(null);
+        categoryForm.clearErrors();
         categoryForm.reset();
     };
     const closeWarehouseForm = () => {
+        if (warehouseForm.processing) return;
+
         setWarehouseOpen(false);
         setEditingWarehouse(null);
+        setWarehouseClientError(null);
+        warehouseForm.clearErrors();
         warehouseForm.reset();
     };
     const closeUnitForm = () => {
+        if (unitForm.processing) return;
+
         setUnitOpen(false);
         setEditingUnit(null);
+        setUnitClientError(null);
+        unitForm.clearErrors();
         unitForm.reset();
     };
     const closeItemForm = () => {
+        if (itemForm.processing) return;
+
         setItemOpen(false);
         setEditing(null);
+        setItemClientError(null);
+        setDeactivateAcknowledged(false);
+        itemForm.clearErrors();
         itemForm.reset();
     };
 
     const openCategoryForm = () => {
         setEditingCategory(null);
+        setCategoryClientError(null);
+        categoryForm.clearErrors();
         categoryForm.reset();
         setCategoryOpen(true);
     };
     const openWarehouseForm = () => {
         setEditingWarehouse(null);
+        setWarehouseClientError(null);
+        warehouseForm.clearErrors();
         warehouseForm.reset();
         setWarehouseOpen(true);
     };
     const openUnitForm = () => {
         setEditingUnit(null);
+        setUnitClientError(null);
+        unitForm.clearErrors();
         unitForm.reset();
         setUnitOpen(true);
     };
 
     const editCategory = (category: Category) => {
         setEditingCategory(category);
+        setCategoryClientError(null);
+        categoryForm.clearErrors();
         categoryForm.setData({
             code: category.code,
             name: category.name,
@@ -278,6 +320,8 @@ export default function InventoryMaster({
 
     const editWarehouse = (warehouse: Warehouse) => {
         setEditingWarehouse(warehouse);
+        setWarehouseClientError(null);
+        warehouseForm.clearErrors();
         warehouseForm.setData({
             code: warehouse.code,
             name: warehouse.name,
@@ -289,6 +333,8 @@ export default function InventoryMaster({
 
     const editUnit = (itemId: number, unit: ItemUnit) => {
         setEditingUnit({ itemId, unitId: unit.id });
+        setUnitClientError(null);
+        unitForm.clearErrors();
         unitForm.setData({
             item_id: String(itemId),
             unit_name: unit.unit_name,
@@ -300,6 +346,22 @@ export default function InventoryMaster({
 
     const submitCategory = (event: FormEvent) => {
         event.preventDefault();
+
+        if (!categoryForm.data.code.trim()) {
+            setCategoryClientError('Kode kategori wajib diisi, misalnya KAIN.');
+
+            return;
+        }
+
+        if (!categoryForm.data.name.trim()) {
+            setCategoryClientError(
+                'Nama kategori wajib diisi agar mudah dipilih saat menambah barang.',
+            );
+
+            return;
+        }
+
+        setCategoryClientError(null);
         const options = {
             onSuccess: () => {
                 setCategoryOpen(false);
@@ -320,6 +382,30 @@ export default function InventoryMaster({
     };
     const submitWarehouse = (event: FormEvent) => {
         event.preventDefault();
+
+        if (!warehouseForm.data.code.trim()) {
+            setWarehouseClientError(
+                'Kode gudang wajib diisi, misalnya GDG-01.',
+            );
+
+            return;
+        }
+
+        if (!warehouseForm.data.name.trim()) {
+            setWarehouseClientError(
+                'Nama gudang wajib diisi agar staf mengenali lokasinya.',
+            );
+
+            return;
+        }
+
+        if (!warehouseForm.data.warehouse_type) {
+            setWarehouseClientError('Pilih jenis gudang terlebih dahulu.');
+
+            return;
+        }
+
+        setWarehouseClientError(null);
         const options = {
             onSuccess: () => {
                 setWarehouseOpen(false);
@@ -340,6 +426,30 @@ export default function InventoryMaster({
     };
     const submitUnit = (event: FormEvent) => {
         event.preventDefault();
+
+        if (!unitForm.data.item_id) {
+            setUnitClientError(
+                'Pilih barang terlebih dahulu; satuan selalu menempel pada satu barang.',
+            );
+
+            return;
+        }
+
+        if (!unitForm.data.unit_name.trim()) {
+            setUnitClientError('Nama satuan wajib diisi, misalnya Gulung.');
+
+            return;
+        }
+
+        if (!(Number(unitForm.data.conversion_ratio) > 0)) {
+            setUnitClientError(
+                'Rasio konversi harus lebih dari 0 agar qty bisa dihitung.',
+            );
+
+            return;
+        }
+
+        setUnitClientError(null);
         const options = {
             onSuccess: () => {
                 setUnitOpen(false);
@@ -368,34 +478,64 @@ export default function InventoryMaster({
     const deleteRecord = () => {
         if (!deleteTarget) return;
 
+        const options = {
+            preserveScroll: true,
+            preserveState: true,
+            onStart: () => setDeleteProcessing(true),
+            onError: (errors: Record<string, string>) => {
+                const [message] = Object.values(errors);
+
+                setDeleteError(
+                    message ??
+                        'Data tidak dapat dihapus. Periksa relasi yang masih memakainya.',
+                );
+            },
+            onSuccess: () => {
+                setDeleteError(null);
+                setDeleteTarget(null);
+            },
+            onFinish: () => setDeleteProcessing(false),
+        };
+
         if (deleteTarget.kind === 'category') {
             router.delete(
                 route('inventory.categories.destroy', deleteTarget.id),
-                { preserveScroll: true },
+                options,
             );
         } else if (deleteTarget.kind === 'warehouse') {
             router.delete(
                 route('inventory.warehouses.destroy', deleteTarget.id),
-                { preserveScroll: true },
+                options,
             );
         } else if (deleteTarget.kind === 'item') {
-            router.delete(route('inventory.items.destroy', deleteTarget.id), {
-                preserveScroll: true,
-            });
+            router.delete(
+                route('inventory.items.destroy', deleteTarget.id),
+                options,
+            );
         } else {
             router.delete(
                 route('inventory.items.units.destroy', {
                     item: deleteTarget.itemId,
                     unit: deleteTarget.id,
                 }),
-                { preserveScroll: true },
+                options,
             );
         }
-
-        setDeleteTarget(null);
+    };
+    const openDelete = (target: {
+        kind: 'category' | 'warehouse' | 'unit' | 'item';
+        id: number;
+        itemId?: number;
+        name: string;
+    }) => {
+        setDeleteError(null);
+        setDeleteTarget(target);
     };
     const startEdit = (item: Item) => {
         setEditing(item);
+        setItemClientError(null);
+        setDeactivateAcknowledged(false);
+        itemForm.clearErrors();
         itemForm.setData({
             name: item.name,
             category_id: String(item.category_id),
@@ -413,17 +553,144 @@ export default function InventoryMaster({
         });
         setItemOpen(true);
     };
+    const deactivating =
+        editing?.is_active === true && !itemForm.data.is_active;
+    const deactivationBlocked = deactivating && !deactivateAcknowledged;
+
     const submitItem = (event: FormEvent) => {
         event.preventDefault();
         if (!editing) return;
+
+        if (!itemForm.data.name.trim()) {
+            setItemClientError(
+                'Nama barang wajib diisi agar tetap mudah dicari di tabel stok.',
+            );
+
+            return;
+        }
+
+        if (!itemForm.data.category_id) {
+            setItemClientError('Pilih kategori barang terlebih dahulu.');
+
+            return;
+        }
+
+        if (itemForm.data.last_purchase_price.trim() === '') {
+            setItemClientError(
+                'Harga beli terakhir wajib diisi. Isi 0 bila harga belum diketahui.',
+            );
+
+            return;
+        }
+
+        if (Number(itemForm.data.last_purchase_price) < 0) {
+            setItemClientError('Harga beli terakhir tidak boleh negatif.');
+
+            return;
+        }
+
+        if (
+            itemForm.data.sale_price.trim() !== '' &&
+            Number(itemForm.data.sale_price) < 0
+        ) {
+            setItemClientError('Harga jual tidak boleh negatif.');
+
+            return;
+        }
+
+        if (
+            itemForm.data.reorder_point.trim() !== '' &&
+            Number(itemForm.data.reorder_point) < 0
+        ) {
+            setItemClientError('Reorder point tidak boleh negatif.');
+
+            return;
+        }
+
+        if (deactivationBlocked) {
+            setItemClientError(
+                'Centang konfirmasi nonaktifkan barang sebelum menyimpan.',
+            );
+
+            return;
+        }
+
+        setItemClientError(null);
         itemForm.put(route('inventory.items.update', editing.id), {
             onSuccess: () => {
                 setEditing(null);
                 setItemOpen(false);
+                setDeactivateAcknowledged(false);
                 itemForm.reset();
             },
         });
     };
+
+    const deleteKindLabel = (
+        kind: 'category' | 'warehouse' | 'unit' | 'item',
+    ): string => {
+        if (kind === 'category') return 'Kategori';
+        if (kind === 'warehouse') return 'Gudang';
+        if (kind === 'unit') return 'Satuan';
+
+        return 'Barang';
+    };
+    const deleteRejectionHint =
+        deleteTarget?.kind === 'category'
+            ? 'Kategori ditolak dihapus selama masih dipakai barang.'
+            : deleteTarget?.kind === 'warehouse'
+              ? 'Gudang ditolak dihapus selama masih menyimpan stok.'
+              : deleteTarget?.kind === 'unit'
+                ? 'Satuan dihapus dari barang terkait saja.'
+                : 'Barang yang sudah punya stok atau ledger tidak bisa dihapus — nonaktifkan saja.';
+    const unitTargetItem = items.find(
+        (item) => String(item.id) === unitForm.data.item_id,
+    );
+
+    const categoryOptions = useMemo(
+        () =>
+            categories.map((category) => ({
+                value: String(category.id),
+                label: category.name,
+                meta: category.code,
+            })),
+        [categories],
+    );
+    const categoryFilterOptions = useMemo(
+        () => [
+            { value: '', label: 'Semua kategori' },
+            ...categories.map((category) => ({
+                value: category.name,
+                label: category.name,
+                meta: category.code,
+            })),
+        ],
+        [categories],
+    );
+    const itemOptions = useMemo(
+        () =>
+            items.map((item) => ({
+                value: String(item.id),
+                label: item.name,
+                description: `Kategori ${item.category?.name ?? 'tanpa kategori'} · satuan dasar ${item.base_unit}`,
+                meta: item.sku,
+            })),
+        [items],
+    );
+    const parentItemOptions = useMemo(
+        () => [
+            { value: '', label: '— bukan varian —' },
+            ...items
+                .filter((item) => item.id !== editing?.id)
+                .map((item) => ({
+                    value: String(item.id),
+                    label: item.name,
+                    description: `Kategori ${item.category?.name ?? 'tanpa kategori'} · satuan dasar ${item.base_unit}`,
+                    meta: item.sku,
+                })),
+        ],
+        [items, editing],
+    );
 
     return (
         <AuthenticatedLayout>
@@ -531,15 +798,20 @@ export default function InventoryMaster({
                             onChange={setQuery}
                             placeholder="Cari SKU atau nama barang…"
                         />
-                        <FilterSelect
-                            label="Filter kategori barang"
+                        <label
+                            className="sr-only"
+                            htmlFor="master-category-filter"
+                        >
+                            Filter kategori barang
+                        </label>
+                        <SearchableSelect
+                            id="master-category-filter"
                             value={categoryFilter}
                             onChange={setCategoryFilter}
-                            allLabel="Semua kategori"
-                            options={categories.map((category) => ({
-                                value: category.name,
-                                label: category.name,
-                            }))}
+                            placeholder="Semua kategori"
+                            searchPlaceholder="Cari kategori barang…"
+                            emptyMessage="Kategori tidak ditemukan"
+                            options={categoryFilterOptions}
                         />
                         <FilterSelect
                             label="Filter status barang"
@@ -631,8 +903,9 @@ export default function InventoryMaster({
                                                     <button
                                                         type="button"
                                                         className="btn btn-ghost btn-xs"
+                                                        aria-label={`Hapus kategori ${category.name}`}
                                                         onClick={() =>
-                                                            setDeleteTarget({
+                                                            openDelete({
                                                                 kind: 'category',
                                                                 id: category.id,
                                                                 name: category.name,
@@ -724,8 +997,9 @@ export default function InventoryMaster({
                                                     <button
                                                         type="button"
                                                         className="btn btn-ghost btn-xs"
+                                                        aria-label={`Hapus gudang ${warehouse.name}`}
                                                         onClick={() =>
-                                                            setDeleteTarget({
+                                                            openDelete({
                                                                 kind: 'warehouse',
                                                                 id: warehouse.id,
                                                                 name: warehouse.name,
@@ -829,15 +1103,14 @@ export default function InventoryMaster({
                                                         <button
                                                             type="button"
                                                             className="btn btn-ghost btn-xs"
+                                                            aria-label={`Hapus satuan ${unit.unit_name} pada ${item.name}`}
                                                             onClick={() =>
-                                                                setDeleteTarget(
-                                                                    {
-                                                                        kind: 'unit',
-                                                                        id: unit.id,
-                                                                        itemId: item.id,
-                                                                        name: unit.unit_name,
-                                                                    },
-                                                                )
+                                                                openDelete({
+                                                                    kind: 'unit',
+                                                                    id: unit.id,
+                                                                    itemId: item.id,
+                                                                    name: unit.unit_name,
+                                                                })
                                                             }
                                                         >
                                                             Hapus
@@ -964,7 +1237,7 @@ export default function InventoryMaster({
                                                     className="btn btn-ghost btn-xs text-[var(--bad)]"
                                                     aria-label={`Hapus ${item.name}`}
                                                     onClick={() =>
-                                                        setDeleteTarget({
+                                                        openDelete({
                                                             kind: 'item',
                                                             id: item.id,
                                                             name: item.name,
@@ -995,459 +1268,822 @@ export default function InventoryMaster({
 
             <ConfirmDialog
                 open={deleteTarget !== null}
-                title="Hapus data master?"
+                title={`Hapus ${deleteTarget ? deleteKindLabel(deleteTarget.kind) : 'data'}?`}
                 description={
                     deleteTarget
-                        ? `${deleteTarget.name} akan dihapus permanen bila tidak sedang dipakai.`
+                        ? `${deleteKindLabel(deleteTarget.kind)} “${deleteTarget.name}” akan dihapus permanen bila tidak sedang dipakai.`
                         : undefined
                 }
-                confirmLabel="Hapus"
+                confirmLabel="Hapus Data"
                 tone="danger"
+                processing={deleteProcessing}
                 onConfirm={deleteRecord}
-                onClose={() => setDeleteTarget(null)}
+                onClose={() => {
+                    if (deleteProcessing) return;
+
+                    setDeleteTarget(null);
+                    setDeleteError(null);
+                }}
             >
-                <p className="t-muted text-xs">
-                    Penghapusan ditolak otomatis bila data masih memiliki relasi
-                    stok atau barang.
+                <p className="t-muted text-xs">{deleteRejectionHint}</p>
+                <p className="t-muted mt-1 text-xs">
+                    Tindakan ini tidak dapat dibatalkan. Untuk data yang masih
+                    dipakai, gunakan status nonaktif agar jejak stok tetap utuh.
                 </p>
+                <FormErrorSummary
+                    errors={deleteError}
+                    title="Data belum dapat dihapus"
+                    description="Perbaiki relasi di atas, atau nonaktifkan data ini."
+                    className="mt-3"
+                />
             </ConfirmDialog>
 
             <FormDialog
                 open={categoryOpen}
-                title={editingCategory ? 'Ubah Kategori' : 'Tambah Kategori'}
-                description="Pengelompokan barang untuk laporan stok."
-                submitLabel="Tambah Kategori"
+                title={
+                    editingCategory
+                        ? `Form Ubah Kategori ${editingCategory.code}`
+                        : 'Form Tambah Kategori'
+                }
+                description={
+                    editingCategory
+                        ? 'Perbarui nama atau deskripsi kategori. Kode dipakai di laporan dan filter stok.'
+                        : 'Buat pengelompokan barang agar laporan stok lebih mudah dibaca.'
+                }
+                submitLabel={
+                    editingCategory ? 'Simpan Perubahan' : 'Tambah Kategori'
+                }
                 processing={categoryForm.processing}
                 onClose={closeCategoryForm}
                 onSubmit={submitCategory}
+                footerNote={
+                    editingCategory
+                        ? `Kategori aktif: ${editingCategory.code} · ${editingCategory.name}`
+                        : 'Kategori baru langsung bisa dipilih saat menambah barang.'
+                }
             >
-                <div className="grid gap-3 sm:grid-cols-2">
-                    <Field
-                        label="Kode kategori"
-                        htmlFor="category-code"
-                        error={categoryForm.errors.code}
-                    >
-                        <input
-                            id="category-code"
-                            className="input"
-                            placeholder="cth. KAIN"
-                            value={categoryForm.data.code}
-                            onChange={(e) =>
-                                categoryForm.setData('code', e.target.value)
-                            }
-                        />
-                    </Field>
-                    <Field
-                        label="Nama kategori"
-                        htmlFor="category-name"
-                        error={categoryForm.errors.name}
-                    >
-                        <input
-                            id="category-name"
-                            className="input"
-                            placeholder="cth. Bahan Kain"
-                            value={categoryForm.data.name}
-                            onChange={(e) =>
-                                categoryForm.setData('name', e.target.value)
-                            }
-                        />
-                    </Field>
-                    <Field
-                        label="Deskripsi"
-                        htmlFor="category-description"
-                        error={categoryForm.errors.description}
-                        className="sm:col-span-2"
-                    >
-                        <textarea
-                            id="category-description"
-                            rows={2}
-                            className="input"
-                            value={categoryForm.data.description}
-                            onChange={(e) =>
-                                categoryForm.setData(
-                                    'description',
-                                    e.target.value,
-                                )
-                            }
-                        />
-                    </Field>
+                <div className="space-y-4">
+                    <FormErrorSummary
+                        errors={categoryClientError ?? categoryForm.errors}
+                        title="Kategori belum dapat disimpan"
+                    />
+
+                    <div className="grid gap-4 sm:grid-cols-2">
+                        <Field
+                            label="Kode kategori"
+                            htmlFor="category-code"
+                            required
+                            hint="Singkatan unik, dipakai sebagai penanda di laporan."
+                            error={categoryForm.errors.code}
+                        >
+                            <input
+                                id="category-code"
+                                className="input"
+                                maxLength={30}
+                                placeholder="cth. KAIN"
+                                value={categoryForm.data.code}
+                                onChange={(e) =>
+                                    categoryForm.setData('code', e.target.value)
+                                }
+                            />
+                        </Field>
+                        <Field
+                            label="Nama kategori"
+                            htmlFor="category-name"
+                            required
+                            hint="Nama ini muncul di filter dan form barang."
+                            error={categoryForm.errors.name}
+                        >
+                            <input
+                                id="category-name"
+                                className="input"
+                                maxLength={100}
+                                placeholder="cth. Bahan Kain"
+                                value={categoryForm.data.name}
+                                onChange={(e) =>
+                                    categoryForm.setData('name', e.target.value)
+                                }
+                            />
+                        </Field>
+                        <Field
+                            label="Deskripsi"
+                            htmlFor="category-description"
+                            optional
+                            className="sm:col-span-2"
+                            hint="Jelaskan isi kategori agar staf baru tidak salah pilih."
+                            error={categoryForm.errors.description}
+                        >
+                            <textarea
+                                id="category-description"
+                                rows={2}
+                                className="input"
+                                value={categoryForm.data.description}
+                                onChange={(e) =>
+                                    categoryForm.setData(
+                                        'description',
+                                        e.target.value,
+                                    )
+                                }
+                                placeholder="cth. Kain rajut, katun, dan bahan baku utama produksi."
+                            />
+                        </Field>
+                    </div>
                 </div>
             </FormDialog>
 
             <FormDialog
                 open={warehouseOpen}
-                title={editingWarehouse ? 'Ubah Gudang' : 'Tambah Gudang'}
-                description="Lokasi penyimpanan beserta jenisnya."
-                submitLabel="Tambah Gudang"
+                title={
+                    editingWarehouse
+                        ? `Form Ubah Gudang ${editingWarehouse.code}`
+                        : 'Form Tambah Gudang'
+                }
+                description={
+                    editingWarehouse
+                        ? 'Perbarui identitas gudang. Jenis gudang menentukan barang yang biasa disimpan.'
+                        : 'Tentukan lokasi penyimpanan beserta jenis barang yang disimpan di dalamnya.'
+                }
+                submitLabel={
+                    editingWarehouse ? 'Simpan Perubahan' : 'Tambah Gudang'
+                }
                 processing={warehouseForm.processing}
                 onClose={closeWarehouseForm}
                 onSubmit={submitWarehouse}
+                footerNote={
+                    editingWarehouse
+                        ? `Gudang aktif: ${editingWarehouse.code} · ${editingWarehouse.name}`
+                        : 'Gudang baru langsung muncul di filter stok dan form transfer.'
+                }
             >
-                <div className="grid gap-3 sm:grid-cols-2">
-                    <Field
-                        label="Kode gudang"
-                        htmlFor="warehouse-code"
-                        error={warehouseForm.errors.code}
-                    >
-                        <input
-                            id="warehouse-code"
-                            className="input"
-                            placeholder="cth. GDG-01"
-                            value={warehouseForm.data.code}
-                            onChange={(e) =>
-                                warehouseForm.setData('code', e.target.value)
-                            }
-                        />
-                    </Field>
-                    <Field
-                        label="Nama gudang"
-                        htmlFor="warehouse-name"
-                        error={warehouseForm.errors.name}
-                    >
-                        <input
-                            id="warehouse-name"
-                            className="input"
-                            placeholder="cth. Gudang Kain Utama"
-                            value={warehouseForm.data.name}
-                            onChange={(e) =>
-                                warehouseForm.setData('name', e.target.value)
-                            }
-                        />
-                    </Field>
-                    <Field
-                        label="Jenis gudang"
-                        htmlFor="warehouse-type"
-                        error={warehouseForm.errors.warehouse_type}
-                    >
-                        <select
-                            id="warehouse-type"
-                            className="select"
-                            value={warehouseForm.data.warehouse_type}
-                            onChange={(e) =>
-                                warehouseForm.setData(
-                                    'warehouse_type',
-                                    e.target.value,
-                                )
-                            }
+                <div className="space-y-4">
+                    <FormErrorSummary
+                        errors={warehouseClientError ?? warehouseForm.errors}
+                        title="Gudang belum dapat disimpan"
+                    />
+
+                    <div className="grid gap-4 sm:grid-cols-2">
+                        <Field
+                            label="Kode gudang"
+                            htmlFor="warehouse-code"
+                            required
+                            hint="Kode unik, maksimal 20 karakter."
+                            error={warehouseForm.errors.code}
                         >
-                            <option value="KAIN">Kain</option>
-                            <option value="AKSESORIS">Aksesoris</option>
-                            <option value="BARANG_JADI">Barang Jadi</option>
-                        </select>
-                    </Field>
-                    <label className="t-body flex items-center gap-2 px-1 text-xs sm:col-span-2">
-                        <input
-                            type="checkbox"
-                            checked={warehouseForm.data.is_active}
-                            onChange={(e) =>
-                                warehouseForm.setData(
-                                    'is_active',
-                                    e.target.checked,
-                                )
-                            }
-                        />
-                        Gudang aktif
-                    </label>
+                            <input
+                                id="warehouse-code"
+                                className="input"
+                                maxLength={20}
+                                placeholder="cth. GDG-01"
+                                value={warehouseForm.data.code}
+                                onChange={(e) =>
+                                    warehouseForm.setData(
+                                        'code',
+                                        e.target.value,
+                                    )
+                                }
+                            />
+                        </Field>
+                        <Field
+                            label="Nama gudang"
+                            htmlFor="warehouse-name"
+                            required
+                            hint="Nama yang dikenali staf di lapangan."
+                            error={warehouseForm.errors.name}
+                        >
+                            <input
+                                id="warehouse-name"
+                                className="input"
+                                maxLength={100}
+                                placeholder="cth. Gudang Kain Utama"
+                                value={warehouseForm.data.name}
+                                onChange={(e) =>
+                                    warehouseForm.setData(
+                                        'name',
+                                        e.target.value,
+                                    )
+                                }
+                            />
+                        </Field>
+                        <Field
+                            label="Jenis gudang"
+                            htmlFor="warehouse-type"
+                            required
+                            hint="Menentukan kelompok barang yang disimpan."
+                            error={warehouseForm.errors.warehouse_type}
+                        >
+                            <select
+                                id="warehouse-type"
+                                className="select"
+                                value={warehouseForm.data.warehouse_type}
+                                onChange={(e) =>
+                                    warehouseForm.setData(
+                                        'warehouse_type',
+                                        e.target.value,
+                                    )
+                                }
+                            >
+                                <option value="KAIN">Kain</option>
+                                <option value="AKSESORIS">Aksesoris</option>
+                                <option value="BARANG_JADI">Barang Jadi</option>
+                            </select>
+                        </Field>
+                        <div className="sm:col-span-1">
+                            <span className="label block">Status gudang</span>
+                            <label
+                                htmlFor="warehouse-active"
+                                className="t-body flex h-[42px] items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] px-3 text-xs"
+                            >
+                                <input
+                                    id="warehouse-active"
+                                    type="checkbox"
+                                    checked={warehouseForm.data.is_active}
+                                    onChange={(e) =>
+                                        warehouseForm.setData(
+                                            'is_active',
+                                            e.target.checked,
+                                        )
+                                    }
+                                />
+                                Gudang aktif dipakai transaksi
+                            </label>
+                            <p className="t-muted mt-1 text-[11px]">
+                                Gudang nonaktif tidak dipakai transaksi baru;
+                                stok lama tetap tersimpan.
+                            </p>
+                        </div>
+                    </div>
                 </div>
             </FormDialog>
 
             <FormDialog
                 open={unitOpen}
                 title={
-                    editingUnit ? 'Ubah Satuan Barang' : 'Tambah Satuan Barang'
+                    editingUnit
+                        ? 'Form Ubah Satuan Barang'
+                        : 'Form Tambah Satuan Barang'
                 }
-                description="Satuan tambahan dan rasio konversinya."
-                submitLabel="Simpan Satuan"
+                description="Tetapkan satuan tambahan beserta rasio konversinya terhadap satuan dasar barang."
+                submitLabel={editingUnit ? 'Simpan Perubahan' : 'Tambah Satuan'}
                 processing={unitForm.processing}
                 onClose={closeUnitForm}
                 onSubmit={submitUnit}
+                footerNote={
+                    unitTargetItem
+                        ? `${unitTargetItem.sku} · satuan dasar ${unitTargetItem.base_unit} · 1 ${
+                              unitForm.data.unit_name.trim() || 'satuan'
+                          } = ${unitForm.data.conversion_ratio || '0'} ${unitTargetItem.base_unit}`
+                        : 'Pilih barang agar rasio konversi bisa dihitung.'
+                }
             >
-                <div className="grid gap-3 sm:grid-cols-2">
-                    <Field
-                        label="Barang"
-                        htmlFor="unit-item"
-                        className="sm:col-span-2"
-                        error={unitForm.errors.item_id}
-                    >
-                        <select
-                            id="unit-item"
-                            className="select"
-                            value={unitForm.data.item_id}
-                            onChange={(e) =>
-                                unitForm.setData('item_id', e.target.value)
-                            }
+                <div className="space-y-4">
+                    <FormErrorSummary
+                        errors={unitClientError ?? unitForm.errors}
+                        title="Satuan belum dapat disimpan"
+                    />
+
+                    <div className="grid gap-4 sm:grid-cols-2">
+                        <Field
+                            label="Barang"
+                            htmlFor="unit-item"
+                            required
+                            className="sm:col-span-2"
+                            hint="Satuan selalu menempel pada satu barang."
+                            error={unitForm.errors.item_id}
                         >
-                            {items.map((item) => (
-                                <option key={item.id} value={item.id}>
-                                    {item.sku} · {item.name}
-                                </option>
-                            ))}
-                        </select>
-                    </Field>
-                    <Field
-                        label="Nama satuan"
-                        htmlFor="unit-name"
-                        error={unitForm.errors.unit_name}
-                    >
-                        <input
-                            id="unit-name"
-                            className="input"
-                            placeholder="cth. Gulung"
-                            value={unitForm.data.unit_name}
-                            onChange={(e) =>
-                                unitForm.setData('unit_name', e.target.value)
-                            }
-                        />
-                    </Field>
-                    <Field
-                        label="Rasio konversi"
-                        htmlFor="unit-ratio"
-                        hint="1 satuan = sekian satuan dasar."
-                        error={unitForm.errors.conversion_ratio}
-                    >
-                        <input
-                            id="unit-ratio"
-                            className="input"
-                            type="number"
-                            step="0.0001"
-                            placeholder="cth. 50"
-                            value={unitForm.data.conversion_ratio}
-                            onChange={(e) =>
-                                unitForm.setData(
-                                    'conversion_ratio',
-                                    e.target.value,
-                                )
-                            }
-                        />
-                    </Field>
-                    <label className="t-body flex items-center gap-2 px-1 text-xs sm:col-span-2">
-                        <input
-                            type="checkbox"
-                            checked={unitForm.data.is_purchase_unit}
-                            onChange={(e) =>
-                                unitForm.setData(
-                                    'is_purchase_unit',
-                                    e.target.checked,
-                                )
-                            }
-                        />
-                        Satuan beli (dipakai di PO)
-                    </label>
+                            <SearchableSelect
+                                id="unit-item"
+                                value={unitForm.data.item_id}
+                                onChange={(value) =>
+                                    unitForm.setData('item_id', value)
+                                }
+                                options={itemOptions}
+                                placeholder="Pilih barang"
+                                searchPlaceholder="Cari SKU atau nama barang…"
+                                emptyMessage="Barang tidak ditemukan"
+                                clearable={false}
+                                invalid={!!unitForm.errors.item_id}
+                                describedBy={
+                                    unitForm.errors.item_id
+                                        ? 'unit-item-error'
+                                        : undefined
+                                }
+                            />
+                        </Field>
+                        <Field
+                            label="Nama satuan"
+                            htmlFor="unit-name"
+                            required
+                            hint="Maksimal 30 karakter, mis. Gulung atau Ball."
+                            error={unitForm.errors.unit_name}
+                        >
+                            <input
+                                id="unit-name"
+                                className="input"
+                                maxLength={30}
+                                placeholder="cth. Gulung"
+                                value={unitForm.data.unit_name}
+                                onChange={(e) =>
+                                    unitForm.setData(
+                                        'unit_name',
+                                        e.target.value,
+                                    )
+                                }
+                            />
+                        </Field>
+                        <Field
+                            label="Rasio konversi"
+                            htmlFor="unit-ratio"
+                            required
+                            hint={`1 satuan ini = berapa ${unitTargetItem?.base_unit ?? 'satuan dasar'}?`}
+                            error={unitForm.errors.conversion_ratio}
+                        >
+                            <input
+                                id="unit-ratio"
+                                className="input num"
+                                type="number"
+                                min="0.0001"
+                                step="0.0001"
+                                placeholder="cth. 50"
+                                value={unitForm.data.conversion_ratio}
+                                onChange={(e) =>
+                                    unitForm.setData(
+                                        'conversion_ratio',
+                                        e.target.value,
+                                    )
+                                }
+                            />
+                        </Field>
+                        <div className="sm:col-span-2">
+                            <span className="label block">
+                                Pemakaian satuan
+                            </span>
+                            <label
+                                htmlFor="unit-purchase"
+                                className="t-body flex items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2.5 text-xs"
+                            >
+                                <input
+                                    id="unit-purchase"
+                                    type="checkbox"
+                                    checked={unitForm.data.is_purchase_unit}
+                                    onChange={(e) =>
+                                        unitForm.setData(
+                                            'is_purchase_unit',
+                                            e.target.checked,
+                                        )
+                                    }
+                                />
+                                Satuan beli (dipakai di PO)
+                            </label>
+                            <p className="t-muted mt-1 text-[11px]">
+                                Satuan beli dipakai sebagai default qty saat
+                                membuat purchase order.
+                            </p>
+                        </div>
+                    </div>
                 </div>
             </FormDialog>
 
             <FormDialog
                 open={itemOpen && editing !== null}
-                title={editing ? `Ubah ${editing.sku}` : 'Ubah Barang'}
-                description="Perbarui atribut barang terpilih."
-                submitLabel="Simpan Barang"
+                size="form"
+                title={
+                    editing ? `Form Ubah Barang ${editing.sku}` : 'Ubah Barang'
+                }
+                description="Koreksi data master barang. SKU dan satuan dasar terkunci karena sudah dipakai transaksi stok."
+                submitLabel="Simpan Perubahan"
                 processing={itemForm.processing}
                 onClose={closeItemForm}
                 onSubmit={submitItem}
+                headerExtra={
+                    <div className="hidden items-center gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] px-3 py-1.5 md:flex">
+                        <span className="grid h-8 w-8 place-items-center rounded-full bg-gradient-to-br from-[var(--brand-2)] to-[var(--brand)] text-white">
+                            <Boxes className="h-4 w-4" aria-hidden="true" />
+                        </span>
+                        <span>
+                            <span className="t-muted block text-[9px] font-semibold uppercase tracking-wide">
+                                SKU
+                            </span>
+                            <span className="t-strong num block font-mono text-xs font-bold">
+                                {editing?.sku ?? '-'}
+                            </span>
+                        </span>
+                        <span
+                            className="h-6 w-px"
+                            style={{ background: 'var(--border)' }}
+                            aria-hidden="true"
+                        />
+                        <span className="min-w-0">
+                            <span className="t-muted block text-[9px] font-semibold uppercase tracking-wide">
+                                Nama
+                            </span>
+                            <span className="t-strong block max-w-[9rem] truncate text-xs font-bold">
+                                {editing?.name ?? '-'}
+                            </span>
+                        </span>
+                    </div>
+                }
+                footerNote={
+                    <span className="flex items-center gap-1.5">
+                        <Lock className="h-3.5 w-3.5 shrink-0" />
+                        Barang aktif:{' '}
+                        <strong className="t-strong">
+                            {editing?.name ?? '-'}
+                        </strong>
+                        {editing ? ` (${editing.sku})` : ''}
+                    </span>
+                }
             >
-                <div className="grid gap-3 sm:grid-cols-2">
-                    <Field
-                        label="Nama barang"
-                        htmlFor="item-name"
-                        className="sm:col-span-2"
-                        error={itemForm.errors.name}
+                <div className="space-y-4 sm:space-y-5">
+                    <FormErrorSummary
+                        errors={itemClientError ?? itemForm.errors}
+                        title="Barang belum dapat disimpan"
+                        description="Perbaiki isian yang ditandai, lalu simpan ulang."
+                    />
+
+                    <FormGuide
+                        title="Panduan singkat"
+                        description="Empat langkah koreksi. Bagian bertanda * wajib diisi, sedangkan SKU dan satuan dasar terkunci."
+                        steps={[
+                            {
+                                title: 'Periksa identitas barang',
+                                description:
+                                    'SKU terkunci; hanya nama dan kategori yang bisa diubah.',
+                            },
+                            {
+                                title: 'Sesuaikan varian & atribut',
+                                description:
+                                    'Atribut membantu pencarian dan pemisahan lot di gudang.',
+                            },
+                            {
+                                title: 'Perbarui harga & reorder',
+                                description:
+                                    'Harga acuan mengubah nilai stok berikutnya, bukan nilai yang sudah tercatat.',
+                            },
+                            {
+                                title: 'Tinjau satuan & status',
+                                description:
+                                    'Nonaktifkan barang hanya bila sudah tidak dipakai transaksi baru.',
+                            },
+                        ]}
+                        note="Perubahan di sini tidak mengubah qty stok maupun ledger yang sudah tercatat. Saldo hanya berubah lewat penerimaan, transfer, produksi, opname, atau void."
+                    />
+
+                    <FormSection
+                        step={1}
+                        title="Identitas Barang"
+                        description="SKU terkunci dari data awal; nama dan kategori boleh dikoreksi."
                     >
-                        <input
-                            id="item-name"
-                            className="input"
-                            value={itemForm.data.name}
-                            onChange={(e) =>
-                                itemForm.setData('name', e.target.value)
-                            }
-                        />
-                    </Field>
-                    <Field
-                        label="Kategori"
-                        htmlFor="item-category"
-                        error={itemForm.errors.category_id}
+                        <div className="grid gap-4 md:grid-cols-12">
+                            <Field
+                                label="SKU"
+                                locked
+                                className="md:col-span-4"
+                                hint="Dipakai di ledger, transfer, dan dokumen penerimaan."
+                            >
+                                <div className="flex h-[42px] items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] px-3">
+                                    <Lock
+                                        className="h-3.5 w-3.5 shrink-0 text-[var(--text-3)]"
+                                        aria-hidden="true"
+                                    />
+                                    <span className="num t-strong min-w-0 flex-1 truncate font-mono text-sm font-bold">
+                                        {editing?.sku ?? '-'}
+                                    </span>
+                                </div>
+                            </Field>
+                            <Field
+                                label="Nama barang"
+                                htmlFor="item-name"
+                                required
+                                className="md:col-span-8"
+                                hint="Nama yang ditampilkan pada tabel stok dan pencarian."
+                                error={itemForm.errors.name}
+                            >
+                                <input
+                                    id="item-name"
+                                    className="input"
+                                    maxLength={150}
+                                    value={itemForm.data.name}
+                                    onChange={(e) =>
+                                        itemForm.setData('name', e.target.value)
+                                    }
+                                />
+                            </Field>
+                            <Field
+                                label="Kategori"
+                                htmlFor="item-category"
+                                required
+                                className="md:col-span-4"
+                                hint="Menentukan filter laporan dan pemisahan gudang."
+                                error={itemForm.errors.category_id}
+                            >
+                                <SearchableSelect
+                                    id="item-category"
+                                    value={itemForm.data.category_id}
+                                    onChange={(value) =>
+                                        itemForm.setData('category_id', value)
+                                    }
+                                    options={categoryOptions}
+                                    placeholder="Pilih kategori"
+                                    searchPlaceholder="Cari kategori…"
+                                    emptyMessage="Kategori tidak ditemukan"
+                                    clearable={false}
+                                    invalid={!!itemForm.errors.category_id}
+                                    describedBy={
+                                        itemForm.errors.category_id
+                                            ? 'item-category-error'
+                                            : undefined
+                                    }
+                                />
+                            </Field>
+                        </div>
+                    </FormSection>
+
+                    <FormSection
+                        step={2}
+                        title="Varian & Atribut"
+                        description="Atribut membantu pencarian dan pemisahan lot di gudang."
                     >
-                        <select
-                            id="item-category"
-                            className="select"
-                            value={itemForm.data.category_id}
-                            onChange={(e) =>
-                                itemForm.setData('category_id', e.target.value)
-                            }
-                        >
-                            {categories.map((category) => (
-                                <option key={category.id} value={category.id}>
-                                    {category.name}
-                                </option>
-                            ))}
-                        </select>
-                    </Field>
-                    <Field
-                        label="Satuan dasar"
-                        htmlFor="item-base-unit"
-                        error={itemForm.errors.base_unit}
+                        <div className="grid gap-4 md:grid-cols-12">
+                            <Field
+                                label="Varian induk"
+                                htmlFor="item-parent"
+                                optional
+                                className="md:col-span-6"
+                                hint="Pilih induk bila barang ini hanya berbeda warna atau ukuran."
+                                error={itemForm.errors.parent_item_id}
+                            >
+                                <SearchableSelect
+                                    id="item-parent"
+                                    value={itemForm.data.parent_item_id}
+                                    onChange={(value) =>
+                                        itemForm.setData(
+                                            'parent_item_id',
+                                            value,
+                                        )
+                                    }
+                                    options={parentItemOptions}
+                                    placeholder="Ketik atau pilih induk varian…"
+                                    searchPlaceholder="Cari SKU atau nama barang…"
+                                    emptyMessage="Barang tidak ditemukan"
+                                    invalid={!!itemForm.errors.parent_item_id}
+                                    describedBy={
+                                        itemForm.errors.parent_item_id
+                                            ? 'item-parent-error'
+                                            : undefined
+                                    }
+                                />
+                            </Field>
+                            <Field
+                                label="Warna"
+                                htmlFor="item-color"
+                                optional
+                                className="md:col-span-3"
+                                hint="Dipakai saat pencarian dan pemisahan lot."
+                                error={itemForm.errors.color}
+                            >
+                                <input
+                                    id="item-color"
+                                    className="input"
+                                    maxLength={50}
+                                    placeholder="cth. Putih"
+                                    value={itemForm.data.color}
+                                    onChange={(e) =>
+                                        itemForm.setData(
+                                            'color',
+                                            e.target.value,
+                                        )
+                                    }
+                                />
+                            </Field>
+                            <Field
+                                label="Ukuran"
+                                htmlFor="item-size"
+                                optional
+                                className="md:col-span-3"
+                                hint="Maksimal 10 karakter, mis. M atau 2m."
+                                error={itemForm.errors.size}
+                            >
+                                <input
+                                    id="item-size"
+                                    className="input"
+                                    maxLength={10}
+                                    placeholder="cth. M / 2m"
+                                    value={itemForm.data.size}
+                                    onChange={(e) =>
+                                        itemForm.setData('size', e.target.value)
+                                    }
+                                />
+                            </Field>
+                        </div>
+                    </FormSection>
+
+                    <FormSection
+                        step={3}
+                        title="Harga & Reorder"
+                        description="Harga acuan dipakai menghitung nilai stok berikutnya dan penanda stok menipis."
                     >
-                        <select
-                            id="item-base-unit"
-                            className="select"
-                            value={itemForm.data.base_unit}
-                            onChange={(e) =>
-                                itemForm.setData('base_unit', e.target.value)
-                            }
-                        >
-                            {['METER', 'PCS', 'BUAH', 'KG', 'PACK'].map(
-                                (unit) => (
-                                    <option key={unit} value={unit}>
-                                        {unit}
+                        <div className="grid gap-4 md:grid-cols-12">
+                            <Field
+                                label="Harga beli terakhir"
+                                htmlFor="item-price"
+                                required
+                                className="md:col-span-4"
+                                hint="Harga per satuan dasar. Isi 0 bila belum ada pembelian."
+                                error={itemForm.errors.last_purchase_price}
+                            >
+                                <input
+                                    id="item-price"
+                                    className="input num"
+                                    type="number"
+                                    min="0"
+                                    step="0.01"
+                                    placeholder="cth. 45000"
+                                    value={itemForm.data.last_purchase_price}
+                                    onChange={(e) =>
+                                        itemForm.setData(
+                                            'last_purchase_price',
+                                            e.target.value,
+                                        )
+                                    }
+                                />
+                            </Field>
+                            <Field
+                                label="Harga jual"
+                                htmlFor="item-sale-price"
+                                optional
+                                className="md:col-span-4"
+                                hint="Acuan harga jual; kosongkan bila tidak dijual."
+                                error={itemForm.errors.sale_price}
+                            >
+                                <input
+                                    id="item-sale-price"
+                                    type="number"
+                                    min="0"
+                                    step="0.01"
+                                    className="input num"
+                                    placeholder="Kosongkan bila tidak dijual"
+                                    value={itemForm.data.sale_price}
+                                    onChange={(e) =>
+                                        itemForm.setData(
+                                            'sale_price',
+                                            e.target.value,
+                                        )
+                                    }
+                                />
+                            </Field>
+                            <Field
+                                label="Reorder point"
+                                htmlFor="item-reorder"
+                                optional
+                                className="md:col-span-4"
+                                hint="Batas qty yang memunculkan penanda stok menipis."
+                                error={itemForm.errors.reorder_point}
+                            >
+                                <input
+                                    id="item-reorder"
+                                    className="input num"
+                                    type="number"
+                                    min="0"
+                                    step="0.01"
+                                    placeholder="cth. 100"
+                                    value={itemForm.data.reorder_point}
+                                    onChange={(e) =>
+                                        itemForm.setData(
+                                            'reorder_point',
+                                            e.target.value,
+                                        )
+                                    }
+                                />
+                            </Field>
+                        </div>
+                    </FormSection>
+
+                    <FormSection
+                        step={4}
+                        title="Satuan & Status"
+                        description="Satuan dasar dan metode valuasi terkunci; status menentukan barang masih dipakai atau tidak."
+                        accent
+                    >
+                        <div className="grid gap-4 md:grid-cols-12">
+                            <Field
+                                label="Satuan dasar"
+                                locked
+                                className="md:col-span-4"
+                                hint="Mengubah satuan dasar akan merusak konversi stok yang sudah ada."
+                            >
+                                <div className="flex h-[42px] items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] px-3">
+                                    <Ruler
+                                        className="h-3.5 w-3.5 shrink-0 text-[var(--text-3)]"
+                                        aria-hidden="true"
+                                    />
+                                    <span className="t-strong min-w-0 flex-1 truncate text-sm font-bold">
+                                        {editing?.base_unit ?? '-'}
+                                    </span>
+                                    <span className="chip chip-neutral text-[10px]">
+                                        {editing?.units.length ?? 0} satuan
+                                    </span>
+                                </div>
+                            </Field>
+                            <Field
+                                label="Metode valuasi"
+                                htmlFor="item-valuation"
+                                locked
+                                className="md:col-span-4"
+                                hint="Sistem hanya memakai rata-rata bergerak agar nilai stok konsisten."
+                            >
+                                <select
+                                    id="item-valuation"
+                                    className="select"
+                                    disabled
+                                    value={itemForm.data.valuation_method}
+                                    onChange={(e) =>
+                                        itemForm.setData(
+                                            'valuation_method',
+                                            e.target.value,
+                                        )
+                                    }
+                                >
+                                    <option value="MOVING_AVERAGE">
+                                        Rata-rata bergerak
                                     </option>
-                                ),
-                            )}
-                        </select>
-                    </Field>
-                    <Field
-                        label="Harga beli terakhir"
-                        htmlFor="item-price"
-                        error={itemForm.errors.last_purchase_price}
-                    >
-                        <input
-                            id="item-price"
-                            className="input"
-                            type="number"
-                            step="0.01"
-                            placeholder="cth. 45000"
-                            value={itemForm.data.last_purchase_price}
-                            onChange={(e) =>
-                                itemForm.setData(
-                                    'last_purchase_price',
-                                    e.target.value,
-                                )
-                            }
-                        />
-                    </Field>
-                    <Field
-                        label="Reorder point"
-                        htmlFor="item-reorder"
-                        error={itemForm.errors.reorder_point}
-                    >
-                        <input
-                            id="item-reorder"
-                            className="input"
-                            type="number"
-                            step="0.01"
-                            placeholder="cth. 100"
-                            value={itemForm.data.reorder_point}
-                            onChange={(e) =>
-                                itemForm.setData(
-                                    'reorder_point',
-                                    e.target.value,
-                                )
-                            }
-                        />
-                    </Field>
-                    <Field
-                        label="Harga jual"
-                        htmlFor="item-sale-price"
-                        error={itemForm.errors.sale_price}
-                    >
-                        <input
-                            id="item-sale-price"
-                            type="number"
-                            min="0"
-                            step="0.01"
-                            className="input"
-                            placeholder="Opsional"
-                            value={itemForm.data.sale_price}
-                            onChange={(e) =>
-                                itemForm.setData('sale_price', e.target.value)
-                            }
-                        />
-                    </Field>
-                    <Field
-                        label="Varian induk"
-                        htmlFor="item-parent"
-                        error={itemForm.errors.parent_item_id}
-                    >
-                        <select
-                            id="item-parent"
-                            className="select"
-                            value={itemForm.data.parent_item_id}
-                            onChange={(e) =>
-                                itemForm.setData(
-                                    'parent_item_id',
-                                    e.target.value,
-                                )
-                            }
-                        >
-                            <option value="">— bukan varian —</option>
-                            {items
-                                .filter((item) => item.id !== editing?.id)
-                                .map((item) => (
-                                    <option key={item.id} value={item.id}>
-                                        {item.sku} · {item.name}
-                                    </option>
-                                ))}
-                        </select>
-                    </Field>
-                    <Field
-                        label="Warna"
-                        htmlFor="item-color"
-                        error={itemForm.errors.color}
-                    >
-                        <input
-                            id="item-color"
-                            className="input"
-                            placeholder="cth. Putih"
-                            value={itemForm.data.color}
-                            onChange={(e) =>
-                                itemForm.setData('color', e.target.value)
-                            }
-                        />
-                    </Field>
-                    <Field
-                        label="Ukuran"
-                        htmlFor="item-size"
-                        error={itemForm.errors.size}
-                    >
-                        <input
-                            id="item-size"
-                            className="input"
-                            placeholder="cth. M / 2m"
-                            value={itemForm.data.size}
-                            onChange={(e) =>
-                                itemForm.setData('size', e.target.value)
-                            }
-                        />
-                    </Field>
-                    <Field
-                        label="Metode valuasi"
-                        htmlFor="item-valuation"
-                        error={itemForm.errors.valuation_method}
-                    >
-                        <select
-                            id="item-valuation"
-                            className="select"
-                            value={itemForm.data.valuation_method}
-                            onChange={(e) =>
-                                itemForm.setData(
-                                    'valuation_method',
-                                    e.target.value,
-                                )
-                            }
-                        >
-                            <option value="MOVING_AVERAGE">
-                                Rata-rata bergerak
-                            </option>
-                        </select>
-                    </Field>
-                    <label className="t-body flex items-center gap-2 px-1 text-xs sm:col-span-2">
-                        <input
-                            type="checkbox"
-                            checked={itemForm.data.is_active}
-                            onChange={(e) =>
-                                itemForm.setData('is_active', e.target.checked)
-                            }
-                        />
-                        Barang aktif
-                    </label>
+                                </select>
+                            </Field>
+                            <div className="md:col-span-4">
+                                <span className="label block">
+                                    Status barang
+                                </span>
+                                <label
+                                    htmlFor="item-active"
+                                    className="t-body flex h-[42px] items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] px-3 text-xs"
+                                >
+                                    <input
+                                        id="item-active"
+                                        type="checkbox"
+                                        checked={itemForm.data.is_active}
+                                        onChange={(e) => {
+                                            itemForm.setData(
+                                                'is_active',
+                                                e.target.checked,
+                                            );
+
+                                            if (e.target.checked) {
+                                                setDeactivateAcknowledged(
+                                                    false,
+                                                );
+                                            }
+                                        }}
+                                    />
+                                    Barang aktif
+                                </label>
+                                <p className="t-muted mt-1 text-[11px]">
+                                    Barang nonaktif tidak muncul di pilihan
+                                    transaksi baru.
+                                </p>
+                            </div>
+                        </div>
+
+                        {deactivating && (
+                            <div
+                                className="mt-3 rounded-2xl border p-3"
+                                style={{
+                                    borderColor:
+                                        'color-mix(in srgb, var(--warn) 35%, transparent)',
+                                    background: 'var(--warn-bg)',
+                                }}
+                            >
+                                <p
+                                    className="flex items-start gap-2 text-[11px] font-semibold"
+                                    style={{ color: 'var(--warn)' }}
+                                >
+                                    <Info
+                                        className="mt-0.5 h-3.5 w-3.5 shrink-0"
+                                        aria-hidden="true"
+                                    />
+                                    Barang akan dinonaktifkan, bukan dihapus.
+                                </p>
+                                <p className="t-muted mt-1 text-[11px] leading-relaxed">
+                                    Stok dan riwayat ledger tetap tersimpan,
+                                    tetapi barang tidak bisa dipilih pada
+                                    penerimaan, transfer, atau produksi baru.
+                                    Aktifkan kembali kapan saja bila masih
+                                    dibutuhkan.
+                                </p>
+                                <label className="t-body mt-2 flex items-start gap-2 text-[11px]">
+                                    <input
+                                        type="checkbox"
+                                        checked={deactivateAcknowledged}
+                                        onChange={(e) =>
+                                            setDeactivateAcknowledged(
+                                                e.target.checked,
+                                            )
+                                        }
+                                    />
+                                    Saya paham barang ini akan nonaktif dan
+                                    tidak muncul di transaksi baru.
+                                </label>
+                            </div>
+                        )}
+                    </FormSection>
                 </div>
             </FormDialog>
         </AuthenticatedLayout>
