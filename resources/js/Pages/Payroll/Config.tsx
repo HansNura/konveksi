@@ -1,4 +1,5 @@
 import CountUp from '@/Components/ui/CountUp';
+import DatePicker from '@/Components/ui/DatePicker';
 import EmptyState from '@/Components/ui/EmptyState';
 import Field from '@/Components/ui/Field';
 import FilterBar, {
@@ -46,6 +47,58 @@ const configValue = (config: Config) =>
     config.value_type === 'MONEY'
         ? rupiah(config.config_value)
         : number(config.config_value);
+
+type FormErrors = Record<string, string | undefined>;
+
+const CONFIG_FIELDS = [
+    'config_key',
+    'config_value',
+    'value_type',
+    'effective_date',
+    'description',
+];
+// `affects_attendance_allowance` tidak didaftarkan agar errornya tetap tampil
+// di banner (checkbox tidak punya slot pesan sendiri).
+const PENALTY_FIELDS = [
+    'violation_code',
+    'violation_name',
+    'applies_to',
+    'point_value',
+    'effective_date',
+    'description',
+];
+
+/**
+ * Menampilkan error server yang belum dirender oleh Field, mis. key
+ * `idempotency` atau pesan global lain.
+ */
+function UnseenErrors({
+    errors,
+    seen,
+}: {
+    errors: FormErrors;
+    seen: string[];
+}) {
+    const rest = Object.entries(errors).filter(([key]) => !seen.includes(key));
+
+    if (rest.length === 0) return null;
+
+    return (
+        <div
+            className="mb-3 space-y-1 rounded-2xl border px-4 py-3 text-xs"
+            style={{
+                borderColor: 'color-mix(in srgb, var(--bad) 35%, transparent)',
+                background: 'var(--bad-bg)',
+                color: 'var(--bad)',
+            }}
+            role="alert"
+        >
+            {rest.map(([key, error]) => (
+                <p key={key}>{error}</p>
+            ))}
+        </div>
+    );
+}
 
 const appliesToLabel = (value: string) =>
     value.charAt(0).toUpperCase() +
@@ -549,6 +602,7 @@ export default function PayrollConfigIndex({
                 onClose={closeConfigForm}
                 onSubmit={submitConfig}
             >
+                <UnseenErrors errors={configForm.errors} seen={CONFIG_FIELDS} />
                 <div className="grid gap-3 sm:grid-cols-2">
                     <Field
                         label="Kunci parameter"
@@ -605,20 +659,16 @@ export default function PayrollConfigIndex({
                     </Field>
                     <Field
                         label="Tanggal efektif"
-                        htmlFor="config-effective"
                         error={configForm.errors.effective_date}
                     >
-                        <input
-                            id="config-effective"
-                            className="input"
-                            type="date"
+                        <DatePicker
+                            label="Tanggal efektif parameter"
                             value={configForm.data.effective_date}
-                            onChange={(e) =>
-                                configForm.setData(
-                                    'effective_date',
-                                    e.target.value,
-                                )
+                            onChange={(value) =>
+                                configForm.setData('effective_date', value)
                             }
+                            fullWidth
+                            showLabel={false}
                         />
                     </Field>
                     <Field
@@ -652,6 +702,10 @@ export default function PayrollConfigIndex({
                 onClose={closePenaltyForm}
                 onSubmit={submitPenalty}
             >
+                <UnseenErrors
+                    errors={penaltyForm.errors}
+                    seen={PENALTY_FIELDS}
+                />
                 <div className="grid gap-3 sm:grid-cols-2">
                     <Field
                         label="Kode pelanggaran"
@@ -729,20 +783,16 @@ export default function PayrollConfigIndex({
                     </Field>
                     <Field
                         label="Tanggal efektif"
-                        htmlFor="penalty-effective"
                         error={penaltyForm.errors.effective_date}
                     >
-                        <input
-                            id="penalty-effective"
-                            className="input"
-                            type="date"
+                        <DatePicker
+                            label="Tanggal efektif aturan poin"
                             value={penaltyForm.data.effective_date}
-                            onChange={(e) =>
-                                penaltyForm.setData(
-                                    'effective_date',
-                                    e.target.value,
-                                )
+                            onChange={(value) =>
+                                penaltyForm.setData('effective_date', value)
                             }
+                            fullWidth
+                            showLabel={false}
                         />
                     </Field>
                     <Field
@@ -763,6 +813,25 @@ export default function PayrollConfigIndex({
                             }
                         />
                     </Field>
+                    <label className="t-body flex items-center gap-2 px-1 text-xs sm:col-span-2">
+                        <input
+                            type="checkbox"
+                            checked={
+                                penaltyForm.data.affects_attendance_allowance
+                            }
+                            aria-invalid={
+                                !!penaltyForm.errors
+                                    .affects_attendance_allowance
+                            }
+                            onChange={(e) =>
+                                penaltyForm.setData(
+                                    'affects_attendance_allowance',
+                                    e.target.checked,
+                                )
+                            }
+                        />
+                        Memengaruhi tunjangan kehadiran
+                    </label>
                 </div>
             </FormDialog>
         </AuthenticatedLayout>

@@ -1,4 +1,5 @@
 import ConfirmDialog from '@/Components/ui/ConfirmDialog';
+import DatePicker from '@/Components/ui/DatePicker';
 import EmptyState from '@/Components/ui/EmptyState';
 import Field from '@/Components/ui/Field';
 import FilterBar, { FilterReset } from '@/Components/ui/FilterBar';
@@ -9,7 +10,7 @@ import SectionHeader from '@/Components/ui/SectionHeader';
 import TableSearch, { useDebouncedValue } from '@/Components/ui/TableSearch';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { today } from '@/lib/date';
-import { rupiah } from '@/lib/format';
+import { number, rupiah } from '@/lib/format';
 import { Head, router } from '@inertiajs/react';
 import { PackageCheck, PackageSearch, X } from 'lucide-react';
 import { FormEvent, useMemo, useState } from 'react';
@@ -46,12 +47,14 @@ export default function PurchasingReceipts({
     receipts,
     canReceive,
     canOverrideTolerance,
+    grTolerancePercent = 5,
 }: {
     orders: Order[];
     warehouses: Warehouse[];
     receipts: Receipt[];
     canReceive: boolean;
     canOverrideTolerance: boolean;
+    grTolerancePercent?: number;
 }) {
     const [receiveWarehouse, setReceiveWarehouse] = useState(
         String(warehouses[0]?.id ?? ''),
@@ -72,6 +75,10 @@ export default function PurchasingReceipts({
         >
     >({});
     const [overrideTolerance, setOverrideTolerance] = useState(false);
+    const [overrideReason, setOverrideReason] = useState('');
+    const [receiptDate, setReceiptDate] = useState(today());
+    const [deliveryNoteRef, setDeliveryNoteRef] = useState('');
+    const [grNotes, setGrNotes] = useState('');
     const [busy, setBusy] = useState(false);
     const [receiveOrder, setReceiveOrder] = useState<Order | null>(null);
     const [query, setQuery] = useState('');
@@ -105,18 +112,79 @@ export default function PurchasingReceipts({
             ),
         );
         setOverrideTolerance(false);
+        setOverrideReason('');
     };
+
+    const toleranceRatio = (Number(grTolerancePercent) || 0) / 100;
+
+    const rowIssues = useMemo(() => {
+        const issues: Record<number, string> = {};
+
+        partialOrder?.items.forEach((item) => {
+            const row = partialRows[item.id];
+
+            if (!row) return;
+
+            const remaining = Math.max(0, item.ordered_qty - item.received_qty);
+            const received = Number(row.received_qty) || 0;
+            const defect = Number(row.defect_qty) || 0;
+
+            if (received < 0 || defect < 0) {
+                issues[item.id] = 'Qty tidak boleh negatif.';
+
+                return;
+            }
+
+            if (defect > received + 0.0001) {
+                issues[item.id] =
+                    'Qty defect tidak boleh melebihi qty diterima.';
+
+                return;
+            }
+
+            const limit = remaining * (1 + toleranceRatio);
+
+            if (received + defect > limit + 0.0001 && !overrideTolerance) {
+                issues[item.id] =
+                    `Qty diterima + defect (${number(received + defect)}) ` +
+                    `melebihi sisa ${number(remaining)} + toleransi ` +
+                    `${grTolerancePercent}% (maks ${number(limit)}).`;
+            }
+        });
+
+        return issues;
+    }, [
+        partialOrder,
+        partialRows,
+        overrideTolerance,
+        toleranceRatio,
+        grTolerancePercent,
+    ]);
+
+    const hasRowIssues = Object.keys(rowIssues).length > 0;
+    const needsOverrideReason =
+        overrideTolerance && overrideReason.trim() === '';
+    const canSubmitPartial =
+        !!partialOrder && !hasRowIssues && !needsOverrideReason;
+
+    const remainingFor = (item: OrderItem): number =>
+        Math.max(0, item.ordered_qty - item.received_qty);
+
+    const receivedFor = (item: OrderItem): number =>
+        Number(partialRows[item.id]?.received_qty) || 0;
 
     const submitPartial = (event: FormEvent) => {
         event.preventDefault();
-        if (!partialOrder) return;
+        if (!partialOrder || !canSubmitPartial) return;
 
         setBusy(true);
         router.post(
             route('purchasing.receive', partialOrder.id),
             {
                 warehouse_id: receiveWarehouse,
-                receipt_date: today(),
+                receipt_date: receiptDate,
+                delivery_note_ref: deliveryNoteRef || null,
+                notes: grNotes || null,
                 items: Object.entries(partialRows).map(([id, row]) => ({
                     po_item_id: Number(id),
                     received_qty: row.received_qty,
@@ -128,13 +196,14 @@ export default function PurchasingReceipts({
                     actual_unit_price: row.actual_unit_price || null,
                 })),
                 override_tolerance: overrideTolerance,
-                override_reason: overrideTolerance
-                    ? 'Override toleransi GR oleh Admin'
-                    : null,
+                override_reason: overrideTolerance ? overrideReason : null,
             },
             {
                 preserveScroll: true,
-                onSuccess: () => setPartialOrder(null),
+                onSuccess: () => {
+                    setPartialOrder(null);
+                    setGrNotes('');
+                },
                 onFinish: () => setBusy(false),
             },
         );
@@ -148,11 +217,15 @@ export default function PurchasingReceipts({
             route('purchasing.receive', receiveOrder.id),
             {
                 warehouse_id: receiveWarehouse,
-                receipt_date: today(),
+                receipt_date: receiptDate,
+                notes: grNotes || null,
             },
             {
                 preserveScroll: true,
-                onSuccess: () => setReceiveOrder(null),
+                onSuccess: () => {
+                    setReceiveOrder(null);
+                    setGrNotes('');
+                },
                 onFinish: () => setBusy(false),
             },
         );
@@ -377,6 +450,51 @@ export default function PurchasingReceipts({
                                     </button>
                                 </div>
 
+                                <div className="mb-3 grid gap-2 sm:grid-cols-2">
+                                    <div>
+                                        <DatePicker
+                                            label="Tanggal penerimaan"
+                                            value={receiptDate}
+                                            onChange={setReceiptDate}
+                                            fullWidth
+                                        />
+                                    </div>
+                                    <Field
+                                        label="No. surat jalan vendor"
+                                        htmlFor="delivery-note-ref"
+                                        hint="Opsional, sesuai dokumen vendor."
+                                    >
+                                        <input
+                                            id="delivery-note-ref"
+                                            className="input"
+                                            value={deliveryNoteRef}
+                                            onChange={(e) =>
+                                                setDeliveryNoteRef(
+                                                    e.target.value,
+                                                )
+                                            }
+                                            placeholder="cth. SJ-0091"
+                                        />
+                                    </Field>
+                                    <Field
+                                        label="Catatan penerimaan (GR)"
+                                        htmlFor="gr-notes"
+                                        className="sm:col-span-2"
+                                        hint="Ikut tersimpan di dokumen penerimaan."
+                                    >
+                                        <textarea
+                                            id="gr-notes"
+                                            rows={2}
+                                            className="input"
+                                            value={grNotes}
+                                            onChange={(e) =>
+                                                setGrNotes(e.target.value)
+                                            }
+                                            placeholder="cth. 1 roll basah, diterima dengan catatan"
+                                        />
+                                    </Field>
+                                </div>
+
                                 <div className="flex flex-col gap-3">
                                     {partialOrder.items.map((item) => (
                                         <div
@@ -389,8 +507,26 @@ export default function PurchasingReceipts({
                                                 </p>
                                                 <p className="t-muted num text-[11px]">
                                                     Sisa{' '}
-                                                    {item.ordered_qty -
-                                                        item.received_qty}{' '}
+                                                    <span className="t-strong font-semibold">
+                                                        {number(
+                                                            remainingFor(item),
+                                                        )}
+                                                    </span>{' '}
+                                                    {item.unit_name} · setelah
+                                                    input{' '}
+                                                    <span className="t-strong font-semibold">
+                                                        {number(
+                                                            Math.max(
+                                                                0,
+                                                                remainingFor(
+                                                                    item,
+                                                                ) -
+                                                                    receivedFor(
+                                                                        item,
+                                                                    ),
+                                                            ),
+                                                        )}
+                                                    </span>{' '}
                                                     {item.unit_name}
                                                 </p>
                                             </div>
@@ -398,11 +534,14 @@ export default function PurchasingReceipts({
                                                 <Field
                                                     label="Qty diterima"
                                                     htmlFor={`received-${item.id}`}
+                                                    error={rowIssues[item.id]}
+                                                    hint={`Maks ${number(remainingFor(item) * (1 + toleranceRatio))} ${item.unit_name} (sisa + toleransi ${grTolerancePercent}%)`}
                                                 >
                                                     <input
                                                         id={`received-${item.id}`}
                                                         className="input"
                                                         type="number"
+                                                        min="0"
                                                         step="0.01"
                                                         value={
                                                             partialRows[item.id]
@@ -446,11 +585,13 @@ export default function PurchasingReceipts({
                                                 <Field
                                                     label="Qty defect"
                                                     htmlFor={`defect-${item.id}`}
+                                                    hint="Bagian dari qty diterima yang cacat."
                                                 >
                                                     <input
                                                         id={`defect-${item.id}`}
                                                         className="input"
                                                         type="number"
+                                                        min="0"
                                                         step="0.01"
                                                         value={
                                                             partialRows[item.id]
@@ -571,15 +712,54 @@ export default function PurchasingReceipts({
                                                 )
                                             }
                                         />
-                                        Override toleransi &gt;5% (Admin)
+                                        Override toleransi &gt;
+                                        {grTolerancePercent}% (Admin) — alasan
+                                        wajib diisi
                                     </label>
+                                )}
+                                {canOverrideTolerance && overrideTolerance && (
+                                    <Field
+                                        label="Alasan override"
+                                        htmlFor="override-reason"
+                                        error={
+                                            needsOverrideReason
+                                                ? 'Alasan override wajib diisi.'
+                                                : undefined
+                                        }
+                                        hint="Tercatat pada catatan PO sebagai [GR OVERRIDE]."
+                                    >
+                                        <textarea
+                                            id="override-reason"
+                                            rows={2}
+                                            className="input mt-2"
+                                            value={overrideReason}
+                                            onChange={(e) =>
+                                                setOverrideReason(
+                                                    e.target.value,
+                                                )
+                                            }
+                                            placeholder="cth. Vendor mengirim susulan, disetujui Direksi"
+                                        />
+                                    </Field>
+                                )}
+
+                                {hasRowIssues && (
+                                    <p
+                                        className="mt-2 text-[11px] font-medium"
+                                        style={{ color: 'var(--bad)' }}
+                                        role="alert"
+                                        aria-live="polite"
+                                    >
+                                        Perbaiki qty yang melebihi sisa +
+                                        toleransi sebelum menyimpan.
+                                    </p>
                                 )}
 
                                 <div className="mt-3 flex flex-wrap items-center gap-2">
                                     <button
                                         type="submit"
                                         className="btn btn-ink btn-sm"
-                                        disabled={busy}
+                                        disabled={busy || !canSubmitPartial}
                                     >
                                         {busy
                                             ? 'Menyimpan…'
@@ -593,6 +773,10 @@ export default function PurchasingReceipts({
                                     >
                                         Batal
                                     </button>
+                                    <p className="t-muted text-[11px]">
+                                        Toleransi {grTolerancePercent}% dari
+                                        sisa PO.
+                                    </p>
                                 </div>
                             </form>
                         )}
@@ -677,6 +861,46 @@ export default function PurchasingReceipts({
                 onConfirm={confirmReceive}
                 onClose={() => setReceiveOrder(null)}
             >
+                {receiveOrder && (
+                    <ul className="mb-3 flex flex-col gap-1 text-[11px]">
+                        {receiveOrder.items.map((item) => (
+                            <li
+                                key={item.id}
+                                className="flex items-baseline justify-between gap-2"
+                            >
+                                <span className="t-muted truncate">
+                                    {item.name ?? item.sku ?? '—'}
+                                </span>
+                                <span className="num t-strong shrink-0 font-semibold">
+                                    {number(remainingFor(item))} /{' '}
+                                    {number(item.ordered_qty)} {item.unit_name}
+                                </span>
+                            </li>
+                        ))}
+                    </ul>
+                )}
+                <div className="mb-3">
+                    <DatePicker
+                        label="Tanggal penerimaan"
+                        value={receiptDate}
+                        onChange={setReceiptDate}
+                        fullWidth
+                    />
+                </div>
+                <Field
+                    label="Catatan penerimaan (GR)"
+                    htmlFor="receive-all-notes"
+                    hint="Opsional, tersimpan di dokumen penerimaan."
+                >
+                    <textarea
+                        id="receive-all-notes"
+                        rows={2}
+                        className="input mb-3"
+                        value={grNotes}
+                        onChange={(e) => setGrNotes(e.target.value)}
+                        placeholder="cth. Diterima lengkap tanpa defect"
+                    />
+                </Field>
                 <p className="t-muted text-xs">
                     Qty diterima mengikuti sisa pesanan. Untuk penerimaan
                     sebagian atau pencatatan lot, gunakan tombol Parsial.

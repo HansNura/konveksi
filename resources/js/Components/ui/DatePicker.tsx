@@ -115,6 +115,8 @@ type Props = {
     max?: string;
     className?: string;
     disabled?: boolean;
+    fullWidth?: boolean;
+    showLabel?: boolean;
 };
 
 export default function DatePicker({
@@ -125,6 +127,8 @@ export default function DatePicker({
     max,
     className = '',
     disabled = false,
+    fullWidth = false,
+    showLabel = true,
 }: Props) {
     const selected = parseISO(value);
     const minDate = min ? parseISO(min) : null;
@@ -322,33 +326,53 @@ export default function DatePicker({
 
     return (
         <div
-            className={`relative inline-block text-left ${className}`}
+            className={`relative text-left ${
+                fullWidth ? 'block w-full' : 'inline-block'
+            } ${className}`}
             ref={rootRef}
         >
             <button
                 type="button"
-                className="pill flex min-w-[210px] items-center justify-between gap-2.5 px-2.5 py-1.5 text-left transition-colors hover:bg-[var(--surface-2)] disabled:cursor-not-allowed disabled:opacity-60"
+                className={`pill flex items-center justify-between text-left transition-colors hover:bg-[var(--surface-2)] disabled:cursor-not-allowed disabled:opacity-60 ${
+                    fullWidth
+                        ? 'w-full gap-3 px-3.5 py-3.5'
+                        : 'min-w-[210px] gap-2.5 px-2.5 py-1.5'
+                }`}
                 onClick={openPicker}
                 disabled={disabled}
                 aria-haspopup="dialog"
                 aria-expanded={open}
                 aria-label={`${label}: ${shortDate(selected)}`}
             >
-                <span className="flex min-w-0 items-center gap-2.5">
+                <span
+                    className={`flex min-w-0 items-center ${
+                        fullWidth ? 'gap-3' : 'gap-2.5'
+                    }`}
+                >
                     <span
-                        className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-white shadow-sm"
+                        className={`grid shrink-0 place-items-center rounded-full text-white shadow-sm ${
+                            fullWidth ? 'h-10 w-10' : 'h-7 w-7'
+                        }`}
                         style={{
                             background:
                                 'linear-gradient(135deg, var(--brand-2), var(--brand))',
                         }}
                     >
-                        <CalendarDays className="h-3.5 w-3.5" />
+                        <CalendarDays
+                            className={fullWidth ? 'h-4 w-4' : 'h-3.5 w-3.5'}
+                        />
                     </span>
                     <span className="min-w-0">
-                        <span className="t-muted block text-[10px] font-medium leading-none">
-                            {label}
-                        </span>
-                        <span className="t-strong mt-0.5 block truncate text-xs font-bold sm:text-sm">
+                        {showLabel && (
+                            <span className="t-muted block text-[10px] font-medium leading-none">
+                                {label}
+                            </span>
+                        )}
+                        <span
+                            className={`t-strong block truncate font-bold ${
+                                showLabel ? 'mt-0.5' : ''
+                            } ${fullWidth ? 'text-sm' : 'text-xs sm:text-sm'}`}
+                        >
                             {shortDate(selected)}
                         </span>
                     </span>

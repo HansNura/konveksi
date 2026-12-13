@@ -36,6 +36,7 @@ type JobRole = {
     name: string;
     position_level: string;
     division?: { name: string };
+    description?: string;
     is_active: boolean;
 };
 type Schedule = {
@@ -53,6 +54,7 @@ type Calendar = {
     calendar_date: string;
     name: string;
     day_type: string;
+    note?: string;
 };
 type MasterDelete =
     | { kind: 'division'; id: number; name: string }
@@ -110,6 +112,9 @@ export default function EmployeeMaster({
     );
     const [editingRole, setEditingRole] = useState<JobRole | null>(null);
     const [editingSchedule, setEditingSchedule] = useState<Schedule | null>(
+        null,
+    );
+    const [editingCalendar, setEditingCalendar] = useState<Calendar | null>(
         null,
     );
     const [calendarToDelete, setCalendarToDelete] = useState<Calendar | null>(
@@ -341,6 +346,7 @@ export default function EmployeeMaster({
     };
     const closeCalendarForm = () => {
         setCalendarOpen(false);
+        setEditingCalendar(null);
         calendarForm.reset();
     };
 
@@ -375,7 +381,7 @@ export default function EmployeeMaster({
                     : '',
             ),
             position_level: role.position_level,
-            description: '',
+            description: role.description ?? '',
             is_active: role.is_active,
         });
         setRoleOpen(true);
@@ -399,7 +405,19 @@ export default function EmployeeMaster({
         setScheduleOpen(true);
     };
     const openCreateCalendar = () => {
+        setEditingCalendar(null);
         calendarForm.reset();
+        setCalendarOpen(true);
+    };
+
+    const startEditCalendar = (calendar: Calendar) => {
+        setEditingCalendar(calendar);
+        calendarForm.setData({
+            calendar_date: calendar.calendar_date,
+            name: calendar.name,
+            day_type: calendar.day_type,
+            note: calendar.note ?? '',
+        });
         setCalendarOpen(true);
     };
 
@@ -484,11 +502,22 @@ export default function EmployeeMaster({
     };
     const submitCalendar = (event: FormEvent) => {
         event.preventDefault();
+
+        if (editingCalendar) {
+            calendarForm.put(
+                route(
+                    'employees.master.work-calendars.update',
+                    editingCalendar.id,
+                ),
+                {
+                    onSuccess: () => closeCalendarForm(),
+                },
+            );
+            return;
+        }
+
         calendarForm.post(route('employees.master.work-calendars.store'), {
-            onSuccess: () => {
-                setCalendarOpen(false);
-                calendarForm.reset();
-            },
+            onSuccess: () => closeCalendarForm(),
         });
     };
 
@@ -1178,17 +1207,30 @@ export default function EmployeeMaster({
                                                     </span>
                                                 </td>
                                                 <td className="text-right">
-                                                    <button
-                                                        type="button"
-                                                        className="btn btn-danger btn-xs"
-                                                        onClick={() =>
-                                                            setCalendarToDelete(
-                                                                calendar,
-                                                            )
-                                                        }
-                                                    >
-                                                        Hapus
-                                                    </button>
+                                                    <div className="flex items-center justify-end gap-1">
+                                                        <button
+                                                            type="button"
+                                                            className="btn btn-ghost btn-xs"
+                                                            onClick={() =>
+                                                                startEditCalendar(
+                                                                    calendar,
+                                                                )
+                                                            }
+                                                        >
+                                                            Ubah
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            className="btn btn-danger btn-xs"
+                                                            onClick={() =>
+                                                                setCalendarToDelete(
+                                                                    calendar,
+                                                                )
+                                                            }
+                                                        >
+                                                            Hapus
+                                                        </button>
+                                                    </div>
                                                 </td>
                                             </tr>
                                         ),
@@ -1324,6 +1366,22 @@ export default function EmployeeMaster({
                             <option value="STAFF">Staf</option>
                         </select>
                     </Field>
+                    <Field
+                        label="Deskripsi jabatan"
+                        htmlFor="role-description"
+                        error={roleForm.errors.description}
+                        className="sm:col-span-2"
+                    >
+                        <textarea
+                            id="role-description"
+                            rows={2}
+                            className="input"
+                            value={roleForm.data.description}
+                            onChange={(e) =>
+                                roleForm.setData('description', e.target.value)
+                            }
+                        />
+                    </Field>
                 </div>
             </FormDialog>
 
@@ -1419,9 +1477,15 @@ export default function EmployeeMaster({
 
             <FormDialog
                 open={calendarOpen}
-                title="Tambah Kalender Libur"
+                title={
+                    editingCalendar
+                        ? 'Ubah Kalender Libur'
+                        : 'Tambah Kalender Libur'
+                }
                 description="Hari libur, cuti bersama, atau minggu lembur."
-                submitLabel="Tambah Kalender"
+                submitLabel={
+                    editingCalendar ? 'Simpan Perubahan' : 'Tambah Kalender'
+                }
                 processing={calendarForm.processing}
                 onClose={closeCalendarForm}
                 onSubmit={submitCalendar}
@@ -1475,8 +1539,25 @@ export default function EmployeeMaster({
                         >
                             <option value="LIBUR">Libur</option>
                             <option value="CUTI">Cuti</option>
+                            <option value="CUTI_BERSAMA">Cuti Bersama</option>
                             <option value="MINGGU_LEMBUR">Minggu Lembur</option>
                         </select>
+                    </Field>
+                    <Field
+                        label="Catatan"
+                        htmlFor="calendar-note"
+                        error={calendarForm.errors.note}
+                        className="sm:col-span-2"
+                    >
+                        <textarea
+                            id="calendar-note"
+                            rows={2}
+                            className="input"
+                            value={calendarForm.data.note}
+                            onChange={(e) =>
+                                calendarForm.setData('note', e.target.value)
+                            }
+                        />
                     </Field>
                 </div>
             </FormDialog>

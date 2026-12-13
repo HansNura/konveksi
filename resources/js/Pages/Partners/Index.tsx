@@ -42,6 +42,62 @@ type Customer = {
     is_active: boolean;
 };
 
+type FormErrors = Record<string, string | undefined>;
+
+/** Termin mengikuti opsi filter agar konsisten di seluruh halaman. */
+const TERM_OPTIONS = ['CASH', 'TEMPO 14', 'TEMPO 30', 'TEMPO 45'];
+
+const VENDOR_FIELDS = [
+    'code',
+    'name',
+    'pic_name',
+    'phone',
+    'term_of_payment',
+    // `is_active` tidak didaftarkan agar errornya tampil di banner checkbox.
+];
+// `is_active` sengaja tidak didaftarkan agar errornya tampil di banner
+// (checkbox hanya punya aria-invalid, tanpa slot pesan).
+const CUSTOMER_FIELDS = [
+    'code',
+    'name',
+    'pic_name',
+    'phone',
+    'email',
+    'shipping_address',
+];
+
+/**
+ * Menampilkan error server yang belum dirender oleh Field, mis. key
+ * `idempotency` atau pesan global lain.
+ */
+function UnseenErrors({
+    errors,
+    seen,
+}: {
+    errors: FormErrors;
+    seen: string[];
+}) {
+    const rest = Object.entries(errors).filter(([key]) => !seen.includes(key));
+
+    if (rest.length === 0) return null;
+
+    return (
+        <div
+            className="mb-3 space-y-1 rounded-2xl border px-4 py-3 text-xs"
+            style={{
+                borderColor: 'color-mix(in srgb, var(--bad) 35%, transparent)',
+                background: 'var(--bad-bg)',
+                color: 'var(--bad)',
+            }}
+            role="alert"
+        >
+            {rest.map(([key, error]) => (
+                <p key={key}>{error}</p>
+            ))}
+        </div>
+    );
+}
+
 export default function PartnersIndex({
     vendors,
     customers,
@@ -637,6 +693,10 @@ export default function PartnersIndex({
                     onClose={closeVendorForm}
                     onSubmit={submitVendor}
                 >
+                    <UnseenErrors
+                        errors={vendorForm.errors}
+                        seen={VENDOR_FIELDS}
+                    />
                     <div className="grid gap-3 sm:grid-cols-2">
                         <Field
                             label="Kode vendor"
@@ -729,12 +789,12 @@ export default function PartnersIndex({
                             label="Term of payment"
                             htmlFor="vendor-term"
                             error={vendorForm.errors.term_of_payment}
-                            hint="Mis. CASH, NET 14, NET 30."
+                            hint="Pilihan sama dengan filter termin di atas."
                             className="sm:col-span-2"
                         >
-                            <input
+                            <select
                                 id="vendor-term"
-                                className="input"
+                                className="select"
                                 value={vendorForm.data.term_of_payment}
                                 aria-invalid={
                                     !!vendorForm.errors.term_of_payment
@@ -750,8 +810,50 @@ export default function PartnersIndex({
                                         e.target.value,
                                     )
                                 }
-                            />
+                            >
+                                <option value="">— Belum diatur —</option>
+                                {TERM_OPTIONS.map((term) => (
+                                    <option key={term} value={term}>
+                                        {term}
+                                    </option>
+                                ))}
+                                {vendorForm.data.term_of_payment !== '' &&
+                                    !TERM_OPTIONS.includes(
+                                        vendorForm.data.term_of_payment,
+                                    ) && (
+                                        <option
+                                            value={
+                                                vendorForm.data.term_of_payment
+                                            }
+                                        >
+                                            {vendorForm.data.term_of_payment}
+                                        </option>
+                                    )}
+                            </select>
                         </Field>
+
+                        {editingVendor ? (
+                            <label className="t-body flex items-center gap-2 px-1 text-xs sm:col-span-2">
+                                <input
+                                    type="checkbox"
+                                    checked={vendorForm.data.is_active}
+                                    aria-invalid={!!vendorForm.errors.is_active}
+                                    onChange={(e) =>
+                                        vendorForm.setData(
+                                            'is_active',
+                                            e.target.checked,
+                                        )
+                                    }
+                                />
+                                Vendor aktif (nonaktif = tidak muncul di pilihan
+                                pengadaan)
+                            </label>
+                        ) : (
+                            <p className="t-muted px-1 text-[11px] sm:col-span-2">
+                                Vendor baru otomatis aktif. Nonaktifkan lewat
+                                tombol Ubah.
+                            </p>
+                        )}
                     </div>
                 </FormDialog>
             )}
@@ -769,6 +871,10 @@ export default function PartnersIndex({
                     onClose={closeCustomerForm}
                     onSubmit={submitCustomer}
                 >
+                    <UnseenErrors
+                        errors={customerForm.errors}
+                        seen={CUSTOMER_FIELDS}
+                    />
                     <div className="grid gap-3 sm:grid-cols-2">
                         <Field
                             label="Kode pelanggan"
@@ -910,6 +1016,31 @@ export default function PartnersIndex({
                                 }
                             />
                         </Field>
+
+                        {editingCustomer ? (
+                            <label className="t-body flex items-center gap-2 px-1 text-xs sm:col-span-2">
+                                <input
+                                    type="checkbox"
+                                    checked={customerForm.data.is_active}
+                                    aria-invalid={
+                                        !!customerForm.errors.is_active
+                                    }
+                                    onChange={(e) =>
+                                        customerForm.setData(
+                                            'is_active',
+                                            e.target.checked,
+                                        )
+                                    }
+                                />
+                                Pelanggan aktif (nonaktif = tidak muncul di
+                                pilihan pengiriman)
+                            </label>
+                        ) : (
+                            <p className="t-muted px-1 text-[11px] sm:col-span-2">
+                                Pelanggan baru otomatis aktif. Nonaktifkan lewat
+                                tombol Ubah.
+                            </p>
+                        )}
                     </div>
                 </FormDialog>
             )}

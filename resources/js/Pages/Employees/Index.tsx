@@ -42,6 +42,11 @@ type EmployeeRow = {
     employment_status: string;
     pay_scheme: string;
     hire_date: string;
+    termination_date?: string;
+    phone?: string;
+    work_schedule_id?: number;
+    individual_base_salary?: number;
+    daily_rate?: number;
     is_active: boolean;
     salary_histories: {
         effective_date: string;
@@ -61,6 +66,11 @@ const empty = {
     employment_status: 'TRAINING',
     pay_scheme: 'BULANAN',
     hire_date: today(),
+    termination_date: '',
+    individual_base_salary: '',
+    daily_rate: '',
+    effective_date: today(),
+    notes: '',
     is_active: true,
 };
 
@@ -256,22 +266,38 @@ export default function EmployeesIndex({
         const level = salaryLevels.find(
             (item) => item.name === employee.salary_level,
         );
-        const schedule = workSchedules[0];
         setEditing(employee.id);
         setData({
             nip: employee.nip,
             fingerprint_pin: employee.fingerprint_pin,
             full_name: employee.full_name,
-            phone: '',
+            phone: employee.phone ?? '',
             job_role_id: String(role?.id ?? ''),
-            work_schedule_id: String(schedule?.id ?? ''),
+            work_schedule_id: String(employee.work_schedule_id ?? ''),
             salary_level_id: String(level?.id ?? ''),
             employment_status: employee.employment_status,
             pay_scheme: employee.pay_scheme,
             hire_date: employee.hire_date,
+            termination_date: employee.termination_date ?? '',
+            individual_base_salary:
+                employee.individual_base_salary !== null &&
+                employee.individual_base_salary !== undefined
+                    ? String(employee.individual_base_salary)
+                    : '',
+            daily_rate:
+                employee.daily_rate !== null &&
+                employee.daily_rate !== undefined
+                    ? String(employee.daily_rate)
+                    : '',
+            effective_date: today(),
+            notes: '',
             is_active: employee.is_active,
         });
         setFormOpen(true);
+    };
+
+    const reactivate = (employee: EmployeeRow) => {
+        router.post(route('employees.restore', employee.id));
     };
 
     const openCreate = () => {
@@ -562,20 +588,37 @@ export default function EmployeesIndex({
                                                     >
                                                         Ubah
                                                     </button>
-                                                    <button
-                                                        type="button"
-                                                        className="btn btn-ghost btn-xs"
-                                                        style={{
-                                                            color: 'var(--bad)',
-                                                        }}
-                                                        onClick={() =>
-                                                            setDeactivating(
-                                                                employee,
-                                                            )
-                                                        }
-                                                    >
-                                                        Nonaktifkan
-                                                    </button>
+                                                    {employee.is_active ? (
+                                                        <button
+                                                            type="button"
+                                                            className="btn btn-ghost btn-xs"
+                                                            style={{
+                                                                color: 'var(--bad)',
+                                                            }}
+                                                            onClick={() =>
+                                                                setDeactivating(
+                                                                    employee,
+                                                                )
+                                                            }
+                                                        >
+                                                            Nonaktifkan
+                                                        </button>
+                                                    ) : (
+                                                        <button
+                                                            type="button"
+                                                            className="btn btn-ghost btn-xs"
+                                                            style={{
+                                                                color: 'var(--ok)',
+                                                            }}
+                                                            onClick={() =>
+                                                                reactivate(
+                                                                    employee,
+                                                                )
+                                                            }
+                                                        >
+                                                            Aktifkan
+                                                        </button>
+                                                    )}
                                                 </div>
                                             )}
                                         </td>
@@ -679,6 +722,22 @@ export default function EmployeesIndex({
                                 }
                                 onChange={(e) =>
                                     setData('fingerprint_pin', e.target.value)
+                                }
+                            />
+                        </Field>
+
+                        <Field
+                            label="Nomor Telepon"
+                            htmlFor="phone"
+                            error={errors.phone}
+                            className="sm:col-span-2"
+                        >
+                            <input
+                                id="phone"
+                                className="input"
+                                value={data.phone}
+                                onChange={(e) =>
+                                    setData('phone', e.target.value)
                                 }
                             />
                         </Field>
@@ -846,6 +905,112 @@ export default function EmployeesIndex({
                                 }
                             />
                         </Field>
+
+                        <Field
+                            label="Tanggal Keluar"
+                            htmlFor="termination_date"
+                            error={errors.termination_date}
+                            className="sm:col-span-2"
+                        >
+                            <input
+                                id="termination_date"
+                                type="date"
+                                className="input"
+                                value={data.termination_date}
+                                onChange={(e) =>
+                                    setData('termination_date', e.target.value)
+                                }
+                            />
+                        </Field>
+
+                        <Field
+                            label="Gaji Pokok Individu"
+                            htmlFor="individual_base_salary"
+                            error={errors.individual_base_salary}
+                        >
+                            <input
+                                id="individual_base_salary"
+                                type="number"
+                                min={0}
+                                step="0.01"
+                                className="input"
+                                value={data.individual_base_salary}
+                                onChange={(e) =>
+                                    setData(
+                                        'individual_base_salary',
+                                        e.target.value,
+                                    )
+                                }
+                            />
+                        </Field>
+
+                        <Field
+                            label="Tarif Harian"
+                            htmlFor="daily_rate"
+                            error={errors.daily_rate}
+                        >
+                            <input
+                                id="daily_rate"
+                                type="number"
+                                min={0}
+                                step="0.01"
+                                className="input"
+                                value={data.daily_rate}
+                                onChange={(e) =>
+                                    setData('daily_rate', e.target.value)
+                                }
+                            />
+                        </Field>
+
+                        {editing && (
+                            <>
+                                <Field
+                                    label="Tanggal Efektif Perubahan"
+                                    htmlFor="effective_date"
+                                    error={errors.effective_date}
+                                >
+                                    <input
+                                        id="effective_date"
+                                        type="date"
+                                        className="input"
+                                        value={data.effective_date}
+                                        onChange={(e) =>
+                                            setData(
+                                                'effective_date',
+                                                e.target.value,
+                                            )
+                                        }
+                                    />
+                                </Field>
+
+                                <Field
+                                    label="Catatan Perubahan"
+                                    htmlFor="notes"
+                                    error={errors.notes}
+                                >
+                                    <input
+                                        id="notes"
+                                        className="input"
+                                        value={data.notes}
+                                        placeholder="Alasan perubahan jenjang/grade"
+                                        onChange={(e) =>
+                                            setData('notes', e.target.value)
+                                        }
+                                    />
+                                </Field>
+                            </>
+                        )}
+
+                        <label className="flex items-center gap-2 px-1 text-xs sm:col-span-2">
+                            <input
+                                type="checkbox"
+                                checked={data.is_active}
+                                onChange={(e) =>
+                                    setData('is_active', e.target.checked)
+                                }
+                            />
+                            Pegawai aktif
+                        </label>
                     </div>
                 </FormDialog>
             )}

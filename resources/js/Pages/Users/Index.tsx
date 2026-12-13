@@ -43,7 +43,10 @@ export default function UsersIndex({
     const [deactivating, setDeactivating] = useState<UserRow | null>(null);
     const [deleting, setDeleting] = useState(false);
     const [resetTarget, setResetTarget] = useState<UserRow | null>(null);
-    const [newPassword, setNewPassword] = useState('');
+    const resetForm = useForm({
+        password: '',
+        password_confirmation: '',
+    });
     const [resetting, setResetting] = useState(false);
     const [query, setQuery] = useState('');
     const [roleFilter, setRoleFilter] = useState('');
@@ -110,7 +113,7 @@ export default function UsersIndex({
         name: '',
         username: '',
         email: '',
-        role: roles[0] ?? 'ADMIN',
+        role: 'ADMIN',
         password: '',
         password_confirmation: '',
         is_active: true,
@@ -163,22 +166,17 @@ export default function UsersIndex({
     };
 
     const submitResetPassword = () => {
-        if (!resetTarget || !newPassword) return;
-        router.post(
-            route('users.reset-password', resetTarget.id),
-            {
-                password: newPassword,
-                password_confirmation: newPassword,
+        if (!resetTarget) return;
+
+        resetForm.post(route('users.reset-password', resetTarget.id), {
+            preserveScroll: true,
+            onStart: () => setResetting(true),
+            onSuccess: () => {
+                setResetTarget(null);
+                resetForm.reset();
             },
-            {
-                onStart: () => setResetting(true),
-                onFinish: () => {
-                    setResetting(false);
-                    setResetTarget(null);
-                    setNewPassword('');
-                },
-            },
-        );
+            onFinish: () => setResetting(false),
+        });
     };
 
     const confirmDeactivate = () => {
@@ -378,9 +376,12 @@ export default function UsersIndex({
                                                     <button
                                                         type="button"
                                                         className="btn btn-ghost btn-xs"
-                                                        onClick={() =>
-                                                            setResetTarget(user)
-                                                        }
+                                                        onClick={() => {
+                                                            resetForm.reset();
+                                                            setResetTarget(
+                                                                user,
+                                                            );
+                                                        }}
                                                     >
                                                         Reset sandi
                                                     </button>
@@ -622,24 +623,50 @@ export default function UsersIndex({
                 processing={resetting}
                 onConfirm={submitResetPassword}
                 onClose={() => {
-                    setResetTarget(null);
-                    setNewPassword('');
+                    if (!resetting) {
+                        setResetTarget(null);
+                        resetForm.reset();
+                    }
                 }}
             >
-                <Field
-                    label="Sandi baru"
-                    htmlFor="reset-password"
-                    hint="Minimal 8 karakter, sampaikan ke pengguna secara aman."
-                >
-                    <input
-                        id="reset-password"
-                        type="password"
-                        className="input"
-                        autoComplete="new-password"
-                        value={newPassword}
-                        onChange={(e) => setNewPassword(e.target.value)}
-                    />
-                </Field>
+                <div className="space-y-3">
+                    <Field
+                        label="Sandi baru"
+                        htmlFor="reset-password"
+                        error={resetForm.errors.password}
+                        hint="Minimal 8 karakter, kombinasi huruf besar/kecil dan angka."
+                    >
+                        <input
+                            id="reset-password"
+                            type="password"
+                            className="input"
+                            autoComplete="new-password"
+                            value={resetForm.data.password}
+                            onChange={(e) =>
+                                resetForm.setData('password', e.target.value)
+                            }
+                        />
+                    </Field>
+                    <Field
+                        label="Ulangi sandi baru"
+                        htmlFor="reset-password-confirmation"
+                        error={resetForm.errors.password_confirmation}
+                    >
+                        <input
+                            id="reset-password-confirmation"
+                            type="password"
+                            className="input"
+                            autoComplete="new-password"
+                            value={resetForm.data.password_confirmation}
+                            onChange={(e) =>
+                                resetForm.setData(
+                                    'password_confirmation',
+                                    e.target.value,
+                                )
+                            }
+                        />
+                    </Field>
+                </div>
             </ConfirmDialog>
 
             <ConfirmDialog

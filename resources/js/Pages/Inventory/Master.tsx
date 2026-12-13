@@ -30,17 +30,24 @@ import {
 } from 'lucide-react';
 import { FormEvent, useMemo, useState } from 'react';
 
-type Category = { id: number; code: string; name: string };
+type Category = {
+    id: number;
+    code: string;
+    name: string;
+    description?: string | null;
+};
 type Warehouse = {
     id: number;
     code: string;
     name: string;
     warehouse_type: string;
+    is_active: boolean;
 };
 type ItemUnit = {
     id: number;
     unit_name: string;
     conversion_ratio: number;
+    is_purchase_unit: boolean;
 };
 
 type Item = {
@@ -58,7 +65,12 @@ type Item = {
     size: string | null;
     valuation_method: string;
     is_active: boolean;
-    units: { id: number; unit_name: string; conversion_ratio: number }[];
+    units: {
+        id: number;
+        unit_name: string;
+        conversion_ratio: number;
+        is_purchase_unit: boolean;
+    }[];
 };
 
 const warehouseTypeLabel = (type: string) => {
@@ -259,7 +271,7 @@ export default function InventoryMaster({
         categoryForm.setData({
             code: category.code,
             name: category.name,
-            description: '',
+            description: category.description ?? '',
         });
         setCategoryOpen(true);
     };
@@ -270,7 +282,7 @@ export default function InventoryMaster({
             code: warehouse.code,
             name: warehouse.name,
             warehouse_type: warehouse.warehouse_type,
-            is_active: true,
+            is_active: warehouse.is_active,
         });
         setWarehouseOpen(true);
     };
@@ -281,7 +293,7 @@ export default function InventoryMaster({
             item_id: String(itemId),
             unit_name: unit.unit_name,
             conversion_ratio: String(unit.conversion_ratio),
-            is_purchase_unit: false,
+            is_purchase_unit: unit.is_purchase_unit,
         });
         setUnitOpen(true);
     };
@@ -1040,6 +1052,25 @@ export default function InventoryMaster({
                             }
                         />
                     </Field>
+                    <Field
+                        label="Deskripsi"
+                        htmlFor="category-description"
+                        error={categoryForm.errors.description}
+                        className="sm:col-span-2"
+                    >
+                        <textarea
+                            id="category-description"
+                            rows={2}
+                            className="input"
+                            value={categoryForm.data.description}
+                            onChange={(e) =>
+                                categoryForm.setData(
+                                    'description',
+                                    e.target.value,
+                                )
+                            }
+                        />
+                    </Field>
                 </div>
             </FormDialog>
 
@@ -1104,6 +1135,19 @@ export default function InventoryMaster({
                             <option value="BARANG_JADI">Barang Jadi</option>
                         </select>
                     </Field>
+                    <label className="t-body flex items-center gap-2 px-1 text-xs sm:col-span-2">
+                        <input
+                            type="checkbox"
+                            checked={warehouseForm.data.is_active}
+                            onChange={(e) =>
+                                warehouseForm.setData(
+                                    'is_active',
+                                    e.target.checked,
+                                )
+                            }
+                        />
+                        Gudang aktif
+                    </label>
                 </div>
             </FormDialog>
 
@@ -1176,6 +1220,19 @@ export default function InventoryMaster({
                             }
                         />
                     </Field>
+                    <label className="t-body flex items-center gap-2 px-1 text-xs sm:col-span-2">
+                        <input
+                            type="checkbox"
+                            checked={unitForm.data.is_purchase_unit}
+                            onChange={(e) =>
+                                unitForm.setData(
+                                    'is_purchase_unit',
+                                    e.target.checked,
+                                )
+                            }
+                        />
+                        Satuan beli (dipakai di PO)
+                    </label>
                 </div>
             </FormDialog>
 
@@ -1381,6 +1438,16 @@ export default function InventoryMaster({
                             </option>
                         </select>
                     </Field>
+                    <label className="t-body flex items-center gap-2 px-1 text-xs sm:col-span-2">
+                        <input
+                            type="checkbox"
+                            checked={itemForm.data.is_active}
+                            onChange={(e) =>
+                                itemForm.setData('is_active', e.target.checked)
+                            }
+                        />
+                        Barang aktif
+                    </label>
                 </div>
             </FormDialog>
         </AuthenticatedLayout>

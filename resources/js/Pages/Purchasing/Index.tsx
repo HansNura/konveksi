@@ -1,5 +1,6 @@
 import ConfirmDialog from '@/Components/ui/ConfirmDialog';
 import CountUp from '@/Components/ui/CountUp';
+import DatePicker from '@/Components/ui/DatePicker';
 import EmptyState from '@/Components/ui/EmptyState';
 import Field from '@/Components/ui/Field';
 import FilterBar, {
@@ -49,6 +50,8 @@ type Order = {
     vendor?: string;
     warehouse?: string;
     order_date: string;
+    expected_delivery_date?: string | null;
+    notes?: string | null;
     status: string;
     total_amount: number;
     pdf_url: string;
@@ -73,6 +76,42 @@ const poStatus: Record<string, { label: string; className: string }> = {
 const statusMeta = (status: string) =>
     poStatus[status] ?? { label: status, className: 'chip chip-neutral' };
 
+/** Ambang approval PO (config konveksi.po_approval_threshold). */
+const defaultApprovalThreshold = 5_000_000;
+
+/** Normalisasi pesan error server: string, array (mis. `items`), atau bag bersarang. */
+const errorText = (value: unknown): string | undefined => {
+    if (value === null || value === undefined) return undefined;
+
+    if (typeof value === 'string') {
+        const text = value.trim();
+
+        return text === '' ? undefined : text;
+    }
+
+    if (typeof value === 'number' || typeof value === 'boolean') {
+        return String(value);
+    }
+
+    if (Array.isArray(value)) {
+        const messages = value
+            .map((item) => errorText(item))
+            .filter((item): item is string => !!item);
+
+        return messages.length > 0 ? messages.join(' ') : undefined;
+    }
+
+    if (typeof value === 'object') {
+        const messages = Object.values(value as Record<string, unknown>)
+            .map((item) => errorText(item))
+            .filter((item): item is string => !!item);
+
+        return messages.length > 0 ? messages.join(' ') : undefined;
+    }
+
+    return undefined;
+};
+
 export default function PurchasingIndex({
     orders,
     vendors,
@@ -80,6 +119,7 @@ export default function PurchasingIndex({
     items,
     canCreate,
     canApprove,
+    poApprovalThreshold = defaultApprovalThreshold,
 }: {
     orders: Order[];
     vendors: Vendor[];
@@ -87,8 +127,10 @@ export default function PurchasingIndex({
     items: Item[];
     canCreate: boolean;
     canApprove: boolean;
+    poApprovalThreshold?: number;
 }) {
     const [busy, setBusy] = useState(false);
+    const [approveOrder, setApproveOrder] = useState<Order | null>(null);
     const [cancelOrder, setCancelOrder] = useState<Order | null>(null);
     const [query, setQuery] = useState('');
     const [statusFilter, setStatusFilter] = useState('');
@@ -186,13 +228,50 @@ export default function PurchasingIndex({
         form.setData('items', next);
     };
 
-    const approve = (order: Order) => {
+    const lineSubtotal = (line: { qty: string; unit_price: string }): number =>
+        (Number(line.qty) || 0) * (Number(line.unit_price) || 0);
+
+    const formTotal = form.data.items.reduce(
+        (total, line) => total + lineSubtotal(line),
+        0,
+    );
+    const approvalLimit = Number(poApprovalThreshold) || 0;
+    const needsApproval = approvalLimit > 0 && formTotal >= approvalLimit;
+    const thresholdPercent = approvalLimit
+        ? Math.min(100, Math.round((formTotal / approvalLimit) * 100))
+        : 100;
+
+    const fieldError = (key: string): string | undefined =>
+        errorText((form.errors as Record<string, unknown>)[key]);
+
+    const errorMessages = useMemo(() => {
+        const seen = new Set<string>();
+        const list: string[] = [];
+
+        Object.values(form.errors as Record<string, unknown>).forEach(
+            (value) => {
+                const text = errorText(value);
+
+                if (text && !seen.has(text)) {
+                    seen.add(text);
+                    list.push(text);
+                }
+            },
+        );
+
+        return list;
+    }, [form.errors]);
+
+    const approve = () => {
+        if (!approveOrder) return;
+
         setBusy(true);
         router.post(
-            route('purchasing.approve', order.id),
+            route('purchasing.approve', approveOrder.id),
             {},
             {
                 preserveScroll: true,
+                onSuccess: () => setApproveOrder(null),
                 onFinish: () => setBusy(false),
             },
         );
@@ -400,12 +479,27 @@ export default function PurchasingIndex({
                                                 {rupiah(order.total_amount)}
                                             </span>
                                         </p>
+                                        <p className="t-muted num mt-0.5 text-[11px]">
+                                            ETA{' '}
+                                            {order.expected_delivery_date ??
+                                                'belum ditentukan'}
+                                            {order.warehouse
+                                                ? ` · ${order.warehouse}`
+                                                : ''}
+                                        </p>
+                                        {order.notes && (
+                                            <p className="t-muted mt-1 line-clamp-2 text-[11px] italic">
+                                                “{order.notes}”
+                                            </p>
+                                        )}
                                     </div>
                                     <div className="flex flex-wrap items-center gap-2">
                                         <button
                                             type="button"
                                             className="btn btn-ink btn-sm"
-                                            onClick={() => approve(order)}
+                                            onClick={() =>
+                                                setApproveOrder(order)
+                                            }
                                             disabled={busy}
                                         >
                                             Setujui
@@ -562,6 +656,14 @@ export default function PurchasingIndex({
                                                 <p className="t-muted num mt-0.5 text-[11px]">
                                                     {order.order_date}
                                                 </p>
+                                                {order.expected_delivery_date && (
+                                                    <p className="t-muted num mt-0.5 text-[11px]">
+                                                        ETA{' '}
+                                                        {
+                                                            order.expected_delivery_date
+                                                        }
+                                                    </p>
+                                                )}
                                                 <a
                                                     href={order.pdf_url}
                                                     className="t-brand text-[11px] font-semibold hover:underline"
@@ -653,6 +755,85 @@ export default function PurchasingIndex({
                     />
                 </section>
             </div>
+
+            <ConfirmDialog
+                open={approveOrder !== null}
+                title="Setujui purchase order?"
+                description={
+                    approveOrder
+                        ? `${approveOrder.number} · ${approveOrder.vendor} · ${rupiah(approveOrder.total_amount)}`
+                        : undefined
+                }
+                confirmLabel="Setujui PO"
+                processing={busy}
+                onConfirm={approve}
+                onClose={() => setApproveOrder(null)}
+            >
+                {approveOrder && (
+                    <div>
+                        <dl className="mb-3 grid grid-cols-2 gap-x-3 gap-y-1 rounded-xl border p-3 text-[11px] sm:grid-cols-3">
+                            <div className="min-w-0">
+                                <dt className="t-muted">Tanggal PO</dt>
+                                <dd className="num t-strong font-semibold">
+                                    {approveOrder.order_date}
+                                </dd>
+                            </div>
+                            <div className="min-w-0">
+                                <dt className="t-muted">Perkiraan datang</dt>
+                                <dd className="num t-strong font-semibold">
+                                    {approveOrder.expected_delivery_date ?? '—'}
+                                </dd>
+                            </div>
+                            <div className="min-w-0">
+                                <dt className="t-muted">Gudang tujuan</dt>
+                                <dd className="t-strong truncate font-semibold">
+                                    {approveOrder.warehouse ?? '—'}
+                                </dd>
+                            </div>
+                            <div className="col-span-2 min-w-0 sm:col-span-3">
+                                <dt className="t-muted">Catatan PO</dt>
+                                <dd className="whitespace-pre-line">
+                                    {approveOrder.notes ?? '—'}
+                                </dd>
+                            </div>
+                        </dl>
+                        <div className="table-wrap">
+                            <table className="data">
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Barang</th>
+                                        <th scope="col" className="text-right">
+                                            Qty
+                                        </th>
+                                        <th scope="col" className="text-right">
+                                            Harga
+                                        </th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {approveOrder.items.map((item) => (
+                                        <tr key={item.id}>
+                                            <td>
+                                                {item.name ?? item.sku} ·{' '}
+                                                {item.unit_name}
+                                            </td>
+                                            <td className="num text-right">
+                                                {item.ordered_qty}
+                                            </td>
+                                            <td className="num text-right">
+                                                {rupiah(
+                                                    item.ordered_qty *
+                                                        item.unit_price,
+                                                )}
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                )}
+            </ConfirmDialog>
 
             <ConfirmDialog
                 open={cancelOrder !== null}
@@ -762,30 +943,36 @@ export default function PurchasingIndex({
                             ))}
                         </select>
                     </Field>
-                    <Field
-                        label="Tanggal PO"
-                        htmlFor="po-order-date"
-                        error={form.errors.order_date}
-                    >
-                        <input
-                            id="po-order-date"
-                            type="date"
-                            className="input"
+                    <div>
+                        <DatePicker
+                            label="Tanggal PO"
                             value={form.data.order_date}
-                            onChange={(e) =>
-                                form.setData('order_date', e.target.value)
+                            onChange={(value) =>
+                                form.setData('order_date', value)
                             }
+                            fullWidth
                         />
-                    </Field>
+                        {fieldError('order_date') && (
+                            <p
+                                className="mt-1 text-[11px] font-medium"
+                                style={{ color: 'var(--bad)' }}
+                                role="alert"
+                            >
+                                {fieldError('order_date')}
+                            </p>
+                        )}
+                    </div>
                     <Field
                         label="Perkiraan datang"
                         htmlFor="po-expected-date"
-                        error={form.errors.expected_delivery_date}
+                        error={fieldError('expected_delivery_date')}
+                        hint="Opsional, tidak lebih awal dari tanggal PO."
                     >
                         <input
                             id="po-expected-date"
                             type="date"
                             className="input"
+                            min={form.data.order_date || undefined}
                             value={form.data.expected_delivery_date}
                             onChange={(e) =>
                                 form.setData(
@@ -793,6 +980,24 @@ export default function PurchasingIndex({
                                     e.target.value,
                                 )
                             }
+                        />
+                    </Field>
+                    <Field
+                        label="Catatan PO"
+                        htmlFor="po-notes"
+                        className="sm:col-span-2 lg:col-span-4"
+                        error={fieldError('notes')}
+                        hint="Ikut tercetak di PDF PO dan tampil pada kartu approval."
+                    >
+                        <textarea
+                            id="po-notes"
+                            rows={2}
+                            className="input"
+                            value={form.data.notes}
+                            onChange={(e) =>
+                                form.setData('notes', e.target.value)
+                            }
+                            placeholder="cth. Kirim bertahap, pecah 2 pengiriman"
                         />
                     </Field>
                 </div>
@@ -834,6 +1039,7 @@ export default function PurchasingIndex({
                                     label="Barang"
                                     htmlFor={`po-line-item-${index}`}
                                     className="sm:col-span-2 lg:col-span-4"
+                                    error={fieldError(`items.${index}.item_id`)}
                                 >
                                     <select
                                         id={`po-line-item-${index}`}
@@ -897,6 +1103,7 @@ export default function PurchasingIndex({
                                 <Field
                                     label="Qty"
                                     htmlFor={`po-line-qty-${index}`}
+                                    error={fieldError(`items.${index}.qty`)}
                                 >
                                     <input
                                         id={`po-line-qty-${index}`}
@@ -915,6 +1122,9 @@ export default function PurchasingIndex({
                                 <Field
                                     label="Harga satuan"
                                     htmlFor={`po-line-price-${index}`}
+                                    error={fieldError(
+                                        `items.${index}.unit_price`,
+                                    )}
                                 >
                                     <input
                                         id={`po-line-price-${index}`}
@@ -931,6 +1141,20 @@ export default function PurchasingIndex({
                                     />
                                 </Field>
                             </div>
+                            <p className="t-muted num mt-2 text-right text-[11px]">
+                                Subtotal baris:{' '}
+                                <span
+                                    className="t-strong font-semibold"
+                                    style={{
+                                        color:
+                                            lineSubtotal(line) > 0
+                                                ? 'var(--text)'
+                                                : 'var(--text-2)',
+                                    }}
+                                >
+                                    {rupiah(lineSubtotal(line))}
+                                </span>
+                            </p>
                         </div>
                     ))}
                 </div>
@@ -954,15 +1178,79 @@ export default function PurchasingIndex({
                     + Tambah Baris
                 </button>
 
-                {Object.entries(form.errors).length > 0 && (
-                    <div className="mt-3 flex flex-col gap-1" role="alert">
-                        {Object.entries(form.errors).map(([key, error]) => (
+                <div className="subcard mt-3 p-3" aria-live="polite">
+                    <div className="flex flex-wrap items-end justify-between gap-3">
+                        <div>
+                            <p className="t-muted text-[11px] font-semibold uppercase">
+                                Total PO (subtotal baris)
+                            </p>
+                            <p className="num display t-strong text-lg font-bold">
+                                {rupiah(formTotal)}
+                            </p>
+                        </div>
+                        <div className="text-right">
+                            <p className="t-muted text-[11px]">
+                                Ambang approval Direksi
+                            </p>
+                            <p className="num t-strong text-xs font-semibold">
+                                {rupiah(approvalLimit)}
+                            </p>
+                        </div>
+                    </div>
+
+                    <div
+                        className="mt-2 h-1.5 w-full overflow-hidden rounded-full"
+                        style={{ background: 'var(--surface-2)' }}
+                        role="presentation"
+                    >
+                        <div
+                            className="h-full rounded-full transition-all"
+                            style={{
+                                width: `${thresholdPercent}%`,
+                                background: needsApproval
+                                    ? 'var(--warn)'
+                                    : 'var(--brand)',
+                            }}
+                        />
+                    </div>
+
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                        <span
+                            className={
+                                needsApproval
+                                    ? 'chip chip-warn'
+                                    : 'chip chip-ok'
+                            }
+                        >
+                            {needsApproval
+                                ? 'Perlu approval Direksi'
+                                : 'Langsung dipesan (di bawah ambang)'}
+                        </span>
+                        <span className="t-muted num text-[11px]">
+                            {thresholdPercent}% dari ambang
+                        </span>
+                        {needsApproval && (
+                            <span className="t-muted text-[11px]">
+                                PO akan berstatus PENDING_APPROVAL setelah
+                                disimpan.
+                            </span>
+                        )}
+                    </div>
+                </div>
+
+                {errorMessages.length > 0 && (
+                    <div
+                        className="mt-3 flex flex-col gap-1"
+                        role="alert"
+                        aria-live="polite"
+                    >
+                        {errorMessages.map((message) => (
                             <p
-                                key={key}
+                                key={message}
                                 className="text-[11px] font-medium"
                                 style={{ color: 'var(--bad)' }}
                             >
-                                {error}
+                                {message}
                             </p>
                         ))}
                     </div>

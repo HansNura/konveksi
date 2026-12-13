@@ -3,8 +3,8 @@ import Field from '@/Components/ui/Field';
 import PageHeader from '@/Components/ui/PageHeader';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { Head, useForm } from '@inertiajs/react';
-import { Image as ImageIcon, Palette, Save, Upload } from 'lucide-react';
-import { FormEvent } from 'react';
+import { Image as ImageIcon, Palette, Save, Upload, X } from 'lucide-react';
+import { FormEvent, useEffect, useRef, useState } from 'react';
 
 type Settings = {
     site_name: string;
@@ -21,7 +21,59 @@ type Settings = {
     favicon_url: string | null;
 };
 
+type FormErrors = Record<string, string | undefined>;
+
+const SETTINGS_FIELDS = [
+    'site_name',
+    'company_name',
+    'tagline',
+    'address',
+    'phone',
+    'email',
+    'website',
+    'primary_color',
+    'logo',
+    'favicon',
+];
+
+/**
+ * Menampilkan error server yang belum dirender oleh Field, mis. key
+ * `idempotency` atau pesan global lain.
+ */
+function UnseenErrors({
+    errors,
+    seen,
+}: {
+    errors: FormErrors;
+    seen: string[];
+}) {
+    const rest = Object.entries(errors).filter(([key]) => !seen.includes(key));
+
+    if (rest.length === 0) return null;
+
+    return (
+        <div
+            className="mb-3 space-y-1 rounded-2xl border px-4 py-3 text-xs"
+            style={{
+                borderColor: 'color-mix(in srgb, var(--bad) 35%, transparent)',
+                background: 'var(--bad-bg)',
+                color: 'var(--bad)',
+            }}
+            role="alert"
+        >
+            {rest.map(([key, error]) => (
+                <p key={key}>{error}</p>
+            ))}
+        </div>
+    );
+}
+
 export default function SettingsIndex({ settings }: { settings: Settings }) {
+    const logoInputRef = useRef<HTMLInputElement>(null);
+    const faviconInputRef = useRef<HTMLInputElement>(null);
+    const [logoPreview, setLogoPreview] = useState<string | null>(null);
+    const [faviconPreview, setFaviconPreview] = useState<string | null>(null);
+
     const form = useForm({
         site_name: settings.site_name,
         company_name: settings.company_name,
@@ -34,6 +86,56 @@ export default function SettingsIndex({ settings }: { settings: Settings }) {
         logo: null as File | null,
         favicon: null as File | null,
     });
+
+    useEffect(() => {
+        if (!form.data.logo) {
+            setLogoPreview(null);
+            return;
+        }
+
+        const url = URL.createObjectURL(form.data.logo);
+        setLogoPreview(url);
+
+        return () => URL.revokeObjectURL(url);
+    }, [form.data.logo]);
+
+    useEffect(() => {
+        if (!form.data.favicon) {
+            setFaviconPreview(null);
+            return;
+        }
+
+        const url = URL.createObjectURL(form.data.favicon);
+        setFaviconPreview(url);
+
+        return () => URL.revokeObjectURL(url);
+    }, [form.data.favicon]);
+
+    const pickLogo = (file: File | null) => {
+        form.setData('logo', file);
+
+        if (file) form.clearErrors('logo');
+    };
+
+    const pickFavicon = (file: File | null) => {
+        form.setData('favicon', file);
+
+        if (file) form.clearErrors('favicon');
+    };
+
+    const clearLogo = () => {
+        form.setData('logo', null);
+        form.clearErrors('logo');
+
+        if (logoInputRef.current) logoInputRef.current.value = '';
+    };
+
+    const clearFavicon = () => {
+        form.setData('favicon', null);
+        form.clearErrors('favicon');
+
+        if (faviconInputRef.current) faviconInputRef.current.value = '';
+    };
 
     const submit = (event: FormEvent) => {
         event.preventDefault();
@@ -73,6 +175,8 @@ export default function SettingsIndex({ settings }: { settings: Settings }) {
                     onSubmit={submit}
                     className="card space-y-5 p-5 sm:p-6 lg:col-span-8"
                 >
+                    <UnseenErrors errors={form.errors} seen={SETTINGS_FIELDS} />
+
                     <div>
                         <h2 className="display t-strong text-base font-bold">
                             Identitas
@@ -244,70 +348,131 @@ export default function SettingsIndex({ settings }: { settings: Settings }) {
                             htmlFor="logo"
                             error={form.errors.logo}
                         >
-                            <label className="dropzone flex cursor-pointer items-center gap-3 p-3">
-                                <span className="grid h-10 w-10 place-items-center rounded-full bg-[var(--brand-soft)] text-[var(--brand)]">
-                                    <Upload className="h-4 w-4" />
-                                </span>
-                                <span className="min-w-0 text-xs">
-                                    <span className="t-strong block truncate font-semibold">
-                                        {form.data.logo?.name ??
-                                            'Pilih file logo'}
+                            <div className="flex items-center gap-2">
+                                <label className="dropzone flex min-w-0 flex-1 cursor-pointer items-center gap-3 p-3">
+                                    {(logoPreview ?? settings.logo_url) ? (
+                                        <img
+                                            src={
+                                                logoPreview ??
+                                                settings.logo_url ??
+                                                ''
+                                            }
+                                            alt="Pratinjau logo"
+                                            className="h-10 w-10 shrink-0 rounded-full object-contain"
+                                        />
+                                    ) : (
+                                        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[var(--brand-soft)] text-[var(--brand)]">
+                                            <Upload className="h-4 w-4" />
+                                        </span>
+                                    )}
+                                    <span className="min-w-0 text-xs">
+                                        <span className="t-strong block truncate font-semibold">
+                                            {form.data.logo?.name ??
+                                                'Pilih file logo'}
+                                        </span>
+                                        <span className="t-muted block text-[11px]">
+                                            {form.data.logo
+                                                ? 'File baru belum disimpan.'
+                                                : settings.logo_path
+                                                  ? 'Klik untuk mengganti logo.'
+                                                  : 'Belum ada logo.'}
+                                        </span>
                                     </span>
-                                    <span className="t-muted block text-[11px]">
-                                        {settings.logo_path
-                                            ? 'Klik untuk mengganti logo.'
-                                            : 'Belum ada logo.'}
-                                    </span>
-                                </span>
-                                <input
-                                    id="logo"
-                                    type="file"
-                                    className="sr-only"
-                                    accept=".png,.jpg,.jpeg,.webp"
-                                    onChange={(event) =>
-                                        form.setData(
-                                            'logo',
-                                            event.target.files?.[0] ?? null,
-                                        )
-                                    }
-                                />
-                            </label>
+                                    <input
+                                        ref={logoInputRef}
+                                        id="logo"
+                                        type="file"
+                                        className="sr-only"
+                                        accept=".png,.jpg,.jpeg,.webp"
+                                        onChange={(event) =>
+                                            pickLogo(
+                                                event.target.files?.[0] ?? null,
+                                            )
+                                        }
+                                    />
+                                </label>
+                                {form.data.logo && (
+                                    <button
+                                        type="button"
+                                        className="btn btn-ghost btn-xs shrink-0"
+                                        onClick={clearLogo}
+                                        aria-label="Hapus pilihan file logo"
+                                    >
+                                        <X className="h-3 w-3" />
+                                        Hapus
+                                    </button>
+                                )}
+                            </div>
                         </Field>
                         <Field
                             label="Favicon"
                             htmlFor="favicon"
                             error={form.errors.favicon}
                         >
-                            <label className="dropzone flex cursor-pointer items-center gap-3 p-3">
-                                <span className="grid h-10 w-10 place-items-center rounded-full bg-[var(--surface-2)] text-[var(--text-2)]">
-                                    <ImageIcon className="h-4 w-4" />
-                                </span>
-                                <span className="min-w-0 text-xs">
-                                    <span className="t-strong block truncate font-semibold">
-                                        {form.data.favicon?.name ??
-                                            'Pilih file favicon'}
+                            <div className="flex items-center gap-2">
+                                <label className="dropzone flex min-w-0 flex-1 cursor-pointer items-center gap-3 p-3">
+                                    {(faviconPreview ??
+                                    settings.favicon_url) ? (
+                                        <img
+                                            src={
+                                                faviconPreview ??
+                                                settings.favicon_url ??
+                                                ''
+                                            }
+                                            alt="Pratinjau favicon"
+                                            className="h-10 w-10 shrink-0 rounded-xl object-contain"
+                                        />
+                                    ) : (
+                                        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[var(--surface-2)] text-[var(--text-2)]">
+                                            <ImageIcon className="h-4 w-4" />
+                                        </span>
+                                    )}
+                                    <span className="min-w-0 text-xs">
+                                        <span className="t-strong block truncate font-semibold">
+                                            {form.data.favicon?.name ??
+                                                'Pilih file favicon'}
+                                        </span>
+                                        <span className="t-muted block text-[11px]">
+                                            {form.data.favicon
+                                                ? 'File baru belum disimpan.'
+                                                : settings.favicon_path
+                                                  ? 'Klik untuk mengganti favicon.'
+                                                  : 'Belum ada favicon.'}
+                                        </span>
                                     </span>
-                                    <span className="t-muted block text-[11px]">
-                                        {settings.favicon_path
-                                            ? 'Klik untuk mengganti favicon.'
-                                            : 'Belum ada favicon.'}
-                                    </span>
-                                </span>
-                                <input
-                                    id="favicon"
-                                    type="file"
-                                    className="sr-only"
-                                    accept=".png,.ico"
-                                    onChange={(event) =>
-                                        form.setData(
-                                            'favicon',
-                                            event.target.files?.[0] ?? null,
-                                        )
-                                    }
-                                />
-                            </label>
+                                    <input
+                                        ref={faviconInputRef}
+                                        id="favicon"
+                                        type="file"
+                                        className="sr-only"
+                                        accept=".png,.ico"
+                                        onChange={(event) =>
+                                            pickFavicon(
+                                                event.target.files?.[0] ?? null,
+                                            )
+                                        }
+                                    />
+                                </label>
+                                {form.data.favicon && (
+                                    <button
+                                        type="button"
+                                        className="btn btn-ghost btn-xs shrink-0"
+                                        onClick={clearFavicon}
+                                        aria-label="Hapus pilihan file favicon"
+                                    >
+                                        <X className="h-3 w-3" />
+                                        Hapus
+                                    </button>
+                                )}
+                            </div>
                         </Field>
                     </div>
+
+                    <p className="t-muted text-[11px]">
+                        Tombol Hapus hanya membatalkan file yang baru dipilih.
+                        Logo/favicon yang sudah tersimpan tetap dipakai sampai
+                        diganti dengan file baru.
+                    </p>
                 </form>
 
                 <aside className="card space-y-4 p-5 sm:p-6 lg:col-span-4">
@@ -319,9 +484,9 @@ export default function SettingsIndex({ settings }: { settings: Settings }) {
                     </div>
 
                     <div className="subcard flex items-center gap-3 p-4">
-                        {settings.logo_url ? (
+                        {(logoPreview ?? settings.logo_url) ? (
                             <img
-                                src={settings.logo_url}
+                                src={logoPreview ?? settings.logo_url ?? ''}
                                 alt={settings.site_name}
                                 className="h-12 w-12 rounded-full object-contain"
                             />
@@ -341,6 +506,33 @@ export default function SettingsIndex({ settings }: { settings: Settings }) {
                                 {form.data.tagline || 'Tagline'}
                             </p>
                         </div>
+                    </div>
+
+                    <div className="subcard flex items-center justify-between gap-3 p-3">
+                        <div className="min-w-0">
+                            <p className="t-strong text-xs font-semibold">
+                                Favicon
+                            </p>
+                            <p className="t-muted truncate text-[11px]">
+                                {form.data.favicon?.name ??
+                                    (settings.favicon_path
+                                        ? 'Favicon tersimpan'
+                                        : 'Belum ada favicon')}
+                            </p>
+                        </div>
+                        {(faviconPreview ?? settings.favicon_url) ? (
+                            <img
+                                src={
+                                    faviconPreview ?? settings.favicon_url ?? ''
+                                }
+                                alt="Pratinjau favicon"
+                                className="h-7 w-7 shrink-0 rounded-lg object-contain"
+                            />
+                        ) : (
+                            <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-[var(--surface-2)] text-[var(--text-2)]">
+                                <ImageIcon className="h-3.5 w-3.5" />
+                            </span>
+                        )}
                     </div>
 
                     <div className="space-y-2 text-xs">

@@ -102,8 +102,9 @@ export default function ProductionShow({
         warehouses[0];
 
     const [confirmAction, setConfirmAction] = useState<
-        'cancel' | 'close' | null
+        'release' | 'cancel' | 'close' | null
     >(null);
+    const [actionError, setActionError] = useState<string | null>(null);
     const [busy, setBusy] = useState<'release' | 'cancel' | 'close' | null>(
         null,
     );
@@ -164,6 +165,30 @@ export default function ProductionShow({
         condition: 'BAIK',
     });
 
+    /** Sisa kain net (keluar - retur) yang masih bisa diretur; props tidak memecah per item. */
+    const netRemaining = Math.max(
+        0,
+        Math.round((materialsTotal - returnsTotal) * 100) / 100,
+    );
+    const returnQty = Number(returnForm.data.qty) || 0;
+
+    const selectedOutputItem = spk.items.find(
+        (item) => String(item.id) === outputForm.data.spk_item_id,
+    );
+    /** Sisa target ukuran terpilih: target - good - reject. */
+    const remainingTarget = selectedOutputItem
+        ? Math.max(
+              0,
+              selectedOutputItem.target -
+                  selectedOutputItem.good -
+                  selectedOutputItem.reject,
+          )
+        : 0;
+    const outputQtyTotal =
+        (Number(outputForm.data.qty_good) || 0) +
+        (Number(outputForm.data.qty_reject) || 0);
+    const outputOverTarget = outputQtyTotal > remainingTarget;
+
     const status = statusChip[spk.status] ?? {
         label: spk.status,
         className: 'chip chip-neutral',
@@ -171,12 +196,19 @@ export default function ProductionShow({
 
     const runAction = (key: 'release' | 'cancel' | 'close', url: string) => {
         setBusy(key);
+        setActionError(null);
         router.post(
             url,
             {},
             {
                 preserveScroll: true,
                 onSuccess: () => setConfirmAction(null),
+                onError: (errors) =>
+                    setActionError(
+                        errors.status ??
+                            errors.spk ??
+                            'Aksi SPK gagal diproses.',
+                    ),
                 onFinish: () => setBusy(null),
             },
         );
@@ -207,6 +239,23 @@ export default function ProductionShow({
     };
     const submitOutput = (event: FormEvent) => {
         event.preventDefault();
+
+        if (outputQtyTotal <= 0) {
+            outputForm.setError('qty_good', 'Isi qty good atau reject.');
+            return;
+        }
+
+        if (outputQtyTotal > remainingTarget) {
+            outputForm.setError(
+                'qty_good',
+                `Qty good + reject (${outputQtyTotal}) melebihi sisa target ${
+                    selectedOutputItem?.size ?? ''
+                } (${remainingTarget} pcs).`,
+            );
+            return;
+        }
+
+        outputForm.clearErrors('qty_good', 'qty_reject');
         outputForm.post(route('spk.output', spk.id), {
             preserveScroll: true,
             onSuccess: () => {
@@ -217,6 +266,16 @@ export default function ProductionShow({
     };
     const submitReturn = (event: FormEvent) => {
         event.preventDefault();
+
+        if (returnQty > netRemaining) {
+            returnForm.setError(
+                'qty',
+                `Qty retur (${returnQty}) melebihi sisa kain net ${netRemaining} m.`,
+            );
+            return;
+        }
+
+        returnForm.clearErrors('qty');
         returnForm.post(route('spk.return', spk.id), {
             preserveScroll: true,
             onSuccess: () => {
@@ -266,12 +325,7 @@ export default function ProductionShow({
                                 type="button"
                                 className="btn btn-ink btn-sm"
                                 disabled={busy === 'release'}
-                                onClick={() =>
-                                    runAction(
-                                        'release',
-                                        route('spk.release', spk.id),
-                                    )
-                                }
+                                onClick={() => setConfirmAction('release')}
                             >
                                 <Play className="h-3.5 w-3.5" />
                                 Rilis Produksi
@@ -304,6 +358,16 @@ export default function ProductionShow({
                     </>
                 }
             />
+
+            {actionError && (
+                <div
+                    className="subcard px-4 py-3 text-xs font-medium"
+                    style={{ color: 'var(--bad)' }}
+                    role="alert"
+                >
+                    {actionError}
+                </div>
+            )}
 
             <KpiGrid>
                 <StatCard
@@ -381,33 +445,54 @@ export default function ProductionShow({
                                     <th scope="col">Target</th>
                                     <th scope="col">Good</th>
                                     <th scope="col">Reject</th>
+                                    <th scope="col">Sisa</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                {spk.items.map((item) => (
-                                    <tr key={item.id}>
-                                        <td className="t-strong font-semibold">
-                                            {item.name}
-                                        </td>
-                                        <td>{item.size}</td>
-                                        <td className="num">{item.target}</td>
-                                        <td
-                                            className="num font-semibold"
-                                            style={{ color: 'var(--ok)' }}
-                                        >
-                                            {item.good}
-                                        </td>
-                                        <td
-                                            className="num font-semibold"
-                                            style={{ color: 'var(--bad)' }}
-                                        >
-                                            {item.reject}
-                                        </td>
-                                    </tr>
-                                ))}
+                                {spk.items.map((item) => {
+                                    const remaining = Math.max(
+                                        0,
+                                        item.target - item.good - item.reject,
+                                    );
+
+                                    return (
+                                        <tr key={item.id}>
+                                            <td className="t-strong font-semibold">
+                                                {item.name}
+                                            </td>
+                                            <td>{item.size}</td>
+                                            <td className="num">
+                                                {item.target}
+                                            </td>
+                                            <td
+                                                className="num font-semibold"
+                                                style={{ color: 'var(--ok)' }}
+                                            >
+                                                {item.good}
+                                            </td>
+                                            <td
+                                                className="num font-semibold"
+                                                style={{ color: 'var(--bad)' }}
+                                            >
+                                                {item.reject}
+                                            </td>
+                                            <td
+                                                className="num font-semibold"
+                                                style={{
+                                                    color:
+                                                        remaining > 0
+                                                            ? 'var(--warn)'
+                                                            : 'var(--ok)',
+                                                }}
+                                            >
+                                                {remaining}
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
                                 {spk.items.length === 0 && (
                                     <tr>
-                                        <td colSpan={5}>
+                                        <td colSpan={6}>
                                             <EmptyState
                                                 icon={Scissors}
                                                 title="Belum ada ukuran"
@@ -541,6 +626,12 @@ export default function ProductionShow({
                                     )}
                             </tbody>
                         </table>
+                    </div>
+                    <div className="t-body mt-3 flex items-center justify-between gap-3 text-sm">
+                        <span>Sisa kain net (bisa diretur)</span>
+                        <span className="num font-semibold">
+                            {netRemaining} m
+                        </span>
                     </div>
                 </section>
             </div>
@@ -737,17 +828,22 @@ export default function ProductionShow({
                             label="Item SPK"
                             htmlFor="output-item"
                             error={outputForm.errors.spk_item_id}
+                            hint={`Sisa target ukuran ini: ${remainingTarget} pcs (target ${selectedOutputItem?.target ?? 0} − good ${selectedOutputItem?.good ?? 0} − reject ${selectedOutputItem?.reject ?? 0}).`}
                         >
                             <select
                                 id="output-item"
                                 className="select"
                                 value={outputForm.data.spk_item_id}
-                                onChange={(e) =>
+                                onChange={(e) => {
                                     outputForm.setData(
                                         'spk_item_id',
                                         e.target.value,
-                                    )
-                                }
+                                    );
+                                    outputForm.clearErrors(
+                                        'qty_good',
+                                        'qty_reject',
+                                    );
+                                }}
                             >
                                 {spk.items.map((item) => (
                                     <option key={item.id} value={item.id}>
@@ -794,12 +890,13 @@ export default function ProductionShow({
                                     type="number"
                                     placeholder="0"
                                     value={outputForm.data.qty_good}
-                                    onChange={(e) =>
+                                    onChange={(e) => {
                                         outputForm.setData(
                                             'qty_good',
                                             e.target.value,
-                                        )
-                                    }
+                                        );
+                                        outputForm.clearErrors('qty_good');
+                                    }}
                                 />
                             </Field>
                             <Field
@@ -813,15 +910,31 @@ export default function ProductionShow({
                                     type="number"
                                     placeholder="0"
                                     value={outputForm.data.qty_reject}
-                                    onChange={(e) =>
+                                    onChange={(e) => {
                                         outputForm.setData(
                                             'qty_reject',
                                             e.target.value,
-                                        )
-                                    }
+                                        );
+                                        outputForm.clearErrors('qty_reject');
+                                    }}
                                 />
                             </Field>
                         </div>
+                        <p
+                            className="t-muted text-[11px] font-medium sm:col-span-2"
+                            style={
+                                outputOverTarget
+                                    ? { color: 'var(--bad)' }
+                                    : undefined
+                            }
+                            role={outputOverTarget ? 'alert' : undefined}
+                        >
+                            Total good + reject: {outputQtyTotal} dari sisa
+                            target {remainingTarget} pcs.
+                            {outputOverTarget
+                                ? ' Kurangi qty agar tidak melebihi sisa target.'
+                                : ''}
+                        </p>
                     </div>
                 </FormDialog>
             )}
@@ -890,6 +1003,7 @@ export default function ProductionShow({
                             label="Qty (meter)"
                             htmlFor="return-qty"
                             error={returnForm.errors.qty}
+                            hint={`Sisa kain net yang bisa diretur: ${netRemaining} m (keluar ${materialsTotal} − retur ${returnsTotal}).`}
                         >
                             <input
                                 id="return-qty"
@@ -898,9 +1012,10 @@ export default function ProductionShow({
                                 step="0.01"
                                 placeholder="0"
                                 value={returnForm.data.qty}
-                                onChange={(e) =>
-                                    returnForm.setData('qty', e.target.value)
-                                }
+                                onChange={(e) => {
+                                    returnForm.setData('qty', e.target.value);
+                                    returnForm.clearErrors('qty');
+                                }}
                             />
                         </Field>
                         <Field
@@ -926,6 +1041,18 @@ export default function ProductionShow({
                     </div>
                 </FormDialog>
             )}
+
+            <ConfirmDialog
+                open={confirmAction === 'release'}
+                title="Rilis SPK ke produksi?"
+                description="Status berubah dari DRAFT menjadi RELEASED dan tidak dapat dikembalikan ke DRAFT."
+                confirmLabel="Rilis Produksi"
+                processing={busy === 'release'}
+                onConfirm={() =>
+                    runAction('release', route('spk.release', spk.id))
+                }
+                onClose={() => setConfirmAction(null)}
+            />
 
             <ConfirmDialog
                 open={confirmAction === 'cancel'}

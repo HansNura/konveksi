@@ -1,5 +1,6 @@
 import ChartLine from '@/Components/ui/ChartLine';
 import CountUp from '@/Components/ui/CountUp';
+import DatePicker from '@/Components/ui/DatePicker';
 import EmptyState from '@/Components/ui/EmptyState';
 import Field from '@/Components/ui/Field';
 import FilterBar, {
@@ -344,30 +345,22 @@ export default function AuditIndex({
                                 placeholder="Cari record, IP, atau user…"
                                 label="Cari record, IP, atau user"
                             />
-                            <Field
-                                label="Dari tanggal"
-                                htmlFor="audit-date-from"
-                            >
-                                <input
-                                    id="audit-date-from"
-                                    className="input"
-                                    type="date"
+                            <Field label="Dari tanggal">
+                                <DatePicker
+                                    label="Dari tanggal"
                                     value={dateFrom}
-                                    onChange={(e) =>
-                                        setDateFrom(e.target.value)
-                                    }
+                                    onChange={setDateFrom}
+                                    fullWidth
+                                    showLabel={false}
                                 />
                             </Field>
-                            <Field
-                                label="Sampai tanggal"
-                                htmlFor="audit-date-to"
-                            >
-                                <input
-                                    id="audit-date-to"
-                                    className="input"
-                                    type="date"
+                            <Field label="Sampai tanggal">
+                                <DatePicker
+                                    label="Sampai tanggal"
                                     value={dateTo}
-                                    onChange={(e) => setDateTo(e.target.value)}
+                                    onChange={setDateTo}
+                                    fullWidth
+                                    showLabel={false}
                                 />
                             </Field>
                             <FilterSelect

@@ -18,7 +18,14 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { today } from '@/lib/date';
 import { usePagination } from '@/lib/usePagination';
 import { Head, Link, useForm } from '@inertiajs/react';
-import { Check, CirclePlay, Plus, Scissors, TriangleAlert } from 'lucide-react';
+import {
+    Check,
+    CirclePlay,
+    Pencil,
+    Plus,
+    Scissors,
+    TriangleAlert,
+} from 'lucide-react';
 import { FormEvent, useMemo, useState } from 'react';
 
 type Employee = { id: number; full_name: string };
@@ -34,8 +41,11 @@ type Spk = {
     deadline_date?: string;
     status: string;
     variance: number;
+    standard_consumption_meter: number;
+    notes?: string | null;
     items: {
         id: number;
+        item_id: number;
         name?: string;
         size: string;
         target: number;
@@ -47,6 +57,24 @@ type Spk = {
     good_total: number;
     reject_total: number;
 };
+
+/** Ambil bagian Y-m-d dari nilai tanggal server agar cocok untuk <input type="date">. */
+const toDateInput = (value?: string | null): string =>
+    value ? String(value).slice(0, 10) : '';
+
+const blankItemLine = () => ({ item_id: '', size: 'M', target_pcs: '' });
+
+/** Nilai awal form create SPK; setData(blankSpkData()) dipakai saat membuka mode create. */
+const blankSpkData = () => ({
+    model_name: '',
+    tailor_employee_id: '',
+    customer_id: '',
+    issued_date: today(),
+    deadline_date: '',
+    standard_consumption_meter: '2.5',
+    notes: '',
+    items: [blankItemLine()],
+});
 
 const spkStatus: Record<string, { label: string; className: string }> = {
     DRAFT: { label: 'Draf', className: 'chip chip-neutral' },
@@ -71,6 +99,7 @@ export default function ProductionIndex({
     canCreate: boolean;
 }) {
     const [spkOpen, setSpkOpen] = useState(false);
+    const [editingSpk, setEditingSpk] = useState<Spk | null>(null);
     const [query, setQuery] = useState('');
     const [statusFilter, setStatusFilter] = useState('');
     const [tailorFilter, setTailorFilter] = useState('');
@@ -181,29 +210,64 @@ export default function ProductionIndex({
         setVarianceOnly(false);
     };
 
-    const form = useForm({
-        model_name: '',
-        tailor_employee_id: String(employees[0]?.id ?? ''),
-        customer_id: '',
-        issued_date: today(),
-        deadline_date: '',
-        items: [{ item_id: '', size: 'M', target_pcs: '' }],
-    });
+    const form = useForm(blankSpkData());
 
     const closeSpkForm = () => {
         setSpkOpen(false);
+        setEditingSpk(null);
         form.reset();
+    };
+
+    const openCreateSpk = () => {
+        setEditingSpk(null);
+        form.setData(blankSpkData());
+        form.clearErrors();
+        setSpkOpen(true);
+    };
+
+    const openEditSpk = (spk: Spk) => {
+        const tailor = employees.find(
+            (employee) => employee.full_name === spk.tailor,
+        );
+        const customer = customers.find((row) => row.name === spk.customer);
+
+        setEditingSpk(spk);
+        form.setData({
+            model_name: spk.model,
+            tailor_employee_id: tailor ? String(tailor.id) : '',
+            customer_id: customer ? String(customer.id) : '',
+            issued_date: toDateInput(spk.issued_date),
+            deadline_date: toDateInput(spk.deadline_date),
+            standard_consumption_meter: String(
+                spk.standard_consumption_meter ?? '2.5',
+            ),
+            notes: spk.notes ?? '',
+            items:
+                spk.items.length > 0
+                    ? spk.items.map((item) => ({
+                          item_id: String(item.item_id),
+                          size: item.size,
+                          target_pcs: String(item.target),
+                      }))
+                    : [blankItemLine()],
+        });
+        form.clearErrors();
+        setSpkOpen(true);
     };
 
     const submit = (event: FormEvent) => {
         event.preventDefault();
+
+        if (editingSpk) {
+            form.put(route('spk.update', editingSpk.id), {
+                preserveScroll: true,
+                onSuccess: () => closeSpkForm(),
+            });
+            return;
+        }
+
         form.post(route('spk.store'), {
-            onSuccess: () => {
-                setSpkOpen(false);
-                form.setData('items', [
-                    { item_id: '', size: 'M', target_pcs: '' },
-                ]);
-            },
+            onSuccess: () => closeSpkForm(),
         });
     };
 
@@ -220,7 +284,7 @@ export default function ProductionIndex({
                         <button
                             type="button"
                             className="btn btn-ink btn-sm"
-                            onClick={() => setSpkOpen(true)}
+                            onClick={openCreateSpk}
                         >
                             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                             Buat SPK
@@ -329,16 +393,19 @@ export default function ProductionIndex({
                         label: spk.status,
                         className: 'chip chip-neutral',
                     };
+                    const editable = canCreate && spk.status === 'DRAFT';
 
                     return (
-                        <Link
+                        <article
                             key={spk.id}
-                            href={route('spk.show', spk.id)}
-                            className="card block p-4 transition hover:border-[var(--border-strong)]"
-                            aria-label={`Buka SPK ${spk.number} — ${spk.model}`}
+                            className="card p-4 transition hover:border-[var(--border-strong)]"
                         >
                             <div className="flex flex-wrap items-start justify-between gap-2">
-                                <div className="min-w-0">
+                                <Link
+                                    href={route('spk.show', spk.id)}
+                                    className="min-w-0 flex-1"
+                                    aria-label={`Buka SPK ${spk.number} — ${spk.model}`}
+                                >
                                     <p className="num t-muted font-mono text-xs">
                                         {spk.number}
                                     </p>
@@ -349,7 +416,7 @@ export default function ProductionIndex({
                                         {spk.tailor ?? '-'} · tenggat{' '}
                                         {spk.deadline_date ?? '-'}
                                     </p>
-                                </div>
+                                </Link>
                                 <div className="flex flex-col items-end gap-1">
                                     <span className={status.className}>
                                         {status.label}
@@ -362,9 +429,27 @@ export default function ProductionIndex({
                                             Varians {spk.variance}
                                         </span>
                                     )}
+                                    {editable && (
+                                        <button
+                                            type="button"
+                                            className="btn btn-soft btn-xs"
+                                            onClick={() => openEditSpk(spk)}
+                                            aria-label={`Ubah SPK ${spk.number}`}
+                                        >
+                                            <Pencil
+                                                className="h-3 w-3"
+                                                aria-hidden="true"
+                                            />
+                                            Ubah
+                                        </button>
+                                    )}
                                 </div>
                             </div>
-                            <div className="t-body mt-3 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+                            <Link
+                                href={route('spk.show', spk.id)}
+                                className="t-body mt-3 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4"
+                                aria-label={`Lihat rincian SPK ${spk.number}`}
+                            >
                                 <span className="num">
                                     Kain keluar: {spk.materials_total}
                                 </span>
@@ -377,8 +462,8 @@ export default function ProductionIndex({
                                 <span className="num">
                                     Reject: {spk.reject_total}
                                 </span>
-                            </div>
-                        </Link>
+                            </Link>
+                        </article>
                     );
                 })}
 
@@ -411,9 +496,19 @@ export default function ProductionIndex({
             {canCreate && (
                 <FormDialog
                     open={spkOpen}
-                    title="Terbitkan SPK"
-                    description="Model, penjahit penanggung jawab, dan target per ukuran."
-                    submitLabel="Terbitkan SPK"
+                    title={
+                        editingSpk
+                            ? `Ubah SPK ${editingSpk.number}`
+                            : 'Terbitkan SPK'
+                    }
+                    description={
+                        editingSpk
+                            ? 'Hanya SPK berstatus DRAFT yang dapat diubah. Nomor dan status SPK tidak berubah.'
+                            : 'Model, penjahit penanggung jawab, dan target per ukuran.'
+                    }
+                    submitLabel={
+                        editingSpk ? 'Simpan Perubahan' : 'Terbitkan SPK'
+                    }
                     processing={form.processing}
                     size="lg"
                     onClose={closeSpkForm}
@@ -507,6 +602,44 @@ export default function ProductionIndex({
                                         'deadline_date',
                                         e.target.value,
                                     )
+                                }
+                            />
+                        </Field>
+
+                        <Field
+                            label="Konsumsi standar (m/pcs)"
+                            htmlFor="standard_consumption_meter"
+                            error={form.errors.standard_consumption_meter}
+                            hint="Dipakai untuk variance dan nilai WIP."
+                        >
+                            <input
+                                id="standard_consumption_meter"
+                                type="number"
+                                min={0.1}
+                                step="0.01"
+                                className="input num"
+                                value={form.data.standard_consumption_meter}
+                                onChange={(e) =>
+                                    form.setData(
+                                        'standard_consumption_meter',
+                                        e.target.value,
+                                    )
+                                }
+                            />
+                        </Field>
+
+                        <Field
+                            label="Catatan"
+                            htmlFor="spk_notes"
+                            error={form.errors.notes}
+                        >
+                            <textarea
+                                id="spk_notes"
+                                rows={2}
+                                className="input"
+                                value={form.data.notes}
+                                onChange={(e) =>
+                                    form.setData('notes', e.target.value)
                                 }
                             />
                         </Field>
@@ -618,7 +751,7 @@ export default function ProductionIndex({
                             onClick={() =>
                                 form.setData('items', [
                                     ...form.data.items,
-                                    { item_id: '', size: 'M', target_pcs: '' },
+                                    blankItemLine(),
                                 ])
                             }
                         >

@@ -1,4 +1,5 @@
 import CountUp from '@/Components/ui/CountUp';
+import DatePicker from '@/Components/ui/DatePicker';
 import EmptyState from '@/Components/ui/EmptyState';
 import Field from '@/Components/ui/Field';
 import FilterBar, {
@@ -39,6 +40,56 @@ type Division = {
     name: string;
     rates: Record<string, { amount: number; effective_date?: string }>;
 };
+
+type FormErrors = Record<string, string | undefined>;
+
+const LEVEL_FIELDS = [
+    'code',
+    'name',
+    'level_type',
+    'monthly_amount',
+    'effective_date',
+    'sort_order',
+];
+const RATE_FIELDS = [
+    'division_id',
+    'position_level',
+    'monthly_amount',
+    'effective_date',
+];
+const EDIT_FIELDS = ['monthly_amount', 'effective_date', 'notes'];
+
+/**
+ * Menampilkan error server yang belum dirender oleh Field, mis. key
+ * `idempotency` atau pesan global lain.
+ */
+function UnseenErrors({
+    errors,
+    seen,
+}: {
+    errors: FormErrors;
+    seen: string[];
+}) {
+    const rest = Object.entries(errors).filter(([key]) => !seen.includes(key));
+
+    if (rest.length === 0) return null;
+
+    return (
+        <div
+            className="mb-3 space-y-1 rounded-2xl border px-4 py-3 text-xs"
+            style={{
+                borderColor: 'color-mix(in srgb, var(--bad) 35%, transparent)',
+                background: 'var(--bad-bg)',
+                color: 'var(--bad)',
+            }}
+            role="alert"
+        >
+            {rest.map(([key, error]) => (
+                <p key={key}>{error}</p>
+            ))}
+        </div>
+    );
+}
 
 export default function SalaryLevelsIndex({
     levels,
@@ -609,6 +660,10 @@ export default function SalaryLevelsIndex({
                         onClose={closeLevelForm}
                         onSubmit={submitLevel}
                     >
+                        <UnseenErrors
+                            errors={levelForm.errors}
+                            seen={LEVEL_FIELDS}
+                        />
                         <div className="grid gap-3 sm:grid-cols-2">
                             <Field
                                 label="Kode"
@@ -687,20 +742,19 @@ export default function SalaryLevelsIndex({
                             </Field>
                             <Field
                                 label="Tanggal efektif"
-                                htmlFor="level-effective"
                                 error={levelForm.errors.effective_date}
                             >
-                                <input
-                                    id="level-effective"
-                                    className="input"
-                                    type="date"
+                                <DatePicker
+                                    label="Tanggal efektif"
                                     value={levelForm.data.effective_date}
-                                    onChange={(e) =>
+                                    onChange={(value) =>
                                         levelForm.setData(
                                             'effective_date',
-                                            e.target.value,
+                                            value,
                                         )
                                     }
+                                    fullWidth
+                                    showLabel={false}
                                 />
                             </Field>
                             <Field
@@ -735,6 +789,10 @@ export default function SalaryLevelsIndex({
                         onClose={closeRateForm}
                         onSubmit={submitRate}
                     >
+                        <UnseenErrors
+                            errors={rateForm.errors}
+                            seen={RATE_FIELDS}
+                        />
                         <div className="grid gap-3 sm:grid-cols-2">
                             <Field
                                 label="Divisi"
@@ -803,20 +861,19 @@ export default function SalaryLevelsIndex({
                             </Field>
                             <Field
                                 label="Tanggal efektif"
-                                htmlFor="rate-effective"
                                 error={rateForm.errors.effective_date}
                             >
-                                <input
-                                    id="rate-effective"
-                                    className="input"
-                                    type="date"
+                                <DatePicker
+                                    label="Tanggal efektif"
                                     value={rateForm.data.effective_date}
-                                    onChange={(e) =>
+                                    onChange={(value) =>
                                         rateForm.setData(
                                             'effective_date',
-                                            e.target.value,
+                                            value,
                                         )
                                     }
+                                    fullWidth
+                                    showLabel={false}
                                 />
                             </Field>
                         </div>
@@ -835,6 +892,10 @@ export default function SalaryLevelsIndex({
                         onClose={closeEditForm}
                         onSubmit={submitEdit}
                     >
+                        <UnseenErrors
+                            errors={editForm.errors}
+                            seen={EDIT_FIELDS}
+                        />
                         <div className="grid gap-3 sm:grid-cols-2">
                             <Field
                                 label="Nominal bulanan"
@@ -856,20 +917,19 @@ export default function SalaryLevelsIndex({
                             </Field>
                             <Field
                                 label="Tanggal efektif"
-                                htmlFor="edit-effective"
                                 error={editForm.errors.effective_date}
                             >
-                                <input
-                                    id="edit-effective"
-                                    className="input"
-                                    type="date"
+                                <DatePicker
+                                    label="Tanggal efektif"
                                     value={editForm.data.effective_date}
-                                    onChange={(e) =>
+                                    onChange={(value) =>
                                         editForm.setData(
                                             'effective_date',
-                                            e.target.value,
+                                            value,
                                         )
                                     }
+                                    fullWidth
+                                    showLabel={false}
                                 />
                             </Field>
                             <Field

@@ -8,6 +8,7 @@ import FilterBar, {
     FilterSelect,
 } from '@/Components/ui/FilterBar';
 import FilterCard, { type FilterChip } from '@/Components/ui/FilterCard';
+import FormDialog from '@/Components/ui/FormDialog';
 import PageHeader from '@/Components/ui/PageHeader';
 import StatCard from '@/Components/ui/StatCard';
 import TablePagination from '@/Components/ui/TablePagination';
@@ -31,7 +32,7 @@ import {
     Wallet,
     X,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { FormEvent, useMemo, useState } from 'react';
 
 type Item = {
     id: number;
@@ -48,6 +49,8 @@ type Item = {
     absence_deduction: number;
     penalty_deduction: number;
     cash_advance_deduction: number;
+    adjustment_amount: number;
+    adjustment_note?: string | null;
     net_salary: number;
     take_home_pay: number;
     carry_forward_debt: number;
@@ -98,6 +101,11 @@ export default function PayrollShow({
     };
 }) {
     const [rejecting, setRejecting] = useState(false);
+    const [adjustingItem, setAdjustingItem] = useState<Item | null>(null);
+    const adjustForm = useForm({
+        adjustment_amount: '',
+        adjustment_note: '',
+    });
     const [proof, setProof] = useState<File | null>(null);
     const [confirmAction, setConfirmAction] = useState<
         'approve' | 'paid' | null
@@ -285,6 +293,33 @@ export default function PayrollShow({
         rejectForm.post(route('payroll.reject', payroll.id), {
             onSuccess: () => setRejecting(false),
         });
+    };
+
+    const openAdjust = (item: Item) => {
+        setAdjustingItem(item);
+        adjustForm.setData({
+            adjustment_amount: String(item.adjustment_amount ?? 0),
+            adjustment_note: item.adjustment_note ?? '',
+        });
+    };
+
+    const closeAdjust = () => {
+        if (adjustForm.processing) return;
+        setAdjustingItem(null);
+        adjustForm.reset();
+    };
+
+    const submitAdjust = (event: FormEvent) => {
+        event.preventDefault();
+        if (!adjustingItem) return;
+
+        adjustForm.post(
+            route('payroll.items.adjust', [payroll.id, adjustingItem.id]),
+            {
+                preserveScroll: true,
+                onSuccess: () => closeAdjust(),
+            },
+        );
     };
 
     return (
@@ -851,6 +886,24 @@ export default function PayrollShow({
                                                 )}
                                             </span>
                                         )}
+                                        {item.adjustment_amount !== 0 && (
+                                            <span className="t-muted mt-1 block text-[10px]">
+                                                Penyesuaian:{' '}
+                                                {rupiah(item.adjustment_amount)}{' '}
+                                                {item.adjustment_note
+                                                    ? `· ${item.adjustment_note}`
+                                                    : ''}
+                                            </span>
+                                        )}
+                                        {payroll.status === 'DRAFT' && (
+                                            <button
+                                                type="button"
+                                                className="btn btn-ghost btn-xs mt-1"
+                                                onClick={() => openAdjust(item)}
+                                            >
+                                                Sesuaikan
+                                            </button>
+                                        )}
                                         {canSeeSlips && (
                                             <a
                                                 href={item.slip_url}
@@ -891,6 +944,62 @@ export default function PayrollShow({
                     label="pegawai"
                 />
             </section>
+
+            <FormDialog
+                open={!!adjustingItem}
+                size="sm"
+                title="Penyesuaian Gaji"
+                description={
+                    adjustingItem
+                        ? `${adjustingItem.employee} · net saat ini ${rupiah(adjustingItem.net_salary)}`
+                        : 'Nominal tambah/kurang dan alasan.'
+                }
+                submitLabel="Simpan Penyesuaian"
+                processing={adjustForm.processing}
+                onClose={closeAdjust}
+                onSubmit={submitAdjust}
+            >
+                <div className="space-y-3">
+                    <Field
+                        label="Nominal penyesuaian (Rp)"
+                        htmlFor="payroll-adjustment-amount"
+                        error={adjustForm.errors.adjustment_amount}
+                        hint="Gunakan nilai negatif untuk potongan, positif untuk tambahan."
+                    >
+                        <input
+                            id="payroll-adjustment-amount"
+                            type="number"
+                            step="0.01"
+                            className="input num"
+                            value={adjustForm.data.adjustment_amount}
+                            onChange={(event) =>
+                                adjustForm.setData(
+                                    'adjustment_amount',
+                                    event.target.value,
+                                )
+                            }
+                        />
+                    </Field>
+                    <Field
+                        label="Alasan penyesuaian"
+                        htmlFor="payroll-adjustment-note"
+                        error={adjustForm.errors.adjustment_note}
+                    >
+                        <textarea
+                            id="payroll-adjustment-note"
+                            rows={3}
+                            className="input"
+                            value={adjustForm.data.adjustment_note}
+                            onChange={(event) =>
+                                adjustForm.setData(
+                                    'adjustment_note',
+                                    event.target.value,
+                                )
+                            }
+                        />
+                    </Field>
+                </div>
+            </FormDialog>
 
             <ConfirmDialog
                 open={confirmAction === 'approve'}

@@ -1,8 +1,8 @@
 import ChartLine from '@/Components/ui/ChartLine';
+import ConfirmDialog from '@/Components/ui/ConfirmDialog';
 import CountUp from '@/Components/ui/CountUp';
 import DatePicker from '@/Components/ui/DatePicker';
 import EmptyState from '@/Components/ui/EmptyState';
-import Field from '@/Components/ui/Field';
 import FilterBar, {
     FilterReset,
     FilterSelect,
@@ -14,14 +14,39 @@ import PageHeader from '@/Components/ui/PageHeader';
 import PageTabs from '@/Components/ui/PageTabs';
 import TablePagination from '@/Components/ui/TablePagination';
 import { useDebouncedValue } from '@/Components/ui/TableSearch';
+import TimeRangePicker from '@/Components/ui/TimeRangePicker';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { localDate, today } from '@/lib/date';
 import { shortDate } from '@/lib/format';
 import { usePageTab } from '@/lib/usePageTab';
 import { usePagination } from '@/lib/usePagination';
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import { CalendarCheck, Clock, Search, Upload, UserRound } from 'lucide-react';
-import { FormEvent, ReactNode, useMemo, useState } from 'react';
+import {
+    AlertCircle,
+    Award,
+    Briefcase,
+    CalendarCheck,
+    Check,
+    ChevronRight,
+    Clock,
+    FileText,
+    Lock,
+    Search,
+    Timer,
+    Upload,
+    UserRound,
+    Users,
+    X,
+} from 'lucide-react';
+import {
+    FormEvent,
+    ReactNode,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+} from 'react';
+import { createPortal } from 'react-dom';
 
 const overtimeHours = new Intl.NumberFormat('id-ID', {
     maximumFractionDigits: 1,
@@ -50,6 +75,7 @@ type Log = {
     absence_weight: number;
     custom_point_override?: number;
     custom_point_note?: string;
+    correction_reason?: string;
     is_locked: boolean;
 };
 
@@ -68,6 +94,8 @@ type DailyRow = {
     penalty_points: number;
     overtime_hours: number;
     custom_point_override?: number;
+    custom_point_note?: string;
+    correction_reason?: string;
     is_locked: boolean;
     hasLog: boolean;
 };
@@ -104,6 +132,53 @@ const avatarTones = [
     'avatar-brand',
 ];
 
+const attendanceOptions = [
+    {
+        value: 'HADIR',
+        label: 'Hadir',
+        description: 'Masuk kerja normal',
+        tone: 'var(--ok)',
+    },
+    {
+        value: 'SAKIT_SURAT',
+        label: 'Sakit (surat)',
+        description: 'Surat dokter',
+        tone: 'var(--warn)',
+    },
+    {
+        value: 'SAKIT_TANPA_SURAT',
+        label: 'Sakit',
+        description: 'Tanpa surat',
+        tone: 'var(--warn)',
+    },
+    {
+        value: 'IZIN',
+        label: 'Izin',
+        description: 'Keperluan pribadi',
+        tone: 'var(--info)',
+    },
+    {
+        value: 'DINAS_LUAR',
+        label: 'Dinas Luar',
+        description: 'Tugas di luar kantor',
+        tone: 'var(--brand)',
+    },
+    {
+        value: 'ALPA',
+        label: 'Alpa',
+        description: 'Tanpa keterangan',
+        tone: 'var(--bad)',
+    },
+];
+
+const punctualityOptions = [
+    { value: 'TEPAT_WAKTU', label: 'Tepat waktu' },
+    { value: 'TERLAMBAT_1', label: 'Telat 1' },
+    { value: 'TERLAMBAT_2', label: 'Telat 2' },
+    { value: 'PULANG_CEPAT', label: 'Pulang cepat' },
+    { value: '', label: 'Tidak berlaku' },
+];
+
 function initials(name: string): string {
     return name
         .split(' ')
@@ -127,6 +202,24 @@ function dateTimeInput(value?: string): string {
     const match = value.match(/^(\d{4}-\d{2}-\d{2})[T ](\d{2}):(\d{2})/);
 
     return match ? `${match[1]}T${match[2]}:${match[3]}` : '';
+}
+
+function readableDate(value?: string): string {
+    if (!value) return '-';
+
+    const match = value.match(/^(\d{4})-(\d{2})-(\d{2})/);
+
+    return match ? `${match[3]}/${match[2]}/${match[1]}` : value;
+}
+
+function readableDateTime(value?: string): string {
+    if (!value) return 'dd/mm/yyyy --:--';
+
+    const match = value.match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/);
+
+    return match
+        ? `${match[3]}/${match[2]}/${match[1]} ${match[4]}:${match[5]}`
+        : value;
 }
 
 export default function AttendanceIndex({
@@ -157,6 +250,15 @@ export default function AttendanceIndex({
     const [divisionFilter, setDivisionFilter] = useState('');
     const [lateOnly, setLateOnly] = useState(false);
     const [manualOpen, setManualOpen] = useState(false);
+    const [deletingLog, setDeletingLog] = useState<DailyRow | null>(null);
+    const [deleteProcessing, setDeleteProcessing] = useState(false);
+    const [formError, setFormError] = useState<string | null>(null);
+    const [rowLocked, setRowLocked] = useState(false);
+    const [employeePickerOpen, setEmployeePickerOpen] = useState(false);
+    const [employeeDraftId, setEmployeeDraftId] = useState('');
+    const [employeeSearch, setEmployeeSearch] = useState('');
+    const [employeeDivisionFilter, setEmployeeDivisionFilter] = useState('');
+    const employeeSearchRef = useRef<HTMLInputElement>(null);
     const divisions = useMemo(
         () =>
             [...new Set(employees.map((employee) => employee.division))]
@@ -173,7 +275,7 @@ export default function AttendanceIndex({
     );
 
     const form = useForm({
-        employee_id: String(employees[0]?.id ?? ''),
+        employee_id: '',
         log_date: today(),
         presence_status: 'HADIR',
         punctuality_status: 'TEPAT_WAKTU',
@@ -185,6 +287,81 @@ export default function AttendanceIndex({
         custom_point_note: '',
         correction_reason: '',
     });
+
+    const selectedEmployee = employees.find(
+        (employee) => String(employee.id) === form.data.employee_id,
+    );
+    const isWorkTimeDisabled = form.data.presence_status !== 'HADIR';
+    const pickerEmployees = useMemo(() => {
+        const needle = employeeSearch.trim().toLowerCase();
+
+        return employees.filter((employee) => {
+            if (
+                employeeDivisionFilter &&
+                employee.division !== employeeDivisionFilter
+            ) {
+                return false;
+            }
+
+            if (!needle) return true;
+
+            return [employee.full_name, employee.nip, employee.division]
+                .filter(Boolean)
+                .some((value) => String(value).toLowerCase().includes(needle));
+        });
+    }, [employeeDivisionFilter, employeeSearch, employees]);
+    const workDuration = useMemo(() => {
+        if (
+            form.data.presence_status !== 'HADIR' ||
+            !form.data.scan_in ||
+            !form.data.scan_out
+        ) {
+            return {
+                text: '0 jam 0 menit',
+                invalid: false,
+            };
+        }
+
+        const start = new Date(form.data.scan_in).getTime();
+        const end = new Date(form.data.scan_out).getTime();
+
+        if (Number.isNaN(start) || Number.isNaN(end)) {
+            return { text: '-', invalid: false };
+        }
+
+        const diff = Math.round((end - start) / 60000);
+
+        if (diff < 0) {
+            return {
+                text: 'Jam keluar lebih awal',
+                invalid: true,
+            };
+        }
+
+        return {
+            text: `${Math.floor(diff / 60)} jam ${diff % 60} menit`,
+            invalid: false,
+        };
+    }, [form.data.presence_status, form.data.scan_in, form.data.scan_out]);
+
+    useEffect(() => {
+        if (!employeePickerOpen) return;
+
+        const timer = window.setTimeout(
+            () => employeeSearchRef.current?.focus(),
+            40,
+        );
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') setEmployeePickerOpen(false);
+        };
+
+        document.addEventListener('keydown', onKeyDown);
+
+        return () => {
+            window.clearTimeout(timer);
+            document.removeEventListener('keydown', onKeyDown);
+        };
+    }, [employeePickerOpen]);
 
     const summary = useMemo(() => {
         const hadir = logs.filter((log) => log.presence_status === 'HADIR');
@@ -289,6 +466,8 @@ export default function AttendanceIndex({
                 penalty_points: log?.penalty_points ?? 0,
                 overtime_hours: log?.overtime_hours ?? 0,
                 custom_point_override: log?.custom_point_override,
+                custom_point_note: log?.custom_point_note,
+                correction_reason: log?.correction_reason,
                 is_locked: log?.is_locked ?? false,
                 hasLog: Boolean(log),
             };
@@ -427,17 +606,122 @@ export default function AttendanceIndex({
         setLateOnly(false);
     };
 
+    const openEmployeePicker = () => {
+        if (rowLocked) return;
+
+        setEmployeeDraftId(form.data.employee_id);
+        setEmployeeSearch('');
+        setEmployeeDivisionFilter('');
+        setEmployeePickerOpen(true);
+    };
+
+    const confirmEmployee = () => {
+        if (!employeeDraftId) return;
+
+        form.setData('employee_id', employeeDraftId);
+        setEmployeePickerOpen(false);
+    };
+
+    const changeLogDate = (value: string) => {
+        const inTime = form.data.scan_in.split('T')[1] || '';
+        const outTime = form.data.scan_out.split('T')[1] || '';
+
+        form.setData({
+            ...form.data,
+            log_date: value,
+            scan_in: value && inTime ? `${value}T${inTime}` : form.data.scan_in,
+            scan_out:
+                value && outTime ? `${value}T${outTime}` : form.data.scan_out,
+        });
+    };
+
+    const changeWorkTime = (start: string, end: string) => {
+        const date = form.data.log_date;
+
+        form.setData({
+            ...form.data,
+            scan_in: date ? `${date}T${start}` : start,
+            scan_out: date ? `${date}T${end}` : end,
+        });
+    };
+
+    const changePresenceStatus = (status: string) => {
+        const present = status === 'HADIR';
+
+        form.setData({
+            ...form.data,
+            presence_status: status,
+            punctuality_status: present
+                ? form.data.punctuality_status || 'TEPAT_WAKTU'
+                : '',
+            scan_in: present ? form.data.scan_in : '',
+            scan_out: present ? form.data.scan_out : '',
+            overtime_hours: present ? form.data.overtime_hours : '0',
+            late_minutes: present ? form.data.late_minutes : '0',
+        });
+        setFormError(null);
+    };
+
     const closeManual = () => {
+        if (form.processing) return;
+
         setManualOpen(false);
+        setEmployeePickerOpen(false);
+        setRowLocked(false);
+        setFormError(null);
         form.reset();
+    };
+
+    const deleteLog = () => {
+        if (!deletingLog?.hasLog) return;
+
+        router.delete(
+            route('attendance.destroy', deletingLog.id.replace('log-', '')),
+            {
+                preserveScroll: true,
+                onStart: () => setDeleteProcessing(true),
+                onFinish: () => {
+                    setDeleteProcessing(false);
+                    setDeletingLog(null);
+                },
+            },
+        );
     };
 
     const submit = (event: FormEvent) => {
         event.preventDefault();
+
+        if (!form.data.employee_id) {
+            setFormError('Pilih pegawai terlebih dahulu.');
+            return;
+        }
+
+        if (rowLocked && !form.data.correction_reason.trim()) {
+            setFormError('Alasan koreksi wajib diisi.');
+            return;
+        }
+
+        if (workDuration.invalid) {
+            setFormError('Jam keluar tidak boleh lebih awal dari jam masuk.');
+            return;
+        }
+
+        if (
+            form.data.custom_point_override.trim() !== '' &&
+            form.data.custom_point_note.trim() === ''
+        ) {
+            setFormError(
+                'Catatan override wajib diisi bila poin disesuaikan manual.',
+            );
+            return;
+        }
+
+        setFormError(null);
         form.post(route('attendance.store'), {
             preserveScroll: true,
             onSuccess: () => {
                 setManualOpen(false);
+                setRowLocked(false);
                 form.reset();
             },
         });
@@ -464,7 +748,7 @@ export default function AttendanceIndex({
                             onClick={() => {
                                 form.setData({
                                     ...form.data,
-                                    employee_id: String(employees[0]?.id ?? ''),
+                                    employee_id: '',
                                     log_date: dayFilter,
                                     presence_status: 'HADIR',
                                     punctuality_status: 'TEPAT_WAKTU',
@@ -474,7 +758,10 @@ export default function AttendanceIndex({
                                     late_minutes: '0',
                                     custom_point_override: '',
                                     custom_point_note: '',
+                                    correction_reason: '',
                                 });
+                                setRowLocked(false);
+                                setFormError(null);
                                 setManualOpen(true);
                             }}
                         >
@@ -912,52 +1199,87 @@ export default function AttendanceIndex({
                                                 )}
                                         </td>
                                         <td className="text-right">
-                                            <button
-                                                type="button"
-                                                className="btn btn-soft btn-xs"
-                                                onClick={() => {
-                                                    form.setData({
-                                                        ...form.data,
-                                                        employee_id: String(
-                                                            row.employee_id,
-                                                        ),
-                                                        log_date: row.log_date,
-                                                        presence_status:
-                                                            row.hasLog
-                                                                ? row.presence_status
-                                                                : 'HADIR',
-                                                        punctuality_status:
-                                                            row.hasLog
-                                                                ? (row.punctuality_status ??
-                                                                  'TEPAT_WAKTU')
-                                                                : 'TEPAT_WAKTU',
-                                                        scan_in: dateTimeInput(
-                                                            row.scan_in,
-                                                        ),
-                                                        scan_out: dateTimeInput(
-                                                            row.scan_out,
-                                                        ),
-                                                        overtime_hours: String(
-                                                            row.overtime_hours,
-                                                        ),
-                                                        late_minutes: String(
-                                                            row.late_minutes,
-                                                        ),
-                                                        custom_point_override:
-                                                            row.custom_point_override !==
-                                                            undefined
-                                                                ? String(
-                                                                      row.custom_point_override,
-                                                                  )
-                                                                : '',
-                                                    });
-                                                    setManualOpen(true);
-                                                }}
-                                            >
-                                                {row.hasLog
-                                                    ? 'Koreksi'
-                                                    : 'Catat'}
-                                            </button>
+                                            <div className="flex items-center justify-end gap-1">
+                                                <button
+                                                    type="button"
+                                                    className="btn btn-soft btn-xs"
+                                                    disabled={row.is_locked}
+                                                    onClick={() => {
+                                                        form.setData({
+                                                            ...form.data,
+                                                            employee_id: String(
+                                                                row.employee_id,
+                                                            ),
+                                                            log_date:
+                                                                row.log_date,
+                                                            presence_status:
+                                                                row.hasLog
+                                                                    ? row.presence_status
+                                                                    : 'HADIR',
+                                                            punctuality_status:
+                                                                row.hasLog
+                                                                    ? (row.punctuality_status ??
+                                                                      'TEPAT_WAKTU')
+                                                                    : 'TEPAT_WAKTU',
+                                                            scan_in:
+                                                                dateTimeInput(
+                                                                    row.scan_in,
+                                                                ),
+                                                            scan_out:
+                                                                dateTimeInput(
+                                                                    row.scan_out,
+                                                                ),
+                                                            overtime_hours:
+                                                                String(
+                                                                    row.overtime_hours,
+                                                                ),
+                                                            late_minutes:
+                                                                String(
+                                                                    row.late_minutes,
+                                                                ),
+                                                            custom_point_override:
+                                                                row.custom_point_override !==
+                                                                    null &&
+                                                                row.custom_point_override !==
+                                                                    undefined
+                                                                    ? String(
+                                                                          row.custom_point_override,
+                                                                      )
+                                                                    : '',
+                                                            custom_point_note:
+                                                                row.custom_point_note ??
+                                                                '',
+                                                            correction_reason:
+                                                                row.correction_reason ??
+                                                                '',
+                                                        });
+                                                        setRowLocked(true);
+                                                        setFormError(null);
+                                                        setManualOpen(true);
+                                                    }}
+                                                >
+                                                    {row.hasLog
+                                                        ? 'Koreksi'
+                                                        : 'Catat'}
+                                                </button>
+                                                {row.hasLog &&
+                                                    !row.is_locked && (
+                                                        <button
+                                                            type="button"
+                                                            className="btn btn-ghost btn-xs"
+                                                            style={{
+                                                                color: 'var(--bad)',
+                                                            }}
+                                                            onClick={() =>
+                                                                setDeletingLog(
+                                                                    row,
+                                                                )
+                                                            }
+                                                        >
+                                                            Hapus
+                                                        </button>
+                                                    )}
+                                            </div>
                                         </td>
                                     </tr>
                                 );
@@ -989,237 +1311,904 @@ export default function AttendanceIndex({
 
             <FormDialog
                 open={manualOpen}
-                title="Input / Koreksi Presensi"
-                description="Simpan kehadiran atau koreksi baris."
-                submitLabel="Simpan Kehadiran"
+                size="form"
+                title="Form Presensi & Penyesuaian Kehadiran"
+                description="Catat kehadiran harian, jam kerja aktual, maupun penyesuaian poin manual."
+                submitLabel="Simpan Presensi"
                 processing={form.processing}
                 onClose={closeManual}
                 onSubmit={submit}
+                headerExtra={
+                    <div className="hidden items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] px-3 py-1.5 md:flex">
+                        <span className="grid h-8 w-8 place-items-center rounded-full bg-gradient-to-br from-[var(--brand-2)] to-[var(--brand)] text-white">
+                            <Award className="h-4 w-4" />
+                        </span>
+                        <span>
+                            <span className="t-muted block text-[9px] font-semibold uppercase tracking-wide">
+                                {form.data.custom_point_override.trim()
+                                    ? 'Poin Override'
+                                    : 'Poin Presensi'}
+                            </span>
+                            <span className="t-strong num block text-xs font-bold">
+                                {form.data.custom_point_override.trim()
+                                    ? `${form.data.custom_point_override} pts`
+                                    : 'Otomatis'}
+                            </span>
+                        </span>
+                    </div>
+                }
+                footerNote={
+                    <span className="flex items-center gap-1.5">
+                        <UserRound className="h-3.5 w-3.5 shrink-0" />
+                        Pegawai aktif:{' '}
+                        <strong className="t-strong">
+                            {selectedEmployee?.full_name ?? '-'}
+                        </strong>
+                        {selectedEmployee && ` (${selectedEmployee.nip})`}
+                    </span>
+                }
             >
-                <div className="space-y-3">
-                    <Field
-                        label="Pegawai"
-                        htmlFor="attendance-employee"
-                        error={form.errors.employee_id}
-                    >
-                        <select
-                            id="attendance-employee"
-                            className="select"
-                            value={form.data.employee_id}
-                            onChange={(event) =>
-                                form.setData('employee_id', event.target.value)
-                            }
+                <div className="space-y-4 sm:space-y-5">
+                    {formError && (
+                        <div
+                            className="flex items-center gap-2.5 rounded-2xl border border-[color-mix(in_srgb,var(--bad)_35%,transparent)] bg-[var(--bad-bg)] px-4 py-3 text-xs font-medium text-[var(--bad)]"
+                            role="alert"
                         >
-                            {employees.map((employee) => (
-                                <option key={employee.id} value={employee.id}>
-                                    {employee.full_name} ({employee.nip})
-                                </option>
+                            <AlertCircle className="h-4 w-4 shrink-0" />
+                            <span>{formError}</span>
+                        </div>
+                    )}
+
+                    {Object.keys(form.errors).length > 0 && (
+                        <div
+                            className="rounded-2xl border border-[color-mix(in_srgb,var(--bad)_35%,transparent)] bg-[var(--bad-bg)] px-4 py-3 text-xs text-[var(--bad)]"
+                            role="alert"
+                        >
+                            {Object.entries(form.errors).map(([key, error]) => (
+                                <p key={key}>{error}</p>
                             ))}
-                        </select>
-                    </Field>
+                        </div>
+                    )}
 
-                    <Field
-                        label="Tanggal"
-                        htmlFor="attendance-date"
-                        error={form.errors.log_date}
+                    <FormSection
+                        step={1}
+                        title="Identitas & Waktu Dasar"
+                        description={
+                            rowLocked
+                                ? 'Pegawai terkunci dari baris presensi yang dikoreksi.'
+                                : 'Pilih pegawai yang bersangkutan dan tentukan tanggal presensi.'
+                        }
                     >
-                        <input
-                            id="attendance-date"
-                            type="date"
-                            className="input"
-                            value={form.data.log_date}
-                            onChange={(event) =>
-                                form.setData('log_date', event.target.value)
-                            }
-                        />
-                    </Field>
+                        <div className="grid gap-4 md:grid-cols-12">
+                            <div className="md:col-span-7">
+                                <div className="mb-1.5 flex items-center justify-between px-1">
+                                    <label className="text-xs font-semibold">
+                                        Pegawai{' '}
+                                        <span className="text-[var(--brand)]">
+                                            *
+                                        </span>
+                                    </label>
+                                    {rowLocked ? (
+                                        <span className="chip chip-neutral inline-flex items-center gap-1 text-[10px]">
+                                            <Lock className="h-3 w-3" />
+                                            Dari baris
+                                        </span>
+                                    ) : (
+                                        <button
+                                            type="button"
+                                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--brand)] hover:underline"
+                                            onClick={openEmployeePicker}
+                                        >
+                                            <Users className="h-3 w-3" />
+                                            {selectedEmployee
+                                                ? 'Ganti Pegawai'
+                                                : 'Pilih Pegawai'}
+                                        </button>
+                                    )}
+                                </div>
+                                {rowLocked ? (
+                                    <div className="flex w-full items-center justify-between gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-3.5">
+                                        <span className="flex min-w-0 items-center gap-3">
+                                            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-gradient-to-br from-[var(--brand-2)] to-[var(--brand)] text-xs font-bold text-white shadow-sm">
+                                                {initials(
+                                                    selectedEmployee?.full_name ??
+                                                        '?',
+                                                )}
+                                            </span>
+                                            <span className="min-w-0">
+                                                <span className="flex items-center gap-2">
+                                                    <span className="t-strong truncate text-xs font-bold sm:text-sm">
+                                                        {selectedEmployee?.full_name ??
+                                                            '-'}
+                                                    </span>
+                                                    <span className="chip chip-neutral text-[10px]">
+                                                        {selectedEmployee?.nip}
+                                                    </span>
+                                                </span>
+                                                <span className="t-muted mt-0.5 block truncate text-[11px]">
+                                                    {selectedEmployee?.division ??
+                                                        'Tanpa divisi'}
+                                                </span>
+                                            </span>
+                                        </span>
+                                        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--text-2)]">
+                                            <Lock className="h-3.5 w-3.5" />
+                                        </span>
+                                    </div>
+                                ) : (
+                                    <button
+                                        type="button"
+                                        className="flex w-full items-center justify-between gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-3.5 text-left transition-colors hover:border-[var(--brand)] hover:bg-[var(--surface)]"
+                                        onClick={openEmployeePicker}
+                                    >
+                                        <span className="flex min-w-0 items-center gap-3">
+                                            <span
+                                                className={`grid h-10 w-10 shrink-0 place-items-center rounded-full text-xs font-bold shadow-sm ${
+                                                    selectedEmployee
+                                                        ? 'bg-gradient-to-br from-[var(--brand-2)] to-[var(--brand)] text-white'
+                                                        : 'border border-dashed border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text-3)]'
+                                                }`}
+                                            >
+                                                {selectedEmployee ? (
+                                                    initials(
+                                                        selectedEmployee.full_name,
+                                                    )
+                                                ) : (
+                                                    <UserRound className="h-4 w-4" />
+                                                )}
+                                            </span>
+                                            <span className="min-w-0">
+                                                <span className="flex items-center gap-2">
+                                                    <span
+                                                        className={`truncate text-xs font-bold sm:text-sm ${
+                                                            selectedEmployee
+                                                                ? 't-strong'
+                                                                : 't-muted'
+                                                        }`}
+                                                    >
+                                                        {selectedEmployee?.full_name ??
+                                                            'Pilih pegawai'}
+                                                    </span>
+                                                    {selectedEmployee && (
+                                                        <span className="chip chip-neutral text-[10px]">
+                                                            {
+                                                                selectedEmployee.nip
+                                                            }
+                                                        </span>
+                                                    )}
+                                                </span>
+                                                <span className="t-muted mt-0.5 block truncate text-[11px]">
+                                                    {selectedEmployee
+                                                        ? (selectedEmployee.division ??
+                                                          'Tanpa divisi')
+                                                        : 'Klik untuk mencari nama atau NIP'}
+                                                </span>
+                                            </span>
+                                        </span>
+                                        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--text-2)]">
+                                            <ChevronRight className="h-4 w-4" />
+                                        </span>
+                                    </button>
+                                )}
+                            </div>
 
-                    <div className="grid grid-cols-2 gap-3">
-                        <Field
-                            label="Kehadiran"
-                            htmlFor="attendance-presence"
-                            error={form.errors.presence_status}
+                            <div className="md:col-span-5">
+                                <div className="mb-1.5 flex items-center justify-between px-1">
+                                    <label className="text-xs font-semibold">
+                                        Tanggal Presensi{' '}
+                                        <span className="text-[var(--brand)]">
+                                            *
+                                        </span>
+                                    </label>
+                                    {rowLocked ? (
+                                        <span className="chip chip-neutral inline-flex items-center gap-1 text-[10px]">
+                                            <Lock className="h-3 w-3" />
+                                            Dari baris
+                                        </span>
+                                    ) : (
+                                        <span className="t-muted text-[10px]">
+                                            1 tanggal
+                                        </span>
+                                    )}
+                                </div>
+                                <DatePicker
+                                    label="Tanggal Presensi"
+                                    value={form.data.log_date}
+                                    onChange={changeLogDate}
+                                    fullWidth
+                                    showLabel={false}
+                                    disabled={rowLocked}
+                                />
+                                <p className="t-muted mt-1.5 flex items-center justify-between px-1 text-[11px]">
+                                    <span>Format tampilan:</span>
+                                    <span className="num font-semibold">
+                                        {readableDate(form.data.log_date)}
+                                    </span>
+                                </p>
+                            </div>
+                        </div>
+                    </FormSection>
+
+                    <FormSection
+                        step={2}
+                        title="Status Kehadiran"
+                        description="Tentukan status utama presensi dan kategori ketepatan waktu."
+                    >
+                        <div className="space-y-4">
+                            <div>
+                                <label className="mb-2 block px-1 text-xs font-semibold">
+                                    Kehadiran{' '}
+                                    <span className="text-[var(--brand)]">
+                                        *
+                                    </span>
+                                </label>
+                                <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+                                    {attendanceOptions.map((option) => {
+                                        const active =
+                                            form.data.presence_status ===
+                                            option.value;
+
+                                        return (
+                                            <button
+                                                key={option.value}
+                                                type="button"
+                                                className={`flex flex-col justify-between rounded-2xl border p-3 text-left transition-all ${
+                                                    active
+                                                        ? 'border-[var(--ink)] bg-[var(--ink)] text-[var(--ink-text)] shadow-sm'
+                                                        : 'border-[var(--border)] bg-[var(--surface-2)] text-[var(--text-2)] hover:border-[var(--border-strong)] hover:bg-[var(--surface)]'
+                                                }`}
+                                                onClick={() =>
+                                                    changePresenceStatus(
+                                                        option.value,
+                                                    )
+                                                }
+                                            >
+                                                <span className="flex items-center justify-between gap-2">
+                                                    <span className="text-xs font-bold">
+                                                        {option.label}
+                                                    </span>
+                                                    <span
+                                                        className="h-2 w-2 rounded-full"
+                                                        style={{
+                                                            background:
+                                                                option.tone,
+                                                        }}
+                                                    />
+                                                </span>
+                                                <span
+                                                    className={`mt-1.5 text-[10px] leading-snug ${
+                                                        active
+                                                            ? 'opacity-70'
+                                                            : 't-muted'
+                                                    }`}
+                                                >
+                                                    {option.description}
+                                                </span>
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+
+                            <div>
+                                <label className="mb-2 block px-1 text-xs font-semibold">
+                                    Ketepatan Waktu Masuk
+                                </label>
+                                <div className="flex flex-wrap gap-2">
+                                    {punctualityOptions.map((option) => {
+                                        const active =
+                                            form.data.punctuality_status ===
+                                            option.value;
+                                        const disabled =
+                                            isWorkTimeDisabled &&
+                                            option.value !== '';
+
+                                        return (
+                                            <button
+                                                key={option.value || 'none'}
+                                                type="button"
+                                                disabled={disabled}
+                                                className={`rounded-full border px-4 py-2 text-xs font-semibold transition-all disabled:pointer-events-none disabled:opacity-40 ${
+                                                    active
+                                                        ? 'border-transparent bg-gradient-to-r from-[var(--brand-2)] to-[var(--brand)] text-white shadow-sm'
+                                                        : 'border-[var(--border)] bg-[var(--surface-2)] text-[var(--text-2)] hover:bg-[var(--surface)]'
+                                                }`}
+                                                onClick={() => {
+                                                    form.setData(
+                                                        'punctuality_status',
+                                                        option.value,
+                                                    );
+                                                    if (
+                                                        option.value ===
+                                                        'TEPAT_WAKTU'
+                                                    ) {
+                                                        form.setData(
+                                                            'late_minutes',
+                                                            '0',
+                                                        );
+                                                    }
+                                                }}
+                                            >
+                                                {option.label}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        </div>
+                    </FormSection>
+
+                    <div className="grid gap-4 lg:grid-cols-12">
+                        <FormSection
+                            step={3}
+                            title="Detail Jam Kerja"
+                            description="Waktu check-in dan check-out aktual."
+                            className="lg:col-span-7"
                         >
-                            <select
-                                id="attendance-presence"
-                                className="select"
-                                value={form.data.presence_status}
-                                onChange={(event) =>
-                                    form.setData(
-                                        'presence_status',
-                                        event.target.value,
-                                    )
-                                }
+                            <div className="mb-2 flex justify-end">
+                                <span
+                                    className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+                                        workDuration.invalid
+                                            ? 'bg-[var(--bad-bg)] text-[var(--bad)]'
+                                            : isWorkTimeDisabled
+                                              ? 'border border-[var(--border)] bg-[var(--surface-2)] text-[var(--text-3)]'
+                                              : 'bg-[var(--surface-2)] text-[var(--text-2)]'
+                                    }`}
+                                >
+                                    {isWorkTimeDisabled && (
+                                        <Lock className="h-3 w-3" />
+                                    )}
+                                    {isWorkTimeDisabled
+                                        ? 'Tidak aktif'
+                                        : workDuration.text}
+                                </span>
+                            </div>
+                            <TimeRangePicker
+                                label="Jam Kerja"
+                                startValue={form.data.scan_in}
+                                endValue={form.data.scan_out}
+                                onChange={changeWorkTime}
+                                dateLabel={readableDate(form.data.log_date)}
+                                defaultStart="08:00"
+                                defaultEnd="17:00"
+                                disabled={isWorkTimeDisabled}
+                                fullWidth
+                            />
+                            <span className="t-muted mt-1.5 block px-1 text-[10px]">
+                                Format: {readableDateTime(form.data.scan_in)} —{' '}
+                                {readableDateTime(form.data.scan_out)}
+                            </span>
+                        </FormSection>
+
+                        <FormSection
+                            step={4}
+                            title="Lembur & Keterlambatan"
+                            description="Durasi tambahan dan penalti telat."
+                            className="lg:col-span-5"
+                        >
+                            {isWorkTimeDisabled && (
+                                <div className="mb-3 flex justify-end">
+                                    <span className="chip chip-neutral inline-flex items-center gap-1.5">
+                                        <Lock className="h-3 w-3" />
+                                        Tidak aktif — status bukan Hadir
+                                    </span>
+                                </div>
+                            )}
+                            <div
+                                className={`space-y-3.5 ${
+                                    isWorkTimeDisabled
+                                        ? 'pointer-events-none opacity-50 saturate-0'
+                                        : ''
+                                }`}
                             >
-                                <option value="HADIR">Hadir</option>
-                                <option value="IZIN">Izin</option>
-                                <option value="SAKIT_SURAT">
-                                    Sakit (Surat Dokter)
-                                </option>
-                                <option value="SAKIT_TANPA_SURAT">
-                                    Sakit (Tanpa Surat)
-                                </option>
-                                <option value="SAKIT">Sakit (data lama)</option>
-                                <option value="DINAS_LUAR">Dinas Luar</option>
-                                <option value="ALPA">Alpa</option>
-                            </select>
-                        </Field>
-                        <Field
-                            label="Ketepatan"
-                            htmlFor="attendance-punctuality"
-                            error={form.errors.punctuality_status}
-                        >
-                            <select
-                                id="attendance-punctuality"
-                                className="select"
-                                value={form.data.punctuality_status}
-                                onChange={(event) =>
-                                    form.setData(
-                                        'punctuality_status',
-                                        event.target.value,
-                                    )
-                                }
+                                <div>
+                                    <label
+                                        htmlFor="attendance-overtime"
+                                        className="mb-1.5 block px-1 text-xs font-semibold"
+                                    >
+                                        Jam Lembur
+                                    </label>
+                                    <div className="flex items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] px-3.5 py-2 transition-colors focus-within:border-[var(--ink)] focus-within:bg-[var(--surface)]">
+                                        <Timer className="h-4 w-4 shrink-0 text-[var(--brand)]" />
+                                        <input
+                                            id="attendance-overtime"
+                                            type="number"
+                                            min={0}
+                                            step="0.5"
+                                            disabled={isWorkTimeDisabled}
+                                            value={form.data.overtime_hours}
+                                            onChange={(event) =>
+                                                form.setData(
+                                                    'overtime_hours',
+                                                    event.target.value,
+                                                )
+                                            }
+                                            style={{ boxShadow: 'none' }}
+                                            className="num min-w-0 flex-1 border-0 bg-transparent p-0 text-sm font-bold outline-none"
+                                        />
+                                        <span className="chip chip-neutral shrink-0 text-[10px]">
+                                            Jam
+                                        </span>
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label
+                                        htmlFor="attendance-late"
+                                        className="mb-1.5 block px-1 text-xs font-semibold"
+                                    >
+                                        Menit Telat
+                                    </label>
+                                    <div className="flex items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] px-3.5 py-2 transition-colors focus-within:border-[var(--ink)] focus-within:bg-[var(--surface)]">
+                                        <AlertCircle className="h-4 w-4 shrink-0 text-[var(--warn)]" />
+                                        <input
+                                            id="attendance-late"
+                                            type="number"
+                                            min={0}
+                                            disabled={isWorkTimeDisabled}
+                                            value={form.data.late_minutes}
+                                            onChange={(event) => {
+                                                form.setData(
+                                                    'late_minutes',
+                                                    event.target.value,
+                                                );
+                                                if (
+                                                    Number(event.target.value) >
+                                                        0 &&
+                                                    form.data
+                                                        .presence_status ===
+                                                        'HADIR'
+                                                ) {
+                                                    form.setData(
+                                                        'punctuality_status',
+                                                        'TERLAMBAT_1',
+                                                    );
+                                                }
+                                            }}
+                                            style={{ boxShadow: 'none' }}
+                                            className="num min-w-0 flex-1 border-0 bg-transparent p-0 text-sm font-bold outline-none"
+                                        />
+                                        <span className="chip chip-neutral shrink-0 text-[10px]">
+                                            Menit
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+                        </FormSection>
+                    </div>
+
+                    <FormSection
+                        step={5}
+                        title="Penyesuaian Manual (Override)"
+                        description="Gunakan hanya bila perlu koreksi poin di luar aturan otomatis."
+                        accent
+                    >
+                        <div className="mb-3 flex justify-end">
+                            <span className="chip chip-neutral text-[10px]">
+                                Opsional
+                            </span>
+                        </div>
+                        <div className="grid gap-4 md:grid-cols-12">
+                            <div className="md:col-span-4">
+                                <label
+                                    htmlFor="attendance-custom-point"
+                                    className="mb-1.5 block px-1 text-xs font-semibold"
+                                >
+                                    Custom Point{' '}
+                                    <span className="t-muted font-normal">
+                                        (opsional)
+                                    </span>
+                                </label>
+                                <div className="flex items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] px-3.5 py-2.5 transition-colors focus-within:border-[var(--brand)] focus-within:bg-[var(--surface)]">
+                                    <input
+                                        id="attendance-custom-point"
+                                        type="number"
+                                        step="0.1"
+                                        value={form.data.custom_point_override}
+                                        onChange={(event) =>
+                                            form.setData(
+                                                'custom_point_override',
+                                                event.target.value,
+                                            )
+                                        }
+                                        placeholder="Kosongkan untuk otomatis"
+                                        style={{ boxShadow: 'none' }}
+                                        className="num min-w-0 flex-1 border-0 bg-transparent p-0 text-xs font-bold outline-none placeholder:text-[var(--text-3)] sm:text-sm"
+                                    />
+                                    <span className="chip chip-brand shrink-0 text-[10px]">
+                                        Poin
+                                    </span>
+                                </div>
+                                <p className="t-muted mt-1 px-1 text-[10px]">
+                                    Kosongkan untuk memakai poin otomatis
+                                    sistem.
+                                </p>
+                            </div>
+
+                            <div className="md:col-span-8">
+                                <label
+                                    htmlFor="attendance-custom-note"
+                                    className="mb-1.5 block px-1 text-xs font-semibold"
+                                >
+                                    Catatan Override{' '}
+                                    {form.data.custom_point_override.trim() ? (
+                                        <span className="text-[var(--brand)]">
+                                            *
+                                        </span>
+                                    ) : (
+                                        <span className="t-muted font-normal">
+                                            (opsional)
+                                        </span>
+                                    )}
+                                </label>
+                                <div className="flex items-start gap-2.5 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-3 transition-colors focus-within:border-[var(--ink)] focus-within:bg-[var(--surface)]">
+                                    <FileText className="mt-0.5 h-4 w-4 shrink-0 text-[var(--text-3)]" />
+                                    <textarea
+                                        id="attendance-custom-note"
+                                        rows={2}
+                                        value={form.data.custom_point_note}
+                                        onChange={(event) =>
+                                            form.setData(
+                                                'custom_point_note',
+                                                event.target.value,
+                                            )
+                                        }
+                                        placeholder="Tuliskan alasan penyesuaian presensi atau perubahan poin secara manual…"
+                                        style={{ boxShadow: 'none' }}
+                                        className="min-h-0 w-full flex-1 resize-none border-0 bg-transparent p-0 text-xs leading-relaxed outline-none placeholder:text-[var(--text-3)]"
+                                    />
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="mt-4">
+                            <label
+                                htmlFor="attendance-correction-reason"
+                                className="mb-1.5 block px-1 text-xs font-semibold"
                             >
-                                <option value="TEPAT_WAKTU">Tepat waktu</option>
-                                <option value="TERLAMBAT_1">Terlambat 1</option>
-                                <option value="TERLAMBAT_2">Terlambat 2</option>
-                                <option value="PULANG_CEPAT">
-                                    Pulang cepat
-                                </option>
-                            </select>
-                        </Field>
+                                Alasan Koreksi{' '}
+                                {rowLocked ? (
+                                    <span className="text-[var(--brand)]">
+                                        *
+                                    </span>
+                                ) : (
+                                    <span className="t-muted font-normal">
+                                        (opsional)
+                                    </span>
+                                )}
+                            </label>
+                            <div className="flex items-start gap-2.5 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-3 transition-colors focus-within:border-[var(--ink)] focus-within:bg-[var(--surface)]">
+                                <FileText className="mt-0.5 h-4 w-4 shrink-0 text-[var(--text-3)]" />
+                                <textarea
+                                    id="attendance-correction-reason"
+                                    rows={2}
+                                    value={form.data.correction_reason}
+                                    onChange={(event) =>
+                                        form.setData(
+                                            'correction_reason',
+                                            event.target.value,
+                                        )
+                                    }
+                                    placeholder="Jelaskan alasan koreksi, misalnya salah impor atau perbaikan jam…"
+                                    style={{ boxShadow: 'none' }}
+                                    className="min-h-0 w-full flex-1 resize-none border-0 bg-transparent p-0 text-xs leading-relaxed outline-none placeholder:text-[var(--text-3)]"
+                                />
+                            </div>
+                        </div>
+                    </FormSection>
+
+                    <div className="t-muted flex items-start gap-2 text-[11px]">
+                        <Clock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                        Poin dan potongan dihitung server berdasarkan tabel
+                        keputusan yang berlaku.
                     </div>
-
-                    <div className="grid grid-cols-2 gap-3">
-                        <Field
-                            label="Jam Masuk"
-                            htmlFor="attendance-scan-in"
-                            error={form.errors.scan_in}
-                        >
-                            <input
-                                id="attendance-scan-in"
-                                type="datetime-local"
-                                className="input"
-                                value={form.data.scan_in}
-                                onChange={(event) =>
-                                    form.setData('scan_in', event.target.value)
-                                }
-                            />
-                        </Field>
-                        <Field
-                            label="Jam Keluar"
-                            htmlFor="attendance-scan-out"
-                            error={form.errors.scan_out}
-                        >
-                            <input
-                                id="attendance-scan-out"
-                                type="datetime-local"
-                                className="input"
-                                value={form.data.scan_out}
-                                onChange={(event) =>
-                                    form.setData('scan_out', event.target.value)
-                                }
-                            />
-                        </Field>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-3">
-                        <Field
-                            label="Jam Lembur"
-                            htmlFor="attendance-overtime"
-                            error={form.errors.overtime_hours}
-                        >
-                            <input
-                                id="attendance-overtime"
-                                type="number"
-                                step="0.5"
-                                className="input"
-                                value={form.data.overtime_hours}
-                                onChange={(event) =>
-                                    form.setData(
-                                        'overtime_hours',
-                                        event.target.value,
-                                    )
-                                }
-                            />
-                        </Field>
-                        <Field
-                            label="Menit Telat"
-                            htmlFor="attendance-late"
-                            error={form.errors.late_minutes}
-                        >
-                            <input
-                                id="attendance-late"
-                                type="number"
-                                className="input"
-                                value={form.data.late_minutes}
-                                onChange={(event) =>
-                                    form.setData(
-                                        'late_minutes',
-                                        event.target.value,
-                                    )
-                                }
-                            />
-                        </Field>
-                    </div>
-
-                    <Field
-                        label="Custom Point (opsional)"
-                        htmlFor="attendance-custom-point"
-                        error={form.errors.custom_point_override}
-                    >
-                        <input
-                            id="attendance-custom-point"
-                            type="number"
-                            step="0.1"
-                            className="input"
-                            value={form.data.custom_point_override}
-                            onChange={(event) =>
-                                form.setData(
-                                    'custom_point_override',
-                                    event.target.value,
-                                )
-                            }
-                        />
-                    </Field>
-
-                    <Field
-                        label="Catatan Override"
-                        htmlFor="attendance-custom-note"
-                        error={form.errors.custom_point_note}
-                    >
-                        <input
-                            id="attendance-custom-note"
-                            className="input"
-                            value={form.data.custom_point_note}
-                            onChange={(event) =>
-                                form.setData(
-                                    'custom_point_note',
-                                    event.target.value,
-                                )
-                            }
-                        />
-                    </Field>
                 </div>
-
-                <div className="t-muted mt-3 flex items-start gap-2 text-[11px]">
-                    <Clock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                    Poin dan potongan dihitung server berdasarkan tabel
-                    keputusan yang berlaku.
-                </div>
-
-                {Object.entries(form.errors).map(([key, error]) => (
-                    <p
-                        key={key}
-                        className="mt-1 text-xs"
-                        style={{ color: 'var(--bad)' }}
-                        role="alert"
-                    >
-                        {error}
-                    </p>
-                ))}
             </FormDialog>
+
+            <ConfirmDialog
+                open={deletingLog !== null}
+                title="Hapus baris presensi?"
+                description={
+                    deletingLog
+                        ? `Baris ${deletingLog.employee} tanggal ${shortDate(deletingLog.log_date)} akan dihapus permanen dan tidak dihitung ke payroll.`
+                        : undefined
+                }
+                confirmLabel="Hapus"
+                tone="danger"
+                processing={deleteProcessing}
+                onConfirm={deleteLog}
+                onClose={() => setDeletingLog(null)}
+            />
+
+            {employeePickerOpen &&
+                createPortal(
+                    <div
+                        className="bg-[var(--ink)]/35 fixed inset-0 z-[110] flex items-center justify-center p-3 backdrop-blur-sm sm:p-5"
+                        onMouseDown={(event) => {
+                            if (event.target === event.currentTarget) {
+                                setEmployeePickerOpen(false);
+                            }
+                        }}
+                    >
+                        <div
+                            className="flex max-h-[88vh] w-[min(680px,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-[28px] border border-[var(--border)] bg-[var(--surface)] shadow-2xl"
+                            role="dialog"
+                            aria-modal="true"
+                            aria-label="Pilih Data Pegawai"
+                        >
+                            <div className="border-b border-[var(--border)] p-4 sm:p-5">
+                                <div className="flex items-start justify-between gap-3">
+                                    <div className="flex items-center gap-3">
+                                        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-gradient-to-br from-[var(--brand-2)] to-[var(--brand)] text-white shadow-sm">
+                                            <Users className="h-4 w-4" />
+                                        </span>
+                                        <div>
+                                            <h2 className="display t-strong text-base font-bold sm:text-lg">
+                                                Pilih Data Pegawai
+                                            </h2>
+                                            <p className="t-muted mt-0.5 text-xs">
+                                                Cari nama, NIP, atau filter
+                                                divisi.
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        className="icon-btn"
+                                        onClick={() =>
+                                            setEmployeePickerOpen(false)
+                                        }
+                                        aria-label="Tutup pilih pegawai"
+                                    >
+                                        <X className="h-4 w-4" />
+                                    </button>
+                                </div>
+
+                                <div className="mt-4 flex items-center gap-2">
+                                    <div className="flex min-w-0 flex-1 items-center gap-2.5 rounded-full border border-transparent bg-[var(--surface-2)] px-4 py-2.5 transition-colors focus-within:border-[var(--border-strong)] focus-within:bg-[var(--surface)]">
+                                        <Search className="h-4 w-4 shrink-0 text-[var(--brand)]" />
+                                        <input
+                                            ref={employeeSearchRef}
+                                            type="text"
+                                            value={employeeSearch}
+                                            onChange={(event) =>
+                                                setEmployeeSearch(
+                                                    event.target.value,
+                                                )
+                                            }
+                                            placeholder="Cari nama pegawai atau NIP…"
+                                            style={{ boxShadow: 'none' }}
+                                            className="min-w-0 flex-1 border-0 bg-transparent p-0 text-xs font-medium outline-none placeholder:text-[var(--text-3)] sm:text-sm"
+                                        />
+                                        {employeeSearch && (
+                                            <button
+                                                type="button"
+                                                className="text-[var(--text-3)] hover:text-[var(--text)]"
+                                                onClick={() =>
+                                                    setEmployeeSearch('')
+                                                }
+                                                aria-label="Hapus pencarian"
+                                            >
+                                                <X className="h-3.5 w-3.5" />
+                                            </button>
+                                        )}
+                                    </div>
+                                    <span className="chip chip-neutral shrink-0">
+                                        {pickerEmployees.length} pegawai
+                                    </span>
+                                </div>
+
+                                <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                                    <button
+                                        type="button"
+                                        className={`rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${
+                                            !employeeDivisionFilter
+                                                ? 'bg-[var(--ink)] text-[var(--ink-text)]'
+                                                : 'border border-[var(--border)] bg-[var(--surface-2)] text-[var(--text-2)]'
+                                        }`}
+                                        onClick={() =>
+                                            setEmployeeDivisionFilter('')
+                                        }
+                                    >
+                                        Semua Divisi
+                                    </button>
+                                    {divisions.map((division) => (
+                                        <button
+                                            key={division}
+                                            type="button"
+                                            className={`rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${
+                                                employeeDivisionFilter ===
+                                                division
+                                                    ? 'bg-[var(--ink)] text-[var(--ink-text)]'
+                                                    : 'border border-[var(--border)] bg-[var(--surface-2)] text-[var(--text-2)]'
+                                            }`}
+                                            onClick={() =>
+                                                setEmployeeDivisionFilter(
+                                                    division,
+                                                )
+                                            }
+                                        >
+                                            {division}
+                                        </button>
+                                    ))}
+                                    {(employeeSearch ||
+                                        employeeDivisionFilter) && (
+                                        <button
+                                            type="button"
+                                            className="ml-auto text-[11px] font-semibold text-[var(--brand)] hover:underline"
+                                            onClick={() => {
+                                                setEmployeeSearch('');
+                                                setEmployeeDivisionFilter('');
+                                            }}
+                                        >
+                                            Reset
+                                        </button>
+                                    )}
+                                </div>
+                            </div>
+
+                            <div className="min-h-0 flex-1 space-y-2 overflow-y-auto bg-[var(--surface-2)] p-3 sm:p-4">
+                                {pickerEmployees.length > 0 ? (
+                                    pickerEmployees.map((employee) => {
+                                        const selected =
+                                            String(employee.id) ===
+                                            employeeDraftId;
+
+                                        return (
+                                            <button
+                                                key={employee.id}
+                                                type="button"
+                                                className={`flex w-full items-center justify-between gap-3 rounded-2xl border p-3 text-left transition-all sm:px-4 ${
+                                                    selected
+                                                        ? 'border-[var(--brand)] bg-[var(--surface)] shadow-sm ring-2 ring-[var(--brand-soft)]'
+                                                        : 'border-[var(--border)] bg-[var(--surface)] hover:border-[var(--border-strong)]'
+                                                }`}
+                                                onClick={() =>
+                                                    setEmployeeDraftId(
+                                                        String(employee.id),
+                                                    )
+                                                }
+                                                onDoubleClick={() => {
+                                                    form.setData(
+                                                        'employee_id',
+                                                        String(employee.id),
+                                                    );
+                                                    setEmployeePickerOpen(
+                                                        false,
+                                                    );
+                                                }}
+                                            >
+                                                <span className="flex min-w-0 items-center gap-3">
+                                                    <span
+                                                        className={`grid h-10 w-10 shrink-0 place-items-center rounded-full text-xs font-bold ${
+                                                            selected
+                                                                ? 'bg-gradient-to-br from-[var(--brand-2)] to-[var(--brand)] text-white'
+                                                                : 'bg-[var(--surface-2)] text-[var(--text-2)]'
+                                                        }`}
+                                                    >
+                                                        {initials(
+                                                            employee.full_name,
+                                                        )}
+                                                    </span>
+                                                    <span className="min-w-0">
+                                                        <span className="flex flex-wrap items-center gap-2">
+                                                            <span className="t-strong truncate text-xs font-bold sm:text-sm">
+                                                                {
+                                                                    employee.full_name
+                                                                }
+                                                            </span>
+                                                            <span className="chip chip-neutral text-[10px]">
+                                                                {employee.nip}
+                                                            </span>
+                                                        </span>
+                                                        <span className="t-muted mt-0.5 flex items-center gap-1.5 truncate text-[11px]">
+                                                            <Briefcase className="h-3 w-3 shrink-0" />
+                                                            {employee.division ??
+                                                                'Tanpa divisi'}
+                                                        </span>
+                                                    </span>
+                                                </span>
+                                                <span
+                                                    className={`grid h-6 w-6 shrink-0 place-items-center rounded-full ${
+                                                        selected
+                                                            ? 'bg-[var(--ink)] text-[var(--ink-text)]'
+                                                            : 'border border-[var(--border-strong)] text-transparent'
+                                                    }`}
+                                                >
+                                                    <Check className="h-3.5 w-3.5" />
+                                                </span>
+                                            </button>
+                                        );
+                                    })
+                                ) : (
+                                    <div className="grid min-h-40 place-items-center rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 text-center">
+                                        <div>
+                                            <Search className="t-muted mx-auto h-6 w-6" />
+                                            <p className="t-strong mt-2 text-sm font-semibold">
+                                                Pegawai tidak ditemukan
+                                            </p>
+                                            <p className="t-muted mt-0.5 text-xs">
+                                                Ubah pencarian atau filter
+                                                divisi.
+                                            </p>
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+
+                            <div className="flex items-center justify-between gap-2 border-t border-[var(--border)] p-4">
+                                <span className="t-muted truncate text-[11px]">
+                                    Dipilih:{' '}
+                                    {employees.find(
+                                        (employee) =>
+                                            String(employee.id) ===
+                                            employeeDraftId,
+                                    )?.full_name ?? '-'}
+                                </span>
+                                <div className="flex shrink-0 items-center gap-2">
+                                    <button
+                                        type="button"
+                                        className="btn btn-soft btn-sm"
+                                        onClick={() =>
+                                            setEmployeePickerOpen(false)
+                                        }
+                                    >
+                                        Batal
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="btn btn-ink btn-sm"
+                                        onClick={confirmEmployee}
+                                        disabled={!employeeDraftId}
+                                    >
+                                        Pilih Pegawai
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>,
+                    document.body,
+                )}
         </AuthenticatedLayout>
+    );
+}
+
+function FormSection({
+    step,
+    title,
+    description,
+    accent = false,
+    className = '',
+    children,
+}: {
+    step: number;
+    title: string;
+    description: string;
+    accent?: boolean;
+    className?: string;
+    children: ReactNode;
+}) {
+    return (
+        <section
+            className={`rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-4 shadow-sm sm:p-5 ${className}`}
+        >
+            <div className="flex items-center gap-2.5">
+                <span
+                    className={`grid h-6 w-6 shrink-0 place-items-center rounded-full text-xs font-bold ${
+                        accent
+                            ? 'bg-gradient-to-br from-[var(--brand-2)] to-[var(--brand)] text-white'
+                            : 'bg-[var(--ink)] text-[var(--ink-text)]'
+                    }`}
+                >
+                    {step}
+                </span>
+                <div className="min-w-0">
+                    <h3 className="t-strong text-sm font-bold">{title}</h3>
+                    <p className="t-muted text-[11px]">{description}</p>
+                </div>
+            </div>
+            <div className="mt-4">{children}</div>
+        </section>
     );
 }
 

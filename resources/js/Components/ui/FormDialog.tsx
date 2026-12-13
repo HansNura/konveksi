@@ -8,6 +8,7 @@ const widths = {
     md: '38rem',
     lg: '48rem',
     xl: '64rem',
+    form: '51.25rem',
 } as const;
 
 export default function FormDialog({
@@ -19,6 +20,8 @@ export default function FormDialog({
     size = 'md',
     onClose,
     onSubmit,
+    headerExtra,
+    footerNote,
     children,
 }: {
     open: boolean;
@@ -29,6 +32,8 @@ export default function FormDialog({
     size?: keyof typeof widths;
     onClose: () => void;
     onSubmit: (event: React.FormEvent<HTMLFormElement>) => void;
+    headerExtra?: ReactNode;
+    footerNote?: ReactNode;
     children: ReactNode;
 }) {
     useEffect(() => {
@@ -78,14 +83,17 @@ export default function FormDialog({
                             </p>
                         )}
                     </div>
-                    <button
-                        type="button"
-                        className="icon-btn"
-                        onClick={close}
-                        aria-label="Tutup"
-                    >
-                        <X className="h-4 w-4" />
-                    </button>
+                    <div className="flex shrink-0 items-center gap-2">
+                        {headerExtra}
+                        <button
+                            type="button"
+                            className="icon-btn"
+                            onClick={close}
+                            aria-label="Tutup"
+                        >
+                            <X className="h-4 w-4" />
+                        </button>
+                    </div>
                 </div>
 
                 <form
@@ -96,24 +104,31 @@ export default function FormDialog({
                         {children}
                     </div>
                     <div
-                        className="flex flex-col gap-2 border-t p-4 sm:flex-row sm:items-center sm:justify-end"
+                        className="flex flex-col gap-2 border-t p-4 sm:flex-row sm:items-center sm:justify-between"
                         style={{ borderColor: 'var(--border)' }}
                     >
-                        <button
-                            type="button"
-                            className="btn btn-soft btn-sm w-full sm:w-auto"
-                            onClick={close}
-                            disabled={processing}
-                        >
-                            Batal
-                        </button>
-                        <button
-                            type="submit"
-                            className="btn btn-ink btn-sm w-full sm:w-auto"
-                            disabled={processing}
-                        >
-                            {processing ? 'Menyimpan…' : submitLabel}
-                        </button>
+                        {footerNote && (
+                            <div className="t-muted min-w-0 text-[11px]">
+                                {footerNote}
+                            </div>
+                        )}
+                        <div className="flex shrink-0 flex-col gap-2 sm:flex-row">
+                            <button
+                                type="button"
+                                className="btn btn-soft btn-sm w-full sm:w-auto"
+                                onClick={close}
+                                disabled={processing}
+                            >
+                                Batal
+                            </button>
+                            <button
+                                type="submit"
+                                className="btn btn-ink btn-sm w-full sm:w-auto"
+                                disabled={processing}
+                            >
+                                {processing ? 'Menyimpan…' : submitLabel}
+                            </button>
+                        </div>
                     </div>
                 </form>
             </div>

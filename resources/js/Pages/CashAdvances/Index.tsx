@@ -1,6 +1,7 @@
 import ChartBars from '@/Components/ui/ChartBars';
 import ConfirmDialog from '@/Components/ui/ConfirmDialog';
 import CountUp from '@/Components/ui/CountUp';
+import DatePicker from '@/Components/ui/DatePicker';
 import EmptyState from '@/Components/ui/EmptyState';
 import Field from '@/Components/ui/Field';
 import FilterBar, {
@@ -26,6 +27,7 @@ import { FormEvent, useMemo, useState } from 'react';
 type Employee = { id: number; name: string; nip: string; base_salary: number };
 type Advance = {
     id: number;
+    employee_id: number;
     employee: string;
     nip: string;
     principal: number;
@@ -34,7 +36,51 @@ type Advance = {
     method: string;
     status: string;
     started_at: string;
+    note?: string;
 };
+
+type FormErrors = Record<string, string | undefined>;
+
+const ADVANCE_FIELDS = [
+    'employee_id',
+    'principal_amount',
+    'payment_method',
+    'installment_amount',
+    'started_at',
+    'note',
+];
+
+/**
+ * Menampilkan error server yang belum dirender oleh Field, mis. key
+ * `idempotency` atau pesan global lain.
+ */
+function UnseenErrors({
+    errors,
+    seen,
+}: {
+    errors: FormErrors;
+    seen: string[];
+}) {
+    const rest = Object.entries(errors).filter(([key]) => !seen.includes(key));
+
+    if (rest.length === 0) return null;
+
+    return (
+        <div
+            className="mb-3 space-y-1 rounded-2xl border px-4 py-3 text-xs"
+            style={{
+                borderColor: 'color-mix(in srgb, var(--bad) 35%, transparent)',
+                background: 'var(--bad-bg)',
+                color: 'var(--bad)',
+            }}
+            role="alert"
+        >
+            {rest.map(([key, error]) => (
+                <p key={key}>{error}</p>
+            ))}
+        </div>
+    );
+}
 
 const statusChip = (status: string) => {
     switch (status) {
@@ -75,6 +121,7 @@ export default function CashAdvancesIndex({
     const [cancelTarget, setCancelTarget] = useState<Advance | null>(null);
     const [cancelling, setCancelling] = useState(false);
     const [formOpen, setFormOpen] = useState(false);
+    const [editingAdvance, setEditingAdvance] = useState<Advance | null>(null);
     const [query, setQuery] = useState('');
     const [statusFilter, setStatusFilter] = useState('');
     const [methodFilter, setMethodFilter] = useState('');
@@ -196,16 +243,39 @@ export default function CashAdvancesIndex({
 
     const closeForm = () => {
         setFormOpen(false);
+        setEditingAdvance(null);
         form.reset();
     };
 
     const openCreate = () => {
+        setEditingAdvance(null);
         form.reset();
+        setFormOpen(true);
+    };
+
+    const openEdit = (advance: Advance) => {
+        setEditingAdvance(advance);
+        form.setData({
+            employee_id: String(advance.employee_id),
+            principal_amount: String(advance.principal),
+            installment_amount: String(advance.installment),
+            payment_method: advance.method,
+            started_at: advance.started_at,
+            note: advance.note ?? '',
+        });
         setFormOpen(true);
     };
 
     const submit = (event: FormEvent) => {
         event.preventDefault();
+
+        if (editingAdvance) {
+            form.put(route('cash-advances.update', editingAdvance.id), {
+                onSuccess: () => closeForm(),
+            });
+            return;
+        }
+
         form.post(route('cash-advances.store'), {
             onSuccess: () => {
                 form.reset('principal_amount', 'installment_amount', 'note');
@@ -411,18 +481,31 @@ export default function CashAdvancesIndex({
                                         </td>
                                         <td className="text-right">
                                             {advance.status === 'ACTIVE' && (
-                                                <button
-                                                    type="button"
-                                                    className="btn btn-ghost btn-xs"
-                                                    style={{
-                                                        color: 'var(--bad)',
-                                                    }}
-                                                    onClick={() =>
-                                                        setCancelTarget(advance)
-                                                    }
-                                                >
-                                                    Batalkan
-                                                </button>
+                                                <div className="flex items-center justify-end gap-1">
+                                                    <button
+                                                        type="button"
+                                                        className="btn btn-ghost btn-xs"
+                                                        onClick={() =>
+                                                            openEdit(advance)
+                                                        }
+                                                    >
+                                                        Ubah
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        className="btn btn-ghost btn-xs"
+                                                        style={{
+                                                            color: 'var(--bad)',
+                                                        }}
+                                                        onClick={() =>
+                                                            setCancelTarget(
+                                                                advance,
+                                                            )
+                                                        }
+                                                    >
+                                                        Batalkan
+                                                    </button>
+                                                </div>
                                             )}
                                         </td>
                                     </tr>
@@ -457,14 +540,21 @@ export default function CashAdvancesIndex({
 
             <FormDialog
                 open={formOpen}
-                title="Tambah Kasbon"
-                description="Potongan otomatis dihitung saat payroll."
-                submitLabel="Simpan Kasbon"
+                title={editingAdvance ? 'Ubah Kasbon' : 'Tambah Kasbon'}
+                description={
+                    editingAdvance
+                        ? 'Hanya cicilan dan catatan yang dapat diubah pada kasbon aktif.'
+                        : 'Potongan otomatis dihitung saat payroll.'
+                }
+                submitLabel={
+                    editingAdvance ? 'Simpan Perubahan' : 'Simpan Kasbon'
+                }
                 processing={form.processing}
                 size="md"
                 onClose={closeForm}
                 onSubmit={submit}
             >
+                <UnseenErrors errors={form.errors} seen={ADVANCE_FIELDS} />
                 <div className="grid gap-3 sm:grid-cols-2">
                     <Field
                         label="Pegawai"
@@ -475,6 +565,7 @@ export default function CashAdvancesIndex({
                         <select
                             id="employee_id"
                             className="select"
+                            disabled={!!editingAdvance}
                             value={form.data.employee_id}
                             aria-invalid={!!form.errors.employee_id}
                             aria-describedby={
@@ -505,6 +596,7 @@ export default function CashAdvancesIndex({
                             id="principal_amount"
                             type="number"
                             className="input num"
+                            disabled={!!editingAdvance}
                             value={form.data.principal_amount}
                             aria-invalid={!!form.errors.principal_amount}
                             aria-describedby={
@@ -527,6 +619,7 @@ export default function CashAdvancesIndex({
                         <select
                             id="payment_method"
                             className="select"
+                            disabled={!!editingAdvance}
                             value={form.data.payment_method}
                             aria-invalid={!!form.errors.payment_method}
                             aria-describedby={
@@ -574,24 +667,18 @@ export default function CashAdvancesIndex({
 
                     <Field
                         label="Tanggal mulai"
-                        htmlFor="started_at"
                         error={form.errors.started_at}
                         className="sm:col-span-2"
                     >
-                        <input
-                            id="started_at"
-                            type="date"
-                            className="input"
+                        <DatePicker
+                            label="Tanggal mulai kasbon"
                             value={form.data.started_at}
-                            aria-invalid={!!form.errors.started_at}
-                            aria-describedby={
-                                form.errors.started_at
-                                    ? 'started_at-error'
-                                    : undefined
+                            onChange={(value) =>
+                                form.setData('started_at', value)
                             }
-                            onChange={(e) =>
-                                form.setData('started_at', e.target.value)
-                            }
+                            disabled={!!editingAdvance}
+                            fullWidth
+                            showLabel={false}
                         />
                     </Field>
 

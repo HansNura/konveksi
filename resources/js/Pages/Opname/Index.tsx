@@ -1,6 +1,7 @@
 import ChartBars from '@/Components/ui/ChartBars';
 import ConfirmDialog from '@/Components/ui/ConfirmDialog';
 import CountUp from '@/Components/ui/CountUp';
+import DatePicker from '@/Components/ui/DatePicker';
 import EmptyState from '@/Components/ui/EmptyState';
 import Field from '@/Components/ui/Field';
 import FilterBar, {
@@ -36,6 +37,7 @@ type Item = {
     name: string;
     sku: string;
     base_unit: string;
+    warehouse_ids: number[];
     stocks: { warehouse_id: number; qty: number }[];
     reorder_point: number;
 };
@@ -86,8 +88,9 @@ export default function OpnameIndex({
     const [physical, setPhysical] = useState<Record<number, string>>({});
     const [reasons, setReasons] = useState<Record<number, string>>({});
     const [date, setDate] = useState(today());
-    const [submitError, setSubmitError] = useState<string | null>(null);
+    const [submitErrors, setSubmitErrors] = useState<string[]>([]);
     const [opnameOpen, setOpnameOpen] = useState(false);
+    const [submitting, setSubmitting] = useState(false);
     const [rejectTarget, setRejectTarget] = useState<Opname | null>(null);
     const [rejectionNotes, setRejectionNotes] = useState('');
     const [rejectError, setRejectError] = useState(false);
@@ -217,11 +220,26 @@ export default function OpnameIndex({
         item.stocks.find((stock) => stock.warehouse_id === Number(warehouseId))
             ?.qty ?? 0;
 
+    const warehouseItems = useMemo(
+        () =>
+            items.filter((item) =>
+                item.warehouse_ids.includes(Number(warehouseId)),
+            ),
+        [items, warehouseId],
+    );
+
+    const changeWarehouse = (value: string) => {
+        setWarehouseId(value);
+        setPhysical({});
+        setReasons({});
+        setSubmitErrors([]);
+    };
+
     const closeOpnameForm = () => {
         setOpnameOpen(false);
         setPhysical({});
         setReasons({});
-        setSubmitError(null);
+        setSubmitErrors([]);
         setDate(today());
     };
 
@@ -236,11 +254,34 @@ export default function OpnameIndex({
             }));
 
         if (rows.length === 0) {
-            setSubmitError('Isi minimal satu stok fisik.');
+            setSubmitErrors(['Isi minimal satu stok fisik.']);
             return;
         }
 
-        setSubmitError(null);
+        if (showSystemStock) {
+            const missingReason = rows.find((row) => {
+                const item = items.find(
+                    (candidate) => candidate.id === row.item_id,
+                );
+
+                return (
+                    item &&
+                    Math.abs(Number(row.physical_stock_qty) - stockFor(item)) >
+                        0.001 &&
+                    !row.reason
+                );
+            });
+
+            if (missingReason) {
+                setSubmitErrors([
+                    'Setiap baris dengan selisih wajib memilih alasan.',
+                ]);
+                return;
+            }
+        }
+
+        setSubmitErrors([]);
+        setSubmitting(true);
 
         router.post(
             route('opname.store'),
@@ -251,6 +292,21 @@ export default function OpnameIndex({
             },
             {
                 onSuccess: () => closeOpnameForm(),
+                onError: (errors) => {
+                    // Semua pesan server ditampilkan, termasuk `idempotency`
+                    // dan error baris (`items.0.reason`, dst.).
+                    const messages = Object.values(errors)
+                        .flatMap((message) => String(message).split('\n'))
+                        .map((message) => message.trim())
+                        .filter(Boolean);
+
+                    setSubmitErrors(
+                        messages.length > 0
+                            ? messages
+                            : ['Opname gagal disimpan. Periksa kembali isian.'],
+                    );
+                },
+                onFinish: () => setSubmitting(false),
             },
         );
     };
@@ -529,6 +585,7 @@ export default function OpnameIndex({
                     size="xl"
                     onClose={closeOpnameForm}
                     onSubmit={submit}
+                    processing={submitting}
                 >
                     <div className="grid gap-3 sm:grid-cols-2">
                         <Field label="Gudang" htmlFor="opname-warehouse">
@@ -536,10 +593,9 @@ export default function OpnameIndex({
                                 id="opname-warehouse"
                                 className="select"
                                 value={warehouseId}
-                                onChange={(e) => {
-                                    setWarehouseId(e.target.value);
-                                    setPhysical({});
-                                }}
+                                onChange={(e) =>
+                                    changeWarehouse(e.target.value)
+                                }
                             >
                                 {warehouses.map((warehouse) => (
                                     <option
@@ -552,25 +608,32 @@ export default function OpnameIndex({
                             </select>
                         </Field>
 
-                        <Field label="Tanggal opname" htmlFor="opname-date">
-                            <input
-                                id="opname-date"
-                                type="date"
-                                className="input"
+                        <Field label="Tanggal opname">
+                            <DatePicker
+                                label="Tanggal opname"
                                 value={date}
-                                onChange={(e) => setDate(e.target.value)}
+                                onChange={setDate}
+                                fullWidth
+                                showLabel={false}
                             />
                         </Field>
                     </div>
 
-                    {submitError && (
-                        <p
-                            className="mt-3 text-xs font-medium"
-                            style={{ color: 'var(--bad)' }}
+                    {submitErrors.length > 0 && (
+                        <div
+                            className="mt-3 space-y-1 rounded-2xl border px-4 py-3 text-xs font-medium"
+                            style={{
+                                borderColor:
+                                    'color-mix(in srgb, var(--bad) 35%, transparent)',
+                                background: 'var(--bad-bg)',
+                                color: 'var(--bad)',
+                            }}
                             role="alert"
                         >
-                            {submitError}
-                        </p>
+                            {submitErrors.map((message, index) => (
+                                <p key={index}>{message}</p>
+                            ))}
+                        </div>
                     )}
 
                     <div className="mt-4">
@@ -604,7 +667,7 @@ export default function OpnameIndex({
                                             </tr>
                                         </thead>
                                         <tbody>
-                                            {items.map((item) => (
+                                            {warehouseItems.map((item) => (
                                                 <tr key={item.id}>
                                                     <td className="num t-muted whitespace-nowrap">
                                                         {item.sku}

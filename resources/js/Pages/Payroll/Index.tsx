@@ -1,5 +1,6 @@
 import ChartLine from '@/Components/ui/ChartLine';
 import CountUp from '@/Components/ui/CountUp';
+import DatePicker from '@/Components/ui/DatePicker';
 import EmptyState from '@/Components/ui/EmptyState';
 import Field from '@/Components/ui/Field';
 import FilterBar, {
@@ -40,6 +41,42 @@ type Row = {
     net: number;
     status: string;
 };
+
+type FormErrors = Record<string, string | undefined>;
+
+const GENERATE_FIELDS = ['period_start', 'period_end'];
+
+/**
+ * Menampilkan error server yang belum dirender oleh Field, mis. key
+ * `idempotency` atau pesan global lain.
+ */
+function UnseenErrors({
+    errors,
+    seen,
+}: {
+    errors: FormErrors;
+    seen: string[];
+}) {
+    const rest = Object.entries(errors).filter(([key]) => !seen.includes(key));
+
+    if (rest.length === 0) return null;
+
+    return (
+        <div
+            className="mt-3 space-y-1 rounded-2xl border px-4 py-3 text-xs"
+            style={{
+                borderColor: 'color-mix(in srgb, var(--bad) 35%, transparent)',
+                background: 'var(--bad-bg)',
+                color: 'var(--bad)',
+            }}
+            role="alert"
+        >
+            {rest.map(([key, error]) => (
+                <p key={key}>{error}</p>
+            ))}
+        </div>
+    );
+}
 
 export default function PayrollIndex({
     payrolls,
@@ -506,51 +543,34 @@ export default function PayrollIndex({
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <Field
                             label="Periode mulai"
-                            htmlFor="payroll-period-start"
                             error={form.errors.period_start}
                         >
-                            <input
-                                id="payroll-period-start"
-                                type="date"
-                                className="input"
+                            <DatePicker
+                                label="Periode mulai"
                                 value={form.data.period_start}
-                                onChange={(event) =>
-                                    form.setData(
-                                        'period_start',
-                                        event.target.value,
-                                    )
+                                onChange={(value) =>
+                                    form.setData('period_start', value)
                                 }
+                                fullWidth
+                                showLabel={false}
                             />
                         </Field>
                         <Field
                             label="Periode selesai"
-                            htmlFor="payroll-period-end"
                             error={form.errors.period_end}
                         >
-                            <input
-                                id="payroll-period-end"
-                                type="date"
-                                className="input"
+                            <DatePicker
+                                label="Periode selesai"
                                 value={form.data.period_end}
-                                onChange={(event) =>
-                                    form.setData(
-                                        'period_end',
-                                        event.target.value,
-                                    )
+                                onChange={(value) =>
+                                    form.setData('period_end', value)
                                 }
+                                fullWidth
+                                showLabel={false}
                             />
                         </Field>
                     </div>
-                    {Object.entries(form.errors).map(([key, error]) => (
-                        <p
-                            key={key}
-                            className="mt-3 text-xs"
-                            style={{ color: 'var(--bad)' }}
-                            role="alert"
-                        >
-                            {error}
-                        </p>
-                    ))}
+                    <UnseenErrors errors={form.errors} seen={GENERATE_FIELDS} />
                 </FormDialog>
             )}
         </AuthenticatedLayout>

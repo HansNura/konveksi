@@ -1,5 +1,6 @@
 import ChartBars from '@/Components/ui/ChartBars';
 import CountUp from '@/Components/ui/CountUp';
+import DatePicker from '@/Components/ui/DatePicker';
 import EmptyState from '@/Components/ui/EmptyState';
 import Field from '@/Components/ui/Field';
 import FilterBar, {
@@ -34,6 +35,52 @@ type Rate = {
     is_active: boolean;
 };
 type Item = { id: number; sku: string; name: string };
+
+type FormErrors = Record<string, string | undefined>;
+
+// `is_active` sengaja tidak didaftarkan agar errornya tampil di banner
+// (checkbox hanya punya aria-invalid, tanpa slot pesan).
+const RATE_FIELDS = [
+    'name',
+    'operation',
+    'item_id',
+    'size',
+    'effective_date',
+    'rate_per_pcs',
+    'reject_deduction_rate',
+];
+
+/**
+ * Menampilkan error server yang belum dirender oleh Field, mis. key
+ * `idempotency` atau pesan global lain.
+ */
+function UnseenErrors({
+    errors,
+    seen,
+}: {
+    errors: FormErrors;
+    seen: string[];
+}) {
+    const rest = Object.entries(errors).filter(([key]) => !seen.includes(key));
+
+    if (rest.length === 0) return null;
+
+    return (
+        <div
+            className="mb-3 space-y-1 rounded-2xl border px-4 py-3 text-xs"
+            style={{
+                borderColor: 'color-mix(in srgb, var(--bad) 35%, transparent)',
+                background: 'var(--bad-bg)',
+                color: 'var(--bad)',
+            }}
+            role="alert"
+        >
+            {rest.map(([key, error]) => (
+                <p key={key}>{error}</p>
+            ))}
+        </div>
+    );
+}
 
 export default function PieceRatesIndex({
     rates,
@@ -451,6 +498,7 @@ export default function PieceRatesIndex({
                     onClose={closeForm}
                     onSubmit={submit}
                 >
+                    <UnseenErrors errors={form.errors} seen={RATE_FIELDS} />
                     <div className="grid gap-3 sm:grid-cols-2">
                         <Field
                             label="Nama Tarif"
@@ -556,26 +604,16 @@ export default function PieceRatesIndex({
 
                         <Field
                             label="Efektif"
-                            htmlFor="rate-effective-date"
                             error={form.errors.effective_date}
                         >
-                            <input
-                                id="rate-effective-date"
-                                type="date"
-                                className="input"
+                            <DatePicker
+                                label="Tanggal efektif tarif"
                                 value={form.data.effective_date}
-                                aria-invalid={!!form.errors.effective_date}
-                                aria-describedby={
-                                    form.errors.effective_date
-                                        ? 'rate-effective-date-error'
-                                        : undefined
+                                onChange={(value) =>
+                                    form.setData('effective_date', value)
                                 }
-                                onChange={(e) =>
-                                    form.setData(
-                                        'effective_date',
-                                        e.target.value,
-                                    )
-                                }
+                                fullWidth
+                                showLabel={false}
                             />
                         </Field>
 
@@ -628,6 +666,19 @@ export default function PieceRatesIndex({
                                 }
                             />
                         </Field>
+
+                        <label className="t-body flex items-center gap-2 px-1 text-xs sm:col-span-2">
+                            <input
+                                type="checkbox"
+                                checked={form.data.is_active}
+                                aria-invalid={!!form.errors.is_active}
+                                onChange={(e) =>
+                                    form.setData('is_active', e.target.checked)
+                                }
+                            />
+                            Tarif aktif (hanya tarif aktif dipakai payroll
+                            borongan)
+                        </label>
                     </div>
                 </FormDialog>
             )}

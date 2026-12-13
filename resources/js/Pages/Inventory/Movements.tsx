@@ -32,12 +32,15 @@ type Category = { id: number; code: string; name: string };
 type LedgerRow = {
     id: number;
     item: string;
+    sku?: string | null;
     category?: string;
     warehouse: string;
     type: string;
     reference: string;
     qty_in: number;
     qty_out: number;
+    balance_after?: number | null;
+    notes?: string | null;
     created_at: string;
 };
 
@@ -469,6 +472,107 @@ export default function InventoryMovements({
                 onConfirm={submitVoid}
                 onClose={closeVoid}
             >
+                {voidRow && (
+                    <div className="subcard mb-3 p-3">
+                        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                            <p className="t-strong text-xs font-semibold">
+                                Ringkasan transaksi
+                            </p>
+                            <span className="chip chip-neutral">
+                                {ledgerTypeLabels[voidRow.type] ?? voidRow.type}
+                            </span>
+                        </div>
+
+                        <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-[11px] sm:grid-cols-3">
+                            <div className="min-w-0">
+                                <dt className="t-muted">SKU</dt>
+                                <dd className="num t-strong truncate font-mono font-semibold">
+                                    {voidRow.sku ?? '—'}
+                                </dd>
+                            </div>
+                            <div className="col-span-2 min-w-0">
+                                <dt className="t-muted">Barang</dt>
+                                <dd className="t-strong truncate font-semibold">
+                                    {voidRow.item}
+                                </dd>
+                            </div>
+                            <div className="min-w-0">
+                                <dt className="t-muted">Gudang</dt>
+                                <dd className="truncate">
+                                    {voidRow.warehouse}
+                                </dd>
+                            </div>
+                            <div className="min-w-0">
+                                <dt className="t-muted">Referensi</dt>
+                                <dd className="num truncate font-mono">
+                                    {voidRow.reference}
+                                </dd>
+                            </div>
+                            <div className="min-w-0">
+                                <dt className="t-muted">Waktu</dt>
+                                <dd className="num truncate">
+                                    {voidRow.created_at}
+                                </dd>
+                            </div>
+                        </dl>
+
+                        <div className="mt-2 grid grid-cols-3 gap-2">
+                            <div
+                                className="rounded-xl border p-2 text-center"
+                                style={{ borderColor: 'var(--border)' }}
+                            >
+                                <p className="t-muted text-[10px] font-semibold uppercase">
+                                    Masuk
+                                </p>
+                                <p
+                                    className="num text-sm font-bold"
+                                    style={{ color: 'var(--ok)' }}
+                                >
+                                    {voidRow.qty_in > 0
+                                        ? number(voidRow.qty_in)
+                                        : '—'}
+                                </p>
+                            </div>
+                            <div
+                                className="rounded-xl border p-2 text-center"
+                                style={{ borderColor: 'var(--border)' }}
+                            >
+                                <p className="t-muted text-[10px] font-semibold uppercase">
+                                    Keluar
+                                </p>
+                                <p
+                                    className="num text-sm font-bold"
+                                    style={{ color: 'var(--bad)' }}
+                                >
+                                    {voidRow.qty_out > 0
+                                        ? number(voidRow.qty_out)
+                                        : '—'}
+                                </p>
+                            </div>
+                            <div
+                                className="rounded-xl border p-2 text-center"
+                                style={{ borderColor: 'var(--border)' }}
+                            >
+                                <p className="t-muted text-[10px] font-semibold uppercase">
+                                    Saldo
+                                </p>
+                                <p className="num t-strong text-sm font-bold">
+                                    {voidRow.balance_after === null ||
+                                    voidRow.balance_after === undefined
+                                        ? '—'
+                                        : number(voidRow.balance_after)}
+                                </p>
+                            </div>
+                        </div>
+
+                        {voidRow.notes && (
+                            <p className="t-muted mt-2 text-[11px]">
+                                Catatan: {voidRow.notes}
+                            </p>
+                        )}
+                    </div>
+                )}
+
                 <Field
                     label="Alasan void"
                     htmlFor="void-reason"

@@ -1,6 +1,7 @@
 import ChartBars from '@/Components/ui/ChartBars';
 import ConfirmDialog from '@/Components/ui/ConfirmDialog';
 import CountUp from '@/Components/ui/CountUp';
+import DatePicker from '@/Components/ui/DatePicker';
 import EmptyState from '@/Components/ui/EmptyState';
 import Field from '@/Components/ui/Field';
 import FilterBar, {
@@ -37,11 +38,27 @@ type Delivery = {
     items: { name?: string; sku?: string; size?: string; qty: number }[];
 };
 
+type FormErrors = Record<string, string | undefined>;
+
+/** Field yang errornya sudah tampil inline di dalam form. */
+const INLINE_ERROR_FIELDS = ['delivery_date', 'driver_name', 'notes'];
+
+/**
+ * Error server yang belum terlihat, mis. `idempotency`, `items.0.qty`,
+ * atau pesan global lain.
+ */
+function unseenErrors(errors: FormErrors) {
+    return Object.entries(errors).filter(
+        ([key]) => !INLINE_ERROR_FIELDS.includes(key),
+    );
+}
+
 const deliveryStatus: Record<string, { label: string; className: string }> = {
     PREPARED: { label: 'Disiapkan', className: 'chip chip-neutral' },
     IN_TRANSIT: { label: 'Dalam perjalanan', className: 'chip chip-warn' },
     DELIVERED: { label: 'Terkirim', className: 'chip chip-ok' },
     RETURNED: { label: 'Diretur', className: 'chip chip-bad' },
+    CANCELLED: { label: 'Dibatalkan', className: 'chip chip-neutral' },
 };
 
 const statusTransitions: Record<string, string[]> = {
@@ -72,6 +89,13 @@ export default function DeliveryIndex({
     canManage: boolean;
 }) {
     const [cancelTarget, setCancelTarget] = useState<Delivery | null>(null);
+    const [statusTarget, setStatusTarget] = useState<{
+        delivery: Delivery;
+        status: string;
+    } | null>(null);
+    const [statusReason, setStatusReason] = useState('');
+    const [statusProcessing, setStatusProcessing] = useState(false);
+    const [statusError, setStatusError] = useState<string | null>(null);
     const [deliveryOpen, setDeliveryOpen] = useState(false);
     const [query, setQuery] = useState('');
     const [statusFilter, setStatusFilter] = useState('');
@@ -204,6 +228,7 @@ export default function DeliveryIndex({
         expedition_name: '',
         vehicle_plate_number: '',
         driver_name: '',
+        notes: '',
         items: [{ item_id: '', size: 'M', qty: '' }],
     });
 
@@ -226,6 +251,45 @@ export default function DeliveryIndex({
         if (!cancelTarget) return;
         router.post(route('delivery.cancel', cancelTarget.id));
         setCancelTarget(null);
+    };
+
+    const openStatusTransition = (delivery: Delivery, status: string) => {
+        setStatusTarget({ delivery, status });
+        setStatusReason('');
+        setStatusError(null);
+    };
+
+    const confirmStatusTransition = () => {
+        if (!statusTarget) return;
+
+        if (statusTarget.status === 'RETURNED' && !statusReason.trim()) {
+            setStatusError('Alasan retur wajib diisi.');
+            return;
+        }
+
+        setStatusProcessing(true);
+        setStatusError(null);
+        router.post(
+            route('delivery.status', statusTarget.delivery.id),
+            {
+                status: statusTarget.status,
+                reason: statusReason,
+            },
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    setStatusTarget(null);
+                    setStatusReason('');
+                },
+                onError: (errors) =>
+                    setStatusError(
+                        errors.reason ??
+                            errors.status ??
+                            'Status pengiriman gagal diperbarui.',
+                    ),
+                onFinish: () => setStatusProcessing(false),
+            },
+        );
     };
 
     return (
@@ -403,12 +467,9 @@ export default function DeliveryIndex({
                                             className="btn btn-soft btn-xs"
                                             aria-label={`${transitionLabel[target] ?? target} surat jalan ${delivery.number}`}
                                             onClick={() =>
-                                                router.post(
-                                                    route(
-                                                        'delivery.status',
-                                                        delivery.id,
-                                                    ),
-                                                    { status: target },
+                                                openStatusTransition(
+                                                    delivery,
+                                                    target,
                                                 )
                                             }
                                         >
@@ -513,19 +574,18 @@ export default function DeliveryIndex({
                             </select>
                         </Field>
 
-                        <Field label="Tanggal kirim" htmlFor="delivery_date">
-                            <input
-                                id="delivery_date"
-                                name="delivery_date"
-                                type="date"
-                                className="input"
+                        <Field
+                            label="Tanggal kirim"
+                            error={form.errors.delivery_date}
+                        >
+                            <DatePicker
+                                label="Tanggal kirim"
                                 value={form.data.delivery_date}
-                                onChange={(e) =>
-                                    form.setData(
-                                        'delivery_date',
-                                        e.target.value,
-                                    )
+                                onChange={(value) =>
+                                    form.setData('delivery_date', value)
                                 }
+                                fullWidth
+                                showLabel={false}
                             />
                         </Field>
 
@@ -564,6 +624,21 @@ export default function DeliveryIndex({
                         </Field>
 
                         <Field
+                            label="Nama Pengemudi"
+                            htmlFor="driver_name"
+                            error={form.errors.driver_name}
+                        >
+                            <input
+                                id="driver_name"
+                                className="input"
+                                value={form.data.driver_name}
+                                onChange={(e) =>
+                                    form.setData('driver_name', e.target.value)
+                                }
+                            />
+                        </Field>
+
+                        <Field
                             label="No. polisi"
                             htmlFor="vehicle_plate_number"
                         >
@@ -577,6 +652,23 @@ export default function DeliveryIndex({
                                         'vehicle_plate_number',
                                         e.target.value,
                                     )
+                                }
+                            />
+                        </Field>
+
+                        <Field
+                            label="Catatan"
+                            htmlFor="delivery_notes"
+                            error={form.errors.notes}
+                            className="sm:col-span-2"
+                        >
+                            <textarea
+                                id="delivery_notes"
+                                rows={2}
+                                className="input"
+                                value={form.data.notes}
+                                onChange={(e) =>
+                                    form.setData('notes', e.target.value)
                                 }
                             />
                         </Field>
@@ -695,25 +787,88 @@ export default function DeliveryIndex({
                         </button>
                     </div>
 
-                    {Object.entries(form.errors).length > 0 && (
+                    {unseenErrors(form.errors).length > 0 && (
                         <div
-                            className="mt-3 space-y-1"
+                            className="mt-3 space-y-1 rounded-2xl border px-4 py-3 text-xs"
+                            style={{
+                                borderColor:
+                                    'color-mix(in srgb, var(--bad) 35%, transparent)',
+                                background: 'var(--bad-bg)',
+                                color: 'var(--bad)',
+                            }}
                             role="alert"
                             aria-live="polite"
                         >
-                            {Object.entries(form.errors).map(([key, error]) => (
-                                <p
-                                    key={key}
-                                    className="text-xs"
-                                    style={{ color: 'var(--bad)' }}
-                                >
-                                    {error}
-                                </p>
+                            {unseenErrors(form.errors).map(([key, error]) => (
+                                <p key={key}>{error}</p>
                             ))}
                         </div>
                     )}
                 </FormDialog>
             )}
+
+            <ConfirmDialog
+                open={statusTarget !== null}
+                title={
+                    statusTarget?.status === 'RETURNED'
+                        ? 'Retur surat jalan?'
+                        : `${transitionLabel[statusTarget?.status ?? ''] ?? 'Ubah status'} surat jalan?`
+                }
+                description={
+                    statusTarget
+                        ? statusTarget.status === 'RETURNED'
+                            ? `Stok ${statusTarget.delivery.items.reduce(
+                                  (total, item) => total + item.qty,
+                                  0,
+                              )} unit akan dikembalikan ke gudang. Isi alasan retur.`
+                            : `${statusTarget.delivery.number} → ${deliveryStatus[statusTarget.status]?.label ?? statusTarget.status}.`
+                        : undefined
+                }
+                confirmLabel={
+                    statusTarget?.status === 'RETURNED'
+                        ? 'Retur & kembalikan stok'
+                        : 'Ubah status'
+                }
+                tone={
+                    statusTarget?.status === 'RETURNED' ? 'danger' : 'default'
+                }
+                processing={statusProcessing}
+                onConfirm={confirmStatusTransition}
+                onClose={() => {
+                    if (!statusProcessing) {
+                        setStatusTarget(null);
+                        setStatusError(null);
+                    }
+                }}
+            >
+                {statusTarget?.status === 'RETURNED' && (
+                    <Field
+                        label="Alasan retur"
+                        htmlFor="delivery-status-reason"
+                        error={statusError ?? undefined}
+                    >
+                        <textarea
+                            id="delivery-status-reason"
+                            rows={3}
+                            className="input"
+                            value={statusReason}
+                            onChange={(event) =>
+                                setStatusReason(event.target.value)
+                            }
+                            placeholder="Alasan barang diretur, mis. alamat salah atau barang cacat."
+                        />
+                    </Field>
+                )}
+                {statusTarget?.status !== 'RETURNED' && statusError && (
+                    <p
+                        className="text-xs"
+                        style={{ color: 'var(--bad)' }}
+                        role="alert"
+                    >
+                        {statusError}
+                    </p>
+                )}
+            </ConfirmDialog>
 
             <ConfirmDialog
                 open={cancelTarget !== null}
