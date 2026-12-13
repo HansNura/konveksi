@@ -2,9 +2,17 @@ import InputError from '@/Components/InputError';
 import InputLabel from '@/Components/InputLabel';
 import PrimaryButton from '@/Components/PrimaryButton';
 import TextInput from '@/Components/TextInput';
+import FormErrorSummary from '@/Components/ui/FormErrorSummary';
 import { Transition } from '@headlessui/react';
 import { useForm } from '@inertiajs/react';
 import { FormEventHandler, useRef } from 'react';
+
+/** Mengikuti aturan server: Password::min(8)->mixedCase()->numbers(). */
+const passwordRules = [
+    'Minimal 8 karakter.',
+    'Gabungan huruf besar dan huruf kecil.',
+    'Mengandung minimal satu angka.',
+];
 
 export default function UpdatePasswordForm({
     className = '',
@@ -55,16 +63,29 @@ export default function UpdatePasswordForm({
                     Ubah kata sandi
                 </h2>
                 <p className="t-muted mt-0.5 text-xs">
-                    Gunakan sandi panjang dan acak agar akun tetap aman.
+                    Sandi baru langsung berlaku untuk login berikutnya. Sesi di
+                    perangkat ini tetap aktif.
                 </p>
             </header>
 
-            <form onSubmit={updatePassword} className="mt-5 space-y-4">
+            <form onSubmit={updatePassword} className="mt-4 space-y-4">
+                <FormErrorSummary
+                    errors={errors}
+                    title="Kata sandi belum dapat diubah"
+                    description="Periksa sandi saat ini dan syarat sandi baru di bawah."
+                />
+
                 <div>
-                    <InputLabel
-                        htmlFor="current_password"
-                        value="Kata sandi saat ini"
-                    />
+                    <InputLabel htmlFor="current_password">
+                        Kata sandi saat ini{' '}
+                        <span
+                            className="text-[var(--brand)]"
+                            aria-hidden="true"
+                        >
+                            *
+                        </span>
+                        <span className="sr-only">(wajib diisi)</span>
+                    </InputLabel>
                     <TextInput
                         id="current_password"
                         ref={currentPasswordInput}
@@ -75,15 +96,40 @@ export default function UpdatePasswordForm({
                         type="password"
                         className="mt-1"
                         autoComplete="current-password"
+                        disabled={processing}
+                        aria-required="true"
+                        aria-invalid={!!errors.current_password}
+                        aria-describedby={
+                            errors.current_password
+                                ? 'current-password-error current-password-help'
+                                : 'current-password-help'
+                        }
                     />
+                    <p
+                        id="current-password-help"
+                        className="t-muted mt-1 text-[11px]"
+                    >
+                        Dipakai untuk memastikan perubahan benar-benar dari
+                        Anda.
+                    </p>
                     <InputError
+                        id="current-password-error"
                         message={errors.current_password}
-                        className="mt-2"
+                        className="mt-1"
                     />
                 </div>
 
                 <div>
-                    <InputLabel htmlFor="password" value="Kata sandi baru" />
+                    <InputLabel htmlFor="password">
+                        Kata sandi baru{' '}
+                        <span
+                            className="text-[var(--brand)]"
+                            aria-hidden="true"
+                        >
+                            *
+                        </span>
+                        <span className="sr-only">(wajib diisi)</span>
+                    </InputLabel>
                     <TextInput
                         id="password"
                         ref={passwordInput}
@@ -92,15 +138,44 @@ export default function UpdatePasswordForm({
                         type="password"
                         className="mt-1"
                         autoComplete="new-password"
+                        disabled={processing}
+                        aria-required="true"
+                        aria-invalid={!!errors.password}
+                        aria-describedby={
+                            errors.password
+                                ? 'password-error password-rules'
+                                : 'password-rules'
+                        }
                     />
-                    <InputError message={errors.password} className="mt-2" />
+                    <ul
+                        id="password-rules"
+                        className="t-muted mt-1 space-y-0.5 text-[11px]"
+                    >
+                        {passwordRules.map((rule) => (
+                            <li key={rule} className="flex gap-1.5">
+                                <span aria-hidden="true">•</span>
+                                <span>{rule}</span>
+                            </li>
+                        ))}
+                    </ul>
+                    <InputError
+                        id="password-error"
+                        message={errors.password}
+                        className="mt-1"
+                    />
                 </div>
 
                 <div>
-                    <InputLabel
-                        htmlFor="password_confirmation"
-                        value="Ulangi kata sandi baru"
-                    />
+                    <InputLabel htmlFor="password_confirmation">
+                        Ulangi kata sandi baru{' '}
+                        <span
+                            className="text-[var(--brand)]"
+                            aria-hidden="true"
+                        >
+                            *
+                        </span>
+                        <span className="sr-only">(wajib diisi)</span>
+                    </InputLabel>
                     <TextInput
                         id="password_confirmation"
                         value={data.password_confirmation}
@@ -110,15 +185,30 @@ export default function UpdatePasswordForm({
                         type="password"
                         className="mt-1"
                         autoComplete="new-password"
+                        disabled={processing}
+                        aria-required="true"
+                        aria-invalid={!!errors.password_confirmation}
+                        aria-describedby={
+                            errors.password_confirmation
+                                ? 'password-confirmation-error'
+                                : undefined
+                        }
                     />
                     <InputError
+                        id="password-confirmation-error"
                         message={errors.password_confirmation}
-                        className="mt-2"
+                        className="mt-1"
                     />
                 </div>
 
-                <div className="flex items-center gap-3">
-                    <PrimaryButton disabled={processing}>Simpan</PrimaryButton>
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                    <PrimaryButton
+                        className="min-h-[44px] w-full sm:w-auto"
+                        disabled={processing}
+                        aria-busy={processing}
+                    >
+                        {processing ? 'Menyimpan…' : 'Simpan kata sandi'}
+                    </PrimaryButton>
 
                     <Transition
                         show={recentlySuccessful}
@@ -128,7 +218,7 @@ export default function UpdatePasswordForm({
                         leaveTo="opacity-0"
                     >
                         <p className="chip chip-ok" role="status">
-                            Tersimpan
+                            Kata sandi diperbarui
                         </p>
                     </Transition>
                 </div>

@@ -1,4 +1,5 @@
 import InputError from '@/Components/InputError';
+import FormErrorSummary from '@/Components/ui/FormErrorSummary';
 import GuestLayout from '@/Layouts/GuestLayout';
 import { Head, Link, useForm } from '@inertiajs/react';
 import { FormEventHandler } from 'react';
@@ -36,10 +37,23 @@ export default function ForgotPassword({ status }: { status?: string }) {
                 </div>
             )}
 
-            <form onSubmit={submit} className="mt-6 space-y-4">
+            <form onSubmit={submit} className="mt-5 space-y-4" noValidate>
+                <FormErrorSummary
+                    errors={errors}
+                    title="Tautan reset belum bisa dikirim"
+                    description="Periksa kembali email akun Anda, lalu kirim ulang."
+                />
+
                 <div>
                     <label htmlFor="email" className="label">
-                        Email
+                        Email{' '}
+                        <span
+                            className="text-[var(--brand)]"
+                            aria-hidden="true"
+                        >
+                            *
+                        </span>
+                        <span className="sr-only">(wajib diisi)</span>
                     </label>
                     <input
                         id="email"
@@ -49,22 +63,31 @@ export default function ForgotPassword({ status }: { status?: string }) {
                         className="input"
                         autoComplete="username"
                         autoFocus
-                        required
+                        maxLength={255}
+                        disabled={processing}
+                        aria-required="true"
                         aria-invalid={!!errors.email}
                         aria-describedby={
-                            errors.email ? 'email-error' : undefined
+                            errors.email
+                                ? 'email-error email-help'
+                                : 'email-help'
                         }
                         onChange={(e) => setData('email', e.target.value)}
                     />
+                    <p id="email-help" className="t-muted mt-1 text-[11px]">
+                        Gunakan email yang terdaftar pada akun. Tautan berlaku
+                        60 menit dan hanya bisa dipakai sekali.
+                    </p>
                     <InputError id="email-error" message={errors.email} />
                 </div>
 
                 <button
                     type="submit"
-                    className="btn btn-ink w-full"
+                    className="btn btn-ink min-h-[44px] w-full"
                     disabled={processing}
+                    aria-busy={processing}
                 >
-                    Kirim tautan reset
+                    {processing ? 'Mengirim…' : 'Kirim tautan reset'}
                 </button>
             </form>
 

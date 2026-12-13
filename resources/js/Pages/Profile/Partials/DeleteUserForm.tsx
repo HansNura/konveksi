@@ -1,11 +1,11 @@
 import DangerButton from '@/Components/DangerButton';
 import InputError from '@/Components/InputError';
 import InputLabel from '@/Components/InputLabel';
-import Modal from '@/Components/Modal';
-import SecondaryButton from '@/Components/SecondaryButton';
 import TextInput from '@/Components/TextInput';
+import FormDialog from '@/Components/ui/FormDialog';
+import FormErrorSummary from '@/Components/ui/FormErrorSummary';
 import { useForm } from '@inertiajs/react';
-import { FormEventHandler, useRef, useState } from 'react';
+import { FormEvent, useRef, useState } from 'react';
 
 export default function DeleteUserForm({
     className = '',
@@ -13,6 +13,7 @@ export default function DeleteUserForm({
     className?: string;
 }) {
     const [confirmingUserDeletion, setConfirmingUserDeletion] = useState(false);
+    const [clientError, setClientError] = useState<string | null>(null);
     const passwordInput = useRef<HTMLInputElement>(null);
 
     const {
@@ -27,90 +28,136 @@ export default function DeleteUserForm({
         password: '',
     });
 
-    const confirmUserDeletion = () => {
+    const openDialog = () => {
+        setClientError(null);
+        clearErrors();
         setConfirmingUserDeletion(true);
     };
 
-    const deleteUser: FormEventHandler = (e) => {
-        e.preventDefault();
+    const closeDialog = () => {
+        setConfirmingUserDeletion(false);
+        setClientError(null);
+        clearErrors();
+        reset();
+    };
+
+    const deactivateAccount = (event: FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+
+        if (!data.password.trim()) {
+            setClientError(
+                'Masukkan kata sandi akun Anda sebelum menonaktifkan akun.',
+            );
+            passwordInput.current?.focus();
+
+            return;
+        }
+
+        setClientError(null);
 
         destroy(route('profile.destroy'), {
             preserveScroll: true,
-            onSuccess: () => closeModal(),
+            onSuccess: () => closeDialog(),
             onError: () => passwordInput.current?.focus(),
             onFinish: () => reset(),
         });
-    };
-
-    const closeModal = () => {
-        setConfirmingUserDeletion(false);
-        clearErrors();
-        reset();
     };
 
     return (
         <section className={className}>
             <header>
                 <h2 className="display t-strong text-base font-bold">
-                    Hapus akun
+                    Nonaktifkan akun
                 </h2>
                 <p className="t-muted mt-0.5 text-xs">
-                    Setelah dihapus, seluruh data akun tidak dapat dipulihkan.
+                    Akun dinonaktifkan, bukan dihapus. Riwayat presensi,
+                    payroll, dan jejak audit tetap tersimpan dan dapat
+                    diaktifkan kembali oleh admin.
                 </p>
             </header>
 
             <div className="mt-4">
-                <DangerButton onClick={confirmUserDeletion}>
-                    Hapus akun
+                <DangerButton
+                    className="min-h-[44px] w-full sm:w-auto"
+                    onClick={openDialog}
+                >
+                    Nonaktifkan akun
                 </DangerButton>
             </div>
 
-            <Modal show={confirmingUserDeletion} onClose={closeModal}>
-                <form onSubmit={deleteUser} className="p-6">
-                    <h2 className="display t-strong text-lg font-bold">
-                        Yakin ingin menghapus akun?
-                    </h2>
+            <FormDialog
+                open={confirmingUserDeletion}
+                size="sm"
+                title="Nonaktifkan akun?"
+                description="Anda akan langsung keluar dan tidak bisa masuk lagi sampai admin mengaktifkan akun ini."
+                submitLabel="Nonaktifkan akun"
+                processing={processing}
+                onClose={closeDialog}
+                onSubmit={deactivateAccount}
+                footerNote="Data akun tidak dihapus — presensi, payroll, dan audit tetap utuh."
+            >
+                <div className="space-y-3">
+                    <FormErrorSummary
+                        errors={{
+                            ...errors,
+                            ...(clientError ? { password: clientError } : {}),
+                        }}
+                        title="Akun belum bisa dinonaktifkan"
+                        description="Perbaiki isian di bawah, lalu tekan Nonaktifkan akun lagi."
+                    />
 
-                    <p className="t-muted mt-1 text-xs">
-                        Masukkan kata sandi untuk mengonfirmasi penghapusan
-                        permanen.
-                    </p>
-
-                    <div className="mt-5">
-                        <InputLabel
-                            htmlFor="password"
-                            value="Kata sandi"
-                            className="sr-only"
-                        />
+                    <div>
+                        <InputLabel htmlFor="deactivate-password">
+                            Kata sandi{' '}
+                            <span
+                                className="text-[var(--brand)]"
+                                aria-hidden="true"
+                            >
+                                *
+                            </span>
+                            <span className="sr-only">(wajib diisi)</span>
+                        </InputLabel>
                         <TextInput
-                            id="password"
+                            id="deactivate-password"
                             type="password"
                             name="password"
                             ref={passwordInput}
                             value={data.password}
-                            onChange={(e) =>
-                                setData('password', e.target.value)
-                            }
+                            onChange={(e) => {
+                                setData('password', e.target.value);
+                                setClientError(null);
+                            }}
                             className="mt-1"
                             isFocused
-                            placeholder="Kata sandi"
+                            autoComplete="current-password"
+                            placeholder="Kata sandi akun Anda"
+                            disabled={processing}
+                            aria-required="true"
+                            aria-invalid={!!(errors.password || clientError)}
+                            aria-describedby={
+                                errors.password || clientError
+                                    ? 'deactivate-password-error deactivate-password-help'
+                                    : 'deactivate-password-help'
+                            }
                         />
+                        <p
+                            id="deactivate-password-help"
+                            className="t-muted mt-1 text-[11px]"
+                        >
+                            Kata sandi hanya untuk konfirmasi. Setelah
+                            dinonaktifkan, admin dapat mengaktifkan akun kembali
+                            tanpa kehilangan riwayat.
+                        </p>
                         <InputError
-                            message={errors.password}
-                            className="mt-2"
+                            id="deactivate-password-error"
+                            message={
+                                clientError ?? errors.password ?? undefined
+                            }
+                            className="mt-1"
                         />
                     </div>
-
-                    <div className="mt-6 flex justify-end gap-2">
-                        <SecondaryButton onClick={closeModal}>
-                            Batal
-                        </SecondaryButton>
-                        <DangerButton disabled={processing}>
-                            Hapus akun
-                        </DangerButton>
-                    </div>
-                </form>
-            </Modal>
+                </div>
+            </FormDialog>
         </section>
     );
 }

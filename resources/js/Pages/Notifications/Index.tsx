@@ -2,6 +2,7 @@ import CountUp from '@/Components/ui/CountUp';
 import EmptyState from '@/Components/ui/EmptyState';
 import FilterBar, { FilterReset } from '@/Components/ui/FilterBar';
 import FilterCard, { type FilterChip } from '@/Components/ui/FilterCard';
+import FormErrorSummary from '@/Components/ui/FormErrorSummary';
 import KpiGrid from '@/Components/ui/KpiGrid';
 import PageHeader from '@/Components/ui/PageHeader';
 import StatCard from '@/Components/ui/StatCard';
@@ -15,10 +16,14 @@ import {
     Bell,
     BellRing,
     CheckCheck,
+    CheckCircle2,
     ExternalLink,
     MailOpen,
+    X,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
+
+type Feedback = { tone: 'ok' | 'bad'; text: string };
 
 type NotificationRow = {
     id: number;
@@ -36,6 +41,7 @@ export default function NotificationsIndex({
 }) {
     const [markingAll, setMarkingAll] = useState(false);
     const [markingId, setMarkingId] = useState<number | null>(null);
+    const [feedback, setFeedback] = useState<Feedback | null>(null);
     const [filter, setFilter] = useState<'all' | 'unread'>('all');
     const [query, setQuery] = useState('');
     const unread = notifications.filter(
@@ -91,14 +97,31 @@ export default function NotificationsIndex({
         setFilter('all');
     };
 
+    const firstError = (errors: Record<string, string>): string =>
+        Object.values(errors)[0] ??
+        'Tindakan gagal diproses. Muat ulang halaman lalu coba lagi.';
+
     const markAll = () => {
         router.post(
             route('notifications.read-all'),
             {},
             {
                 preserveScroll: true,
-                onStart: () => setMarkingAll(true),
+                onStart: () => {
+                    setMarkingAll(true);
+                    setFeedback(null);
+                },
                 onFinish: () => setMarkingAll(false),
+                onSuccess: () =>
+                    setFeedback({
+                        tone: 'ok',
+                        text: 'Semua notifikasi ditandai sudah dibaca.',
+                    }),
+                onError: (errors) =>
+                    setFeedback({
+                        tone: 'bad',
+                        text: `Notifikasi belum bisa ditandai: ${firstError(errors)}`,
+                    }),
             },
         );
     };
@@ -109,8 +132,21 @@ export default function NotificationsIndex({
             {},
             {
                 preserveScroll: true,
-                onStart: () => setMarkingId(notification.id),
+                onStart: () => {
+                    setMarkingId(notification.id);
+                    setFeedback(null);
+                },
                 onFinish: () => setMarkingId(null),
+                onSuccess: () =>
+                    setFeedback({
+                        tone: 'ok',
+                        text: `“${notification.title}” ditandai sudah dibaca.`,
+                    }),
+                onError: (errors) =>
+                    setFeedback({
+                        tone: 'bad',
+                        text: `Notifikasi “${notification.title}” belum bisa ditandai: ${firstError(errors)}`,
+                    }),
             },
         );
     };
@@ -143,16 +179,51 @@ export default function NotificationsIndex({
                         )}
                         <button
                             type="button"
-                            className="btn btn-soft btn-sm"
+                            className="btn btn-soft btn-sm min-h-[44px]"
                             disabled={markingAll || unread === 0}
                             onClick={markAll}
                         >
-                            <CheckCheck className="h-3.5 w-3.5" />
+                            <CheckCheck
+                                className="h-3.5 w-3.5"
+                                aria-hidden="true"
+                            />
                             Tandai semua dibaca
                         </button>
                     </>
                 }
             />
+
+            {feedback?.tone === 'bad' && (
+                <FormErrorSummary
+                    errors={[feedback.text]}
+                    title="Notifikasi belum diperbarui"
+                    description="Daftar di bawah masih memakai status sebelumnya."
+                />
+            )}
+
+            {feedback?.tone === 'ok' && (
+                <div
+                    className="flex items-start gap-2.5 rounded-2xl border border-[color-mix(in_srgb,var(--ok)_35%,transparent)] bg-[var(--ok-bg)] px-4 py-3 text-xs text-[var(--ok)]"
+                    role="status"
+                    aria-live="polite"
+                >
+                    <CheckCircle2
+                        className="mt-0.5 h-4 w-4 shrink-0"
+                        aria-hidden="true"
+                    />
+                    <p className="min-w-0 flex-1 font-medium">
+                        {feedback.text}
+                    </p>
+                    <button
+                        type="button"
+                        className="icon-btn -my-1 min-h-[44px] min-w-[44px] shrink-0"
+                        onClick={() => setFeedback(null)}
+                        aria-label="Tutup pemberitahuan hasil"
+                    >
+                        <X className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                </div>
+            )}
 
             <KpiGrid>
                 <StatCard
@@ -211,7 +282,7 @@ export default function NotificationsIndex({
                             type="button"
                             role="tab"
                             aria-selected={filter === 'all'}
-                            className={`tab ${filter === 'all' ? 'active' : ''}`}
+                            className={`tab min-h-[44px] ${filter === 'all' ? 'active' : ''}`}
                             onClick={() => setFilter('all')}
                         >
                             Semua
@@ -220,7 +291,7 @@ export default function NotificationsIndex({
                             type="button"
                             role="tab"
                             aria-selected={filter === 'unread'}
-                            className={`tab ${filter === 'unread' ? 'active' : ''}`}
+                            className={`tab min-h-[44px] ${filter === 'unread' ? 'active' : ''}`}
                             onClick={() => setFilter('unread')}
                         >
                             Belum dibaca
@@ -298,17 +369,20 @@ export default function NotificationsIndex({
                                     {notification.link_url && (
                                         <a
                                             href={notification.link_url}
-                                            className="btn btn-ghost btn-xs"
+                                            className="btn btn-ghost btn-sm min-h-[44px]"
                                             aria-label={`Buka ${notification.title}`}
                                         >
-                                            <ExternalLink className="h-3 w-3" />
+                                            <ExternalLink
+                                                className="h-3.5 w-3.5"
+                                                aria-hidden="true"
+                                            />
                                             Buka
                                         </a>
                                     )}
                                     {!notification.is_read && (
                                         <button
                                             type="button"
-                                            className="btn btn-soft btn-xs"
+                                            className="btn btn-soft btn-sm min-h-[44px]"
                                             disabled={
                                                 markingId === notification.id
                                             }
@@ -317,7 +391,9 @@ export default function NotificationsIndex({
                                                 markOne(notification)
                                             }
                                         >
-                                            Tandai
+                                            {markingId === notification.id
+                                                ? 'Memproses…'
+                                                : 'Tandai dibaca'}
                                         </button>
                                     )}
                                 </div>

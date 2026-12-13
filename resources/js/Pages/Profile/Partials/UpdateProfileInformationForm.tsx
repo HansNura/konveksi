@@ -2,6 +2,7 @@ import InputError from '@/Components/InputError';
 import InputLabel from '@/Components/InputLabel';
 import PrimaryButton from '@/Components/PrimaryButton';
 import TextInput from '@/Components/TextInput';
+import FormErrorSummary from '@/Components/ui/FormErrorSummary';
 import { Transition } from '@headlessui/react';
 import { Link, useForm, usePage } from '@inertiajs/react';
 import { FormEventHandler } from 'react';
@@ -25,7 +26,7 @@ export default function UpdateProfileInformation({
 
     const submit: FormEventHandler = (e) => {
         e.preventDefault();
-        patch(route('profile.update'));
+        patch(route('profile.update'), { preserveScroll: true });
     };
 
     return (
@@ -35,37 +36,81 @@ export default function UpdateProfileInformation({
                     Informasi profil
                 </h2>
                 <p className="t-muted mt-0.5 text-xs">
-                    Perbarui nama dan alamat email akun Anda.
+                    Nama dipakai pada presensi, approval, dan jejak audit. Email
+                    dipakai untuk masuk dan menerima notifikasi.
                 </p>
             </header>
 
-            <form onSubmit={submit} className="mt-5 space-y-4">
+            <form onSubmit={submit} className="mt-4 space-y-4">
+                <FormErrorSummary
+                    errors={errors}
+                    title="Informasi profil belum dapat disimpan"
+                    description="Perbaiki isian yang ditandai, lalu simpan lagi."
+                />
+
                 <div>
-                    <InputLabel htmlFor="name" value="Nama" />
+                    <InputLabel htmlFor="name">
+                        Nama{' '}
+                        <span
+                            className="text-[var(--brand)]"
+                            aria-hidden="true"
+                        >
+                            *
+                        </span>
+                        <span className="sr-only">(wajib diisi)</span>
+                    </InputLabel>
                     <TextInput
                         id="name"
                         className="mt-1"
                         value={data.name}
                         onChange={(e) => setData('name', e.target.value)}
-                        required
-                        isFocused
                         autoComplete="name"
+                        maxLength={255}
+                        aria-required="true"
+                        aria-invalid={!!errors.name}
+                        aria-describedby={
+                            errors.name ? 'name-error name-help' : 'name-help'
+                        }
                     />
-                    <InputError className="mt-2" message={errors.name} />
+                    <p id="name-help" className="t-muted mt-1 text-[11px]">
+                        Tulis nama lengkap agar rekan kerja mudah mengenali Anda
+                        di daftar dan approval.
+                    </p>
+                    <InputError id="name-error" message={errors.name} />
                 </div>
 
                 <div>
-                    <InputLabel htmlFor="email" value="Email" />
+                    <InputLabel htmlFor="email">
+                        Email{' '}
+                        <span
+                            className="text-[var(--brand)]"
+                            aria-hidden="true"
+                        >
+                            *
+                        </span>
+                        <span className="sr-only">(wajib diisi)</span>
+                    </InputLabel>
                     <TextInput
                         id="email"
                         type="email"
                         className="mt-1"
                         value={data.email}
                         onChange={(e) => setData('email', e.target.value)}
-                        required
                         autoComplete="username"
+                        maxLength={255}
+                        aria-required="true"
+                        aria-invalid={!!errors.email}
+                        aria-describedby={
+                            errors.email
+                                ? 'email-error email-help'
+                                : 'email-help'
+                        }
                     />
-                    <InputError className="mt-2" message={errors.email} />
+                    <p id="email-help" className="t-muted mt-1 text-[11px]">
+                        Email ini menjadi identitas login. Bila diubah, email
+                        baru perlu diverifikasi ulang.
+                    </p>
+                    <InputError id="email-error" message={errors.email} />
                 </div>
 
                 {mustVerifyEmail && user.email_verified_at === null && (
@@ -90,8 +135,14 @@ export default function UpdateProfileInformation({
                     </div>
                 )}
 
-                <div className="flex items-center gap-3">
-                    <PrimaryButton disabled={processing}>Simpan</PrimaryButton>
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                    <PrimaryButton
+                        className="min-h-[44px] w-full sm:w-auto"
+                        disabled={processing}
+                        aria-busy={processing}
+                    >
+                        {processing ? 'Menyimpan…' : 'Simpan profil'}
+                    </PrimaryButton>
 
                     <Transition
                         show={recentlySuccessful}
@@ -101,7 +152,7 @@ export default function UpdateProfileInformation({
                         leaveTo="opacity-0"
                     >
                         <p className="chip chip-ok" role="status">
-                            Tersimpan
+                            Profil tersimpan
                         </p>
                     </Transition>
                 </div>

@@ -1,4 +1,5 @@
 import InputError from '@/Components/InputError';
+import FormErrorSummary from '@/Components/ui/FormErrorSummary';
 import GuestLayout from '@/Layouts/GuestLayout';
 import { Head, useForm } from '@inertiajs/react';
 import { FormEventHandler } from 'react';
@@ -28,10 +29,23 @@ export default function ConfirmPassword() {
                 </p>
             </div>
 
-            <form onSubmit={submit} className="mt-6 space-y-4">
+            <form onSubmit={submit} className="mt-5 space-y-4" noValidate>
+                <FormErrorSummary
+                    errors={errors}
+                    title="Konfirmasi belum berhasil"
+                    description="Periksa kembali kata sandi akun Anda, lalu coba lagi."
+                />
+
                 <div>
                     <label htmlFor="password" className="label">
-                        Kata sandi
+                        Kata sandi{' '}
+                        <span
+                            className="text-[var(--brand)]"
+                            aria-hidden="true"
+                        >
+                            *
+                        </span>
+                        <span className="sr-only">(wajib diisi)</span>
                     </label>
                     <input
                         id="password"
@@ -41,22 +55,30 @@ export default function ConfirmPassword() {
                         className="input"
                         autoComplete="current-password"
                         autoFocus
-                        required
+                        disabled={processing}
+                        aria-required="true"
                         aria-invalid={!!errors.password}
                         aria-describedby={
-                            errors.password ? 'password-error' : undefined
+                            errors.password
+                                ? 'password-error password-help'
+                                : 'password-help'
                         }
                         onChange={(e) => setData('password', e.target.value)}
                     />
+                    <p id="password-help" className="t-muted mt-1 text-[11px]">
+                        Konfirmasi diminta sekali per sesi sebelum membuka area
+                        sensitif. Sandi tidak disimpan ulang di sini.
+                    </p>
                     <InputError id="password-error" message={errors.password} />
                 </div>
 
                 <button
                     type="submit"
-                    className="btn btn-ink w-full"
+                    className="btn btn-ink min-h-[44px] w-full"
                     disabled={processing}
+                    aria-busy={processing}
                 >
-                    Konfirmasi
+                    {processing ? 'Memeriksa…' : 'Konfirmasi'}
                 </button>
             </form>
         </GuestLayout>

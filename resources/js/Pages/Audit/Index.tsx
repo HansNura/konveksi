@@ -1,21 +1,21 @@
 import ChartLine from '@/Components/ui/ChartLine';
 import CountUp from '@/Components/ui/CountUp';
-import DatePicker from '@/Components/ui/DatePicker';
+import DateRangePicker from '@/Components/ui/DateRangePicker';
 import EmptyState from '@/Components/ui/EmptyState';
-import Field from '@/Components/ui/Field';
-import FilterBar, {
-    FilterReset,
-    FilterSelect,
-} from '@/Components/ui/FilterBar';
+import FilterBar, { FilterReset } from '@/Components/ui/FilterBar';
 import FilterCard, { type FilterChip } from '@/Components/ui/FilterCard';
+import FormErrorSummary from '@/Components/ui/FormErrorSummary';
 import KpiGrid from '@/Components/ui/KpiGrid';
 import PageHeader from '@/Components/ui/PageHeader';
+import SearchableSelect, {
+    type SearchableSelectOption,
+} from '@/Components/ui/SearchableSelect';
 import SectionHeader from '@/Components/ui/SectionHeader';
 import StatCard from '@/Components/ui/StatCard';
 import TablePagination from '@/Components/ui/TablePagination';
 import TableSearch, { useDebouncedValue } from '@/Components/ui/TableSearch';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
-import { dateTime } from '@/lib/format';
+import { dateTime, shortDate } from '@/lib/format';
 import { usePagination } from '@/lib/usePagination';
 import { Head, router } from '@inertiajs/react';
 import {
@@ -41,6 +41,64 @@ type Log = {
 
 type FilterKey =
     'module' | 'action' | 'date_from' | 'date_to' | 'user_id' | 'search';
+
+/** Ambang daftar panjang: di atas ini filter memakai SearchableSelect. */
+const SEARCHABLE_THRESHOLD = 8;
+
+/**
+ * Filter modul/aksi/user memakai SearchableSelect langsung (tanpa menunggu
+ * ambang internal FilterSelect) begitu jumlah opsi lebih dari 8; daftar pendek
+ * tetap memakai select native agar ringkas dan familiar.
+ */
+function AuditFilterSelect({
+    label,
+    value,
+    onChange,
+    options,
+    allLabel,
+}: {
+    label: string;
+    value: string;
+    onChange: (value: string) => void;
+    options: SearchableSelectOption[];
+    allLabel: string;
+}) {
+    if (options.length > SEARCHABLE_THRESHOLD) {
+        return (
+            <SearchableSelect
+                value={value}
+                onChange={onChange}
+                options={[
+                    {
+                        value: '',
+                        label: allLabel,
+                        description: 'Tanpa penyaringan',
+                    },
+                    ...options,
+                ]}
+                placeholder={allLabel}
+                searchPlaceholder={`Cari ${label.toLowerCase()}…`}
+                emptyMessage={`${label} tidak ditemukan`}
+            />
+        );
+    }
+
+    return (
+        <select
+            className="select"
+            aria-label={label}
+            value={value}
+            onChange={(event) => onChange(event.target.value)}
+        >
+            <option value="">{allLabel}</option>
+            {options.map((option) => (
+                <option key={option.value} value={option.value}>
+                    {option.label}
+                </option>
+            ))}
+        </select>
+    );
+}
 
 export default function AuditIndex({
     logs,
@@ -73,6 +131,7 @@ export default function AuditIndex({
     const [filtersOpen, setFiltersOpen] = useState<boolean>(() =>
         typeof window === 'undefined' ? true : window.innerWidth >= 768,
     );
+    const [dateError, setDateError] = useState<string | null>(null);
     const debouncedSearch = useDebouncedValue(search);
     const filteredLogs = useMemo(() => {
         const needle = debouncedSearch.trim().toLowerCase();
@@ -85,14 +144,27 @@ export default function AuditIndex({
         );
     }, [logs, debouncedSearch]);
     const pagination = usePagination(filteredLogs);
-    const activeFilters = [
-        module,
-        action,
-        dateFrom,
-        dateTo,
-        userId,
-        search.trim(),
-    ].filter(Boolean).length;
+    /**
+     * Filter yang benar-benar sudah dikirim ke server. Chip, badge jumlah
+     * filter, dan tombol reset memakai nilai ini agar tidak ada chip yang
+     * mengklaim filter padahal tabel belum disaring.
+     */
+    const applied = {
+        module: filters.module ?? '',
+        action: filters.action ?? '',
+        date_from: filters.date_from ?? '',
+        date_to: filters.date_to ?? '',
+        user_id: filters.user_id ?? '',
+        search: filters.search ?? '',
+    };
+    const activeFilters = Object.values(applied).filter(Boolean).length;
+    const pendingChanges =
+        module !== applied.module ||
+        action !== applied.action ||
+        dateFrom !== applied.date_from ||
+        dateTo !== applied.date_to ||
+        userId !== applied.user_id ||
+        search !== applied.search;
     const uniqueUsers = new Set(logs.map((log) => log.user ?? 'system')).size;
     const todayCount = logs.filter(
         (log) =>
@@ -113,6 +185,46 @@ export default function AuditIndex({
             values: [{ value: count, kind: 'brand' as const }],
         }));
 
+    /** Jumlah baris termuat per modul/aksi/user, dipakai sebagai meta opsi. */
+    const loadedCounts = useMemo(() => {
+        const counts = new Map<string, number>();
+
+        logs.forEach((log) => {
+            [log.module, log.action, log.user ?? 'system'].forEach((key) => {
+                counts.set(key, (counts.get(key) ?? 0) + 1);
+            });
+        });
+
+        return counts;
+    }, [logs]);
+    const moduleOptions: SearchableSelectOption[] = useMemo(
+        () =>
+            modules.map((name) => ({
+                value: name,
+                label: name,
+                meta: `${loadedCounts.get(name) ?? 0} log`,
+            })),
+        [modules, loadedCounts],
+    );
+    const actionOptions: SearchableSelectOption[] = useMemo(
+        () =>
+            actions.map((name) => ({
+                value: name,
+                label: name,
+                meta: `${loadedCounts.get(name) ?? 0} log`,
+            })),
+        [actions, loadedCounts],
+    );
+    const userOptions: SearchableSelectOption[] = useMemo(
+        () =>
+            users.map((user) => ({
+                value: String(user.id),
+                label: user.name,
+                meta: `${loadedCounts.get(user.name) ?? 0} log`,
+            })),
+        [users, loadedCounts],
+    );
+
     const resetFilters = () => {
         setModule('');
         setAction('');
@@ -120,6 +232,7 @@ export default function AuditIndex({
         setDateTo('');
         setUserId('');
         setSearch('');
+        setDateError(null);
         // Filter audit diproses di server, jadi reset juga harus mengirim
         // ulang permintaan tanpa parameter filter.
         router.get(route('audit.index'), {}, { preserveState: true });
@@ -138,6 +251,11 @@ export default function AuditIndex({
         router.get(route('audit.index'), params, { preserveState: true });
     };
 
+    /**
+     * Chip mewakili filter yang sudah terpasang di server, jadi menghapus chip
+     * juga mengirim ulang permintaan tanpa filter tersebut — bukan hanya
+     * membersihkan isian di form.
+     */
     const clearFilter = (key: FilterKey) => {
         if (key === 'module') setModule('');
         if (key === 'action') setAction('');
@@ -145,57 +263,70 @@ export default function AuditIndex({
         if (key === 'date_to') setDateTo('');
         if (key === 'user_id') setUserId('');
         if (key === 'search') setSearch('');
-        applyFilters({ ...filterParams, [key]: '' });
+        if (key === 'date_from' || key === 'date_to') setDateError(null);
+        applyFilters({ ...applied, [key]: '' });
     };
 
     const submit = (event: FormEvent) => {
         event.preventDefault();
+
+        if (dateFrom && dateTo && dateFrom > dateTo) {
+            setDateError(
+                'Tanggal mulai tidak boleh melewati tanggal akhir. Tukar rentangnya agar hasil filter masuk akal.',
+            );
+            document.getElementById('audit-date-range')?.focus();
+
+            return;
+        }
+
+        setDateError(null);
         applyFilters(filterParams);
     };
 
     const selectedUser =
-        users.find((user) => String(user.id) === userId)?.name ?? userId;
+        users.find((user) => String(user.id) === applied.user_id)?.name ??
+        applied.user_id;
     const filterChips: FilterChip[] = [];
 
-    if (module) {
+    if (applied.module) {
         filterChips.push({
             key: 'module',
-            label: `Modul: ${module}`,
+            label: `Modul: ${applied.module}`,
             onClear: () => clearFilter('module'),
         });
     }
-    if (action) {
+    if (applied.action) {
         filterChips.push({
             key: 'action',
-            label: `Aksi: ${action}`,
+            label: `Aksi: ${applied.action}`,
             onClear: () => clearFilter('action'),
         });
     }
-    if (dateFrom) {
+    if (applied.date_from) {
         filterChips.push({
             key: 'date-from',
-            label: `Dari: ${dateFrom}`,
+            label: `Dari: ${shortDate(`${applied.date_from}T00:00:00`)}`,
             onClear: () => clearFilter('date_from'),
         });
     }
-    if (dateTo) {
+    if (applied.date_to) {
         filterChips.push({
             key: 'date-to',
-            label: `Sampai: ${dateTo}`,
+            label: `Sampai: ${shortDate(`${applied.date_to}T00:00:00`)}`,
             onClear: () => clearFilter('date_to'),
         });
     }
-    if (userId) {
+    if (applied.user_id) {
         filterChips.push({
             key: 'user',
             label: `User: ${selectedUser}`,
             onClear: () => clearFilter('user_id'),
         });
     }
-    if (search.trim()) {
+    if (applied.search.trim()) {
         filterChips.push({
             key: 'search',
-            label: `Cari: “${search.trim()}”`,
+            label: `Cari: “${applied.search.trim()}”`,
             onClear: () => clearFilter('search'),
         });
     }
@@ -295,6 +426,11 @@ export default function AuditIndex({
 
             <form id="audit-filters" onSubmit={submit}>
                 <div className={filtersOpen ? '' : 'hidden md:block'}>
+                    <FormErrorSummary
+                        errors={dateError ? [dateError] : []}
+                        title="Rentang tanggal belum benar"
+                        className="mb-3"
+                    />
                     <FilterCard
                         title="Filter Log"
                         description="Saring berdasarkan modul, aksi, rentang tanggal, atau pengguna."
@@ -308,10 +444,15 @@ export default function AuditIndex({
                                 <>
                                     <button
                                         type="submit"
-                                        className="btn btn-soft btn-xs"
+                                        className="btn btn-ink btn-sm"
                                     >
-                                        Terapkan Filter
+                                        Terapkan
                                     </button>
+                                    {pendingChanges && (
+                                        <span className="chip chip-warn">
+                                            Perubahan belum diterapkan
+                                        </span>
+                                    )}
                                     <FilterReset
                                         onClick={resetFilters}
                                         activeCount={activeFilters}
@@ -319,25 +460,19 @@ export default function AuditIndex({
                                 </>
                             }
                         >
-                            <FilterSelect
+                            <AuditFilterSelect
                                 label="Filter modul"
                                 value={module}
                                 onChange={setModule}
                                 allLabel="Semua modul"
-                                options={modules.map((value) => ({
-                                    value,
-                                    label: value,
-                                }))}
+                                options={moduleOptions}
                             />
-                            <FilterSelect
+                            <AuditFilterSelect
                                 label="Filter aksi"
                                 value={action}
                                 onChange={setAction}
                                 allLabel="Semua aksi"
-                                options={actions.map((value) => ({
-                                    value,
-                                    label: value,
-                                }))}
+                                options={actionOptions}
                             />
                             <TableSearch
                                 value={search}
@@ -345,34 +480,43 @@ export default function AuditIndex({
                                 placeholder="Cari record, IP, atau user…"
                                 label="Cari record, IP, atau user"
                             />
-                            <Field label="Dari tanggal">
-                                <DatePicker
-                                    label="Dari tanggal"
-                                    value={dateFrom}
-                                    onChange={setDateFrom}
+                            <div
+                                id="audit-date-range"
+                                role="group"
+                                tabIndex={-1}
+                                aria-label="Rentang tanggal log audit"
+                            >
+                                <DateRangePicker
+                                    label="Rentang tanggal log"
+                                    value={{
+                                        start: dateFrom,
+                                        end: dateTo,
+                                    }}
+                                    onChange={({ start, end }) => {
+                                        setDateFrom(start);
+                                        setDateTo(end);
+                                        setDateError(null);
+                                    }}
+                                    error={Boolean(dateError)}
                                     fullWidth
-                                    showLabel={false}
                                 />
-                            </Field>
-                            <Field label="Sampai tanggal">
-                                <DatePicker
-                                    label="Sampai tanggal"
-                                    value={dateTo}
-                                    onChange={setDateTo}
-                                    fullWidth
-                                    showLabel={false}
-                                />
-                            </Field>
-                            <FilterSelect
+                            </div>
+                            <AuditFilterSelect
                                 label="Filter user"
                                 value={userId}
                                 onChange={setUserId}
                                 allLabel="Semua user"
-                                options={users.map((user) => ({
-                                    value: String(user.id),
-                                    label: user.name,
-                                }))}
+                                options={userOptions}
                             />
+                            <p
+                                className="t-muted text-[11px] sm:col-span-2 lg:col-span-5"
+                                aria-live="polite"
+                            >
+                                Kosongkan rentang tanggal untuk semua periode.
+                                Tanggal mulai tidak boleh melewati tanggal akhir
+                                — pilihan tanggal sudah dibatasi agar tidak
+                                keliru.
+                            </p>
                         </FilterBar>
                     </FilterCard>
                 </div>

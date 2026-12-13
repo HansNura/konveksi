@@ -1,11 +1,18 @@
 import Checkbox from '@/Components/Checkbox';
 import InputError from '@/Components/InputError';
+import FormErrorSummary from '@/Components/ui/FormErrorSummary';
 import GuestLayout from '@/Layouts/GuestLayout';
 import { Head, Link, useForm } from '@inertiajs/react';
 import { Eye, EyeOff, Lock, UserRound } from 'lucide-react';
 import { FormEventHandler, useState } from 'react';
 
-export default function Login({ status }: { status?: string }) {
+export default function Login({
+    status,
+    canResetPassword,
+}: {
+    status?: string;
+    canResetPassword?: boolean;
+}) {
     const [showPassword, setShowPassword] = useState(false);
     const { data, setData, post, processing, errors, reset } = useForm({
         username: '',
@@ -62,13 +69,29 @@ export default function Login({ status }: { status?: string }) {
                 </div>
             )}
 
-            <form onSubmit={submit} className="mt-6 space-y-4">
+            <form onSubmit={submit} className="mt-5 space-y-4" noValidate>
+                <FormErrorSummary
+                    errors={errors}
+                    title="Belum bisa masuk"
+                    description="Pesan di bawah menyebut penyebabnya: sandi salah, akun dinonaktifkan, akun terkunci sementara, atau percobaan terlalu sering."
+                />
+
                 <div>
                     <label htmlFor="username" className="label">
-                        Nama pengguna
+                        Nama pengguna{' '}
+                        <span
+                            className="text-[var(--brand)]"
+                            aria-hidden="true"
+                        >
+                            *
+                        </span>
+                        <span className="sr-only">(wajib diisi)</span>
                     </label>
                     <div className="relative">
-                        <UserRound className="t-muted pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2" />
+                        <UserRound
+                            className="t-muted pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2"
+                            aria-hidden="true"
+                        />
                         <input
                             id="username"
                             type="text"
@@ -77,34 +100,54 @@ export default function Login({ status }: { status?: string }) {
                             className="input pl-11"
                             autoComplete="username"
                             autoFocus
-                            required
+                            maxLength={50}
+                            disabled={processing}
                             placeholder="admin_konveksi"
+                            aria-required="true"
                             aria-invalid={!!errors.username}
                             aria-describedby={
-                                errors.username ? 'username-error' : undefined
+                                errors.username
+                                    ? 'username-error username-help'
+                                    : 'username-help'
                             }
                             onChange={(e) =>
                                 setData('username', e.target.value)
                             }
                         />
                     </div>
+                    <p id="username-help" className="t-muted mt-1 text-[11px]">
+                        Nama pengguna internal (bukan email), mis.
+                        admin_konveksi.
+                    </p>
                     <InputError id="username-error" message={errors.username} />
                 </div>
 
                 <div>
                     <div className="flex items-center justify-between">
                         <label htmlFor="password" className="label">
-                            Kata sandi
+                            Kata sandi{' '}
+                            <span
+                                className="text-[var(--brand)]"
+                                aria-hidden="true"
+                            >
+                                *
+                            </span>
+                            <span className="sr-only">(wajib diisi)</span>
                         </label>
-                        <Link
-                            href={route('password.request')}
-                            className="t-brand mb-1 text-[11px] font-semibold hover:underline"
-                        >
-                            Lupa sandi?
-                        </Link>
+                        {canResetPassword && (
+                            <Link
+                                href={route('password.request')}
+                                className="t-brand mb-1 text-[11px] font-semibold hover:underline"
+                            >
+                                Lupa sandi?
+                            </Link>
+                        )}
                     </div>
                     <div className="relative">
-                        <Lock className="t-muted pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2" />
+                        <Lock
+                            className="t-muted pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2"
+                            aria-hidden="true"
+                        />
                         <input
                             id="password"
                             type={showPassword ? 'text' : 'password'}
@@ -112,11 +155,14 @@ export default function Login({ status }: { status?: string }) {
                             value={data.password}
                             className="input px-11"
                             autoComplete="current-password"
-                            required
+                            disabled={processing}
                             placeholder="••••••••"
+                            aria-required="true"
                             aria-invalid={!!errors.password}
                             aria-describedby={
-                                errors.password ? 'password-error' : undefined
+                                errors.password
+                                    ? 'password-error password-help'
+                                    : 'password-help'
                             }
                             onChange={(e) =>
                                 setData('password', e.target.value)
@@ -134,16 +180,24 @@ export default function Login({ status }: { status?: string }) {
                             aria-pressed={showPassword}
                         >
                             {showPassword ? (
-                                <EyeOff className="h-4 w-4" />
+                                <EyeOff
+                                    className="h-4 w-4"
+                                    aria-hidden="true"
+                                />
                             ) : (
-                                <Eye className="h-4 w-4" />
+                                <Eye className="h-4 w-4" aria-hidden="true" />
                             )}
                         </button>
                     </div>
+                    <p id="password-help" className="t-muted mt-1 text-[11px]">
+                        Sandi peka huruf besar/kecil. Setelah 5 kali gagal, akun
+                        terkunci sementara 15 menit — hubungi admin bila perlu
+                        dibuka lebih cepat.
+                    </p>
                     <InputError id="password-error" message={errors.password} />
                 </div>
 
-                <label className="t-body flex cursor-pointer items-center gap-2 text-[12px]">
+                <label className="t-body flex min-h-[44px] cursor-pointer items-center gap-2 text-[12px]">
                     <Checkbox
                         name="remember"
                         checked={data.remember}
@@ -159,8 +213,9 @@ export default function Login({ status }: { status?: string }) {
 
                 <button
                     type="submit"
-                    className="btn btn-ink w-full"
+                    className="btn btn-ink min-h-[44px] w-full"
                     disabled={processing}
+                    aria-busy={processing}
                 >
                     {processing ? 'Memproses…' : 'Masuk'}
                 </button>
@@ -180,7 +235,8 @@ export default function Login({ status }: { status?: string }) {
                             <button
                                 key={username}
                                 type="button"
-                                className="btn btn-soft btn-xs"
+                                className="btn btn-soft btn-xs min-h-[44px]"
+                                disabled={processing}
                                 onClick={() => fillDemo(username)}
                             >
                                 {username}
