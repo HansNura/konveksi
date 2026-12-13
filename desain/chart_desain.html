@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vertix - Refined Total Income Chart</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Plus Jakarta Sans -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+    <!-- Lucide Icons CDN -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        display: ['Plus Jakarta Sans', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            orange: '#F15A29',
+                            orangeLight: '#FF784E',
+                            dark: '#18181B',
+                        }
+                    },
+                    boxShadow: {
+                        'soft': '0 16px 40px -12px rgba(24, 24, 27, 0.06)',
+                        'inner-card': 'inset 0 1px 0 0 rgba(255, 255, 255, 0.8)',
+                        'tooltip': '0 16px 32px -8px rgba(24, 24, 27, 0.32)',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Menyembunyikan scrollbar bawaan agar geseran chart di mobile terlihat bersih */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        /* Animasi masuk halus untuk batang */
+        @keyframes barGrow {
+            from { transform: scaleY(0.15); opacity: 0.4; }
+            to { transform: scaleY(1); opacity: 1; }
+        }
+        .animate-bar {
+            transform-origin: bottom;
+            animation: barGrow 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+    </style>
+</head>
+<body class="bg-[#F4F5F7] text-[#18181B] font-sans antialiased min-h-screen flex items-center justify-center p-3 sm:p-8 selection:bg-orange-500 selection:text-white">
+
+    <!-- ==================== CHART COMPONENT CARD ==================== -->
+    <div class="w-full max-w-2xl bg-white rounded-[28px] sm:rounded-[34px] p-5 sm:p-8 shadow-soft border border-gray-200/60 relative overflow-hidden">
+        
+        <!-- Aksen Glow Halus di Sudut Kanan Atas -->
+        <div class="absolute -top-24 -right-24 w-48 h-48 bg-orange-500/[0.04] rounded-full blur-3xl pointer-events-none"></div>
+
+        <!-- ==================== HEADER SECTION ==================== -->
+        <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4 relative z-10">
+            <div>
+                <div class="flex items-center gap-2.5">
+                    <h2 class="font-display text-xl sm:text-2xl font-bold text-gray-900 tracking-tight">
+                        Total Income
+                    </h2>
+                    <span id="headerGrowthBadge" class="inline-flex items-center gap-1 bg-emerald-50 text-emerald-700 border border-emerald-200/60 text-[11px] sm:text-xs font-semibold px-2.5 py-0.5 rounded-full transition-all">
+                        <i data-lucide="trending-up" class="w-3 h-3 sm:w-3.5 sm:h-3.5"></i>
+                        +14.2%
+                    </span>
+                </div>
+                <p class="text-xs sm:text-sm text-gray-400 mt-1">
+                    Perbandingan profit dan pengeluaran bulanan secara real-time
+                </p>
+            </div>
+
+            <!-- Filter Periode Interaktif -->
+            <div class="grid grid-cols-2 sm:inline-flex items-center bg-[#F4F5F7] p-1 rounded-full border border-gray-200/50 w-full sm:w-auto shrink-0">
+                <button onclick="switchDataset('8m', this)" class="period-btn bg-[#18181B] text-white text-xs font-semibold px-4 py-2 rounded-full transition-all shadow-xs text-center">
+                    8 Bulan
+                </button>
+                <button onclick="switchDataset('q4', this)" class="period-btn text-gray-500 hover:text-gray-900 text-xs font-semibold px-4 py-2 rounded-full transition-all text-center">
+                    Kuartal Akhir
+                </button>
+            </div>
+        </div>
+
+        <!-- ==================== KPI SUMMARY CARDS ==================== -->
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-3.5 mt-6 relative z-10">
+            <!-- KPI 1: Total Profit -->
+            <div class="bg-[#F9FAFB] hover:bg-gray-50/90 transition-colors rounded-2xl p-3.5 sm:p-4 border border-gray-200/60">
+                <div class="flex items-center justify-between">
+                    <span class="text-[11px] font-medium text-gray-500">Total Profit</span>
+                    <span class="w-2 h-2 rounded-full bg-[#F15A29]"></span>
+                </div>
+                <span id="summaryProfit" class="font-display text-base sm:text-xl font-bold text-gray-900 mt-1 block tracking-tight truncate">$180,000</span>
+            </div>
+
+            <!-- KPI 2: Total Loss -->
+            <div class="bg-[#F9FAFB] hover:bg-gray-50/90 transition-colors rounded-2xl p-3.5 sm:p-4 border border-gray-200/60">
+                <div class="flex items-center justify-between">
+                    <span class="text-[11px] font-medium text-gray-500">Total Loss</span>
+                    <span class="w-2 h-2 rounded-full bg-[#18181B]"></span>
+                </div>
+                <span id="summaryLoss" class="font-display text-base sm:text-xl font-bold text-gray-900 mt-1 block tracking-tight truncate">$132,000</span>
+            </div>
+
+            <!-- KPI 3: Net Margin -->
+            <div class="col-span-2 sm:col-span-1 bg-gradient-to-br from-orange-50/90 to-orange-100/40 rounded-2xl p-3.5 sm:p-4 border border-orange-200/60 flex sm:block items-center justify-between">
+                <div>
+                    <span class="text-[11px] font-semibold text-[#F15A29] block">Net Margin</span>
+                    <span id="summaryNet" class="font-display text-base sm:text-xl font-bold text-[#F15A29] sm:mt-1 block tracking-tight truncate">+$48,000</span>
+                </div>
+                <span id="summaryRatio" class="sm:hidden text-[11px] font-semibold bg-white/80 text-[#F15A29] px-2.5 py-1 rounded-full border border-orange-200/50">
+                    Margin 26.7%
+                </span>
+            </div>
+        </div>
+
+        <!-- ==================== MAIN CHART CONTAINER ==================== -->
+        <div class="mt-5 sm:mt-6 bg-[#F9FAFB] rounded-2xl sm:rounded-3xl p-4 sm:p-6 border border-gray-200/60 shadow-inner-card relative">
+            
+            <!-- Sub-Header: Mode Switcher & Interactive Legend -->
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+                
+                <!-- Toggle Mode Tampilan Batang (Stacked vs Grouped) -->
+                <div class="inline-flex items-center bg-white p-1 rounded-full border border-gray-200/70 shadow-2xs">
+                    <button onclick="setChartMode('stacked', this)" class="mode-btn bg-gray-900 text-white text-[11px] font-semibold px-3 py-1 rounded-full transition-all">
+                        Stacked
+                    </button>
+                    <button onclick="setChartMode('grouped', this)" class="mode-btn text-gray-500 hover:text-gray-900 text-[11px] font-semibold px-3 py-1 rounded-full transition-all">
+                        Grouped
+                    </button>
+                </div>
+
+                <!-- Legend Interaktif -->
+                <div class="flex items-center gap-2 sm:gap-3 text-xs">
+                    <button onclick="toggleSeries('profit')" id="legendProfit" class="flex items-center gap-2 bg-white hover:bg-gray-50 px-3 py-1.5 rounded-full border border-gray-200/70 font-medium text-gray-700 transition-all cursor-pointer shadow-2xs">
+                        <span class="w-2.5 h-2.5 rounded-full bg-gradient-to-tr from-[#E64819] to-[#FF784E]"></span>
+                        <span>Profit</span>
+                    </button>
+                    <button onclick="toggleSeries('loss')" id="legendLoss" class="flex items-center gap-2 bg-white hover:bg-gray-50 px-3 py-1.5 rounded-full border border-gray-200/70 font-medium text-gray-700 transition-all cursor-pointer shadow-2xs">
+                        <span class="w-2.5 h-2.5 rounded-full bg-[#18181B]"></span>
+                        <span>Loss</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Canvas Bar Chart (Sticky Y-Axis + Horizontal Scrollable Area untuk layar sempit) -->
+            <div class="relative flex items-end h-60 sm:h-64 pt-4 select-none">
+                
+                <!-- Sumbu Y Sticky (Skala disesuaikan dinamis berdasarkan mode Stacked / Grouped) -->
+                <div id="yAxisLabels" class="flex flex-col justify-between h-full text-[10px] sm:text-[11px] text-gray-400 font-medium pb-8 text-right pr-3 bg-[#F9FAFB] z-20 shrink-0 border-r border-gray-200/70 tabular-nums">
+                    <span>50k</span>
+                    <span>40k</span>
+                    <span>30k</span>
+                    <span>20k</span>
+                    <span>10k</span>
+                    <span>0</span>
+                </div>
+
+                <!-- Wrapper Scroll Horizontal pada layar sempit -->
+                <div id="chartScrollWrapper" class="flex-1 h-full overflow-x-auto no-scrollbar pl-3 scroll-smooth">
+                    <!-- Min-width menjaga batang tetap proporsional di mobile -->
+                    <div id="chartColumns" class="min-w-[400px] sm:min-w-full h-full relative grid grid-cols-8 gap-2 sm:gap-3.5 items-end">
+                        <!-- Garis bantu horizontal sejajar dengan label sumbu Y -->
+                        <div class="absolute inset-x-0 top-0 border-b border-dashed border-gray-200/90 pointer-events-none"></div>
+                        <div class="absolute inset-x-0 top-[calc((100%-32px)*0.2)] border-b border-dashed border-gray-200/90 pointer-events-none"></div>
+                        <div class="absolute inset-x-0 top-[calc((100%-32px)*0.4)] border-b border-dashed border-gray-200/90 pointer-events-none"></div>
+                        <div class="absolute inset-x-0 top-[calc((100%-32px)*0.6)] border-b border-dashed border-gray-200/90 pointer-events-none"></div>
+                        <div class="absolute inset-x-0 top-[calc((100%-32px)*0.8)] border-b border-dashed border-gray-200/90 pointer-events-none"></div>
+                        <div class="absolute inset-x-0 bottom-8 border-b border-gray-300/80 pointer-events-none"></div>
+
+                        <!-- Kolom batang dirender oleh JavaScript -->
+                    </div>
+                </div>
+
+                <!-- ==================== FLOATING HOVER TOOLTIP (Desktop / Pointer) ==================== -->
+                <div id="chartTooltip" 
+                     class="hidden sm:block pointer-events-none fixed z-50 opacity-0 scale-95 transition-all duration-150 ease-out bg-[#18181B]/95 backdrop-blur-md text-white rounded-2xl p-3.5 shadow-tooltip border border-white/10 min-w-[185px]">
+                    <div class="flex items-center justify-between border-b border-white/10 pb-2 mb-2.5">
+                        <span id="ttMonth" class="font-display font-bold text-xs text-white">January 2026</span>
+                        <span id="ttBadge" class="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-emerald-500/20 text-emerald-400">+12%</span>
+                    </div>
+                    <div class="space-y-2 text-xs tabular-nums">
+                        <div class="flex items-center justify-between gap-4">
+                            <span class="flex items-center gap-2 text-gray-300">
+                                <span class="w-2 h-2 rounded-full bg-[#FF784E]"></span>
+                                Profit
+                            </span>
+                            <span id="ttProfit" class="font-bold text-white">$18,000</span>
+                        </div>
+                        <div class="flex items-center justify-between gap-4">
+                            <span class="flex items-center gap-2 text-gray-300">
+                                <span class="w-2 h-2 rounded-full bg-gray-400"></span>
+                                Loss
+                            </span>
+                            <span id="ttLoss" class="font-bold text-gray-200">$22,000</span>
+                        </div>
+                        <div class="pt-2 mt-1 border-t border-white/10 flex items-center justify-between gap-4">
+                            <span class="text-[11px] text-gray-400">Net Total</span>
+                            <span id="ttNet" class="font-bold text-[#FF784E]">-$4,000</span>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- ==================== MOBILE DETAIL INSPECTOR BAR (Khusus Layar Sempit) ==================== -->
+            <div class="sm:hidden mt-3.5 pt-3.5 border-t border-gray-200/80">
+                <div class="flex items-center justify-between mb-2.5">
+                    <div class="flex items-center gap-2">
+                        <span id="mobMonth" class="font-display text-xs font-bold text-gray-900">June 2026</span>
+                        <span id="mobBadge" class="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-700">+21.8%</span>
+                    </div>
+                    <span class="text-[10px] text-gray-400 font-medium">Ketuk bulan untuk detail</span>
+                </div>
+                <div class="grid grid-cols-3 gap-2 bg-white p-3 rounded-2xl border border-gray-200/60 text-xs tabular-nums shadow-2xs">
+                    <div>
+                        <span class="text-[10px] text-gray-400 flex items-center gap-1">
+                            <span class="w-1.5 h-1.5 rounded-full bg-[#F15A29]"></span> Profit
+                        </span>
+                        <span id="mobProfit" class="font-bold text-gray-900 text-xs mt-0.5 block">$31,000</span>
+                    </div>
+                    <div>
+                        <span class="text-[10px] text-gray-400 flex items-center gap-1">
+                            <span class="w-1.5 h-1.5 rounded-full bg-[#18181B]"></span> Loss
+                        </span>
+                        <span id="mobLoss" class="font-bold text-gray-900 text-xs mt-0.5 block">$17,000</span>
+                    </div>
+                    <div>
+                        <span class="text-[10px] text-gray-400 block">Net Total</span>
+                        <span id="mobNet" class="font-bold text-emerald-600 text-xs mt-0.5 block">+$14,000</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== FOOTER BAR ==================== -->
+        <div class="mt-4 flex items-center justify-between text-[11px] text-gray-400 px-1">
+            <span class="flex items-center gap-1.5">
+                <i data-lucide="move-horizontal" class="w-3.5 h-3.5 text-gray-400 sm:hidden"></i>
+                <i data-lucide="sparkles" class="w-3.5 h-3.5 text-[#F15A29] hidden sm:inline"></i>
+                <span class="sm:hidden">Geser grafik ke samping & ketuk bulan</span>
+                <span class="hidden sm:inline">Arahkan kursor ke batang grafik atau ubah mode tampilan di atas</span>
+            </span>
+            <span class="font-semibold text-gray-500 bg-gray-100 px-2 py-0.5 rounded-md">USD ($)</span>
+        </div>
+    </div>
+
+    <!-- ==================== JAVASCRIPT LOGIC ==================== -->
+    <script>
+        lucide.createIcons();
+
+        // Data Grafik Bulanan
+        const datasets = {
+            '8m': {
+                growthBadge: '+14.2%',
+                items: [
+                    { month: 'Jan', fullMonth: 'January 2026', profit: 18, loss: 22, growth: '+4.2%' },
+                    { month: 'Feb', fullMonth: 'February 2026', profit: 24, loss: 16, growth: '+11.5%' },
+                    { month: 'Mar', fullMonth: 'March 2026', profit: 15, loss: 19, growth: '-3.1%' },
+                    { month: 'Apr', fullMonth: 'April 2026', profit: 22, loss: 16, growth: '+8.4%' },
+                    { month: 'May', fullMonth: 'May 2026', profit: 26, loss: 14, growth: '+15.0%' },
+                    { month: 'Jun', fullMonth: 'June 2026', profit: 31, loss: 17, growth: '+21.8%' },
+                    { month: 'Jul', fullMonth: 'July 2026', profit: 23, loss: 16, growth: '+12.4%' },
+                    { month: 'Aug', fullMonth: 'August 2026', profit: 21, loss: 12, growth: '+16.9%' }
+                ]
+            },
+            'q4': {
+                growthBadge: '+21.4%',
+                items: [
+                    { month: 'May', fullMonth: 'May 2026', profit: 26, loss: 14, growth: '+15.0%' },
+                    { month: 'Jun', fullMonth: 'June 2026', profit: 31, loss: 17, growth: '+21.8%' },
+                    { month: 'Jul', fullMonth: 'July 2026', profit: 23, loss: 16, growth: '+12.4%' },
+                    { month: 'Aug', fullMonth: 'August 2026', profit: 21, loss: 12, growth: '+16.9%' },
+                    { month: 'Sep', fullMonth: 'September 2026', profit: 29, loss: 15, growth: '+19.2%' },
+                    { month: 'Oct', fullMonth: 'October 2026', profit: 34, loss: 13, growth: '+26.4%' },
+                    { month: 'Nov', fullMonth: 'November 2026', profit: 28, loss: 14, growth: '+18.1%' },
+                    { month: 'Dec', fullMonth: 'December 2026', profit: 36, loss: 11, growth: '+31.5%' }
+                ]
+            }
+        };
+
+        let currentPeriod = '8m';
+        let chartMode = 'stacked'; // 'stacked' atau 'grouped'
+        let selectedIndex = 5;     // Bulan aktif default di mobile
+        let showProfit = true;
+        let showLoss = true;
+
+        const chartColumns = document.getElementById('chartColumns');
+        const tooltip = document.getElementById('chartTooltip');
+
+        // Perbarui label skala sumbu Y agar akurat sesuai mode
+        function updateYAxis(maxScale) {
+            const yAxis = document.getElementById('yAxisLabels');
+            const steps = [5, 4, 3, 2, 1, 0].map(i => {
+                const val = (maxScale / 5) * i;
+                return val === 0 ? '0' : `${val}k`;
+            });
+            yAxis.innerHTML = steps.map(s => `<span>${s}</span>`).join('');
+        }
+
+        // Update panel inspector khusus mobile
+        function updateMobileInspector(item) {
+            const netVal = item.profit - item.loss;
+            document.getElementById('mobMonth').innerText = item.fullMonth;
+            document.getElementById('mobProfit').innerText = `$${(item.profit * 1000).toLocaleString()}`;
+            document.getElementById('mobLoss').innerText = `$${(item.loss * 1000).toLocaleString()}`;
+
+            const mobNet = document.getElementById('mobNet');
+            mobNet.innerText = `${netVal >= 0 ? '+' : '-'}$${(Math.abs(netVal) * 1000).toLocaleString()}`;
+            mobNet.className = netVal >= 0 ? 'font-bold text-emerald-600 text-xs mt-0.5 block' : 'font-bold text-[#F15A29] text-xs mt-0.5 block';
+
+            const mobBadge = document.getElementById('mobBadge');
+            mobBadge.innerText = item.growth;
+            const isPositive = item.growth.startsWith('+');
+            mobBadge.className = isPositive
+                ? 'text-[10px] font-semibold px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-700'
+                : 'text-[10px] font-semibold px-2 py-0.5 rounded-md bg-red-100 text-red-600';
+        }
+
+        // Render ulang batang grafik
+        function renderChart() {
+            const currentData = datasets[currentPeriod];
+            const data = currentData.items;
+
+            // Skala sumbu Y otomatis: 50k untuk Stacked, 40k untuk Grouped agar proporsional
+            const maxScale = chartMode === 'stacked' ? 50 : 40;
+            updateYAxis(maxScale);
+
+            // Update Badge Header
+            document.getElementById('headerGrowthBadge').innerHTML = `
+                <i data-lucide="trending-up" class="w-3 h-3 sm:w-3.5 sm:h-3.5"></i>
+                ${currentData.growthBadge}
+            `;
+            lucide.createIcons();
+
+            // Update Ringkasan KPI di atas grafik
+            const totalP = data.reduce((sum, item) => sum + (showProfit ? item.profit : 0), 0);
+            const totalL = data.reduce((sum, item) => sum + (showLoss ? item.loss : 0), 0);
+            const net = totalP - totalL;
+            const marginPct = totalP > 0 ? Math.round((net / totalP) * 100) : 0;
+
+            document.getElementById('summaryProfit').innerText = `$${(totalP * 1000).toLocaleString()}`;
+            document.getElementById('summaryLoss').innerText = `$${(totalL * 1000).toLocaleString()}`;
+            const netEl = document.getElementById('summaryNet');
+            netEl.innerText = `${net >= 0 ? '+' : '-'}$${(Math.abs(net) * 1000).toLocaleString()}`;
+            document.getElementById('summaryRatio').innerText = `Margin ${marginPct}%`;
+
+            // Update Mobile Inspector
+            if (data[selectedIndex]) {
+                updateMobileInspector(data[selectedIndex]);
+            }
+
+            // Bersihkan kolom lama
+            const existingCols = chartColumns.querySelectorAll('.bar-col');
+            existingCols.forEach(col => col.remove());
+
+            // Buat kolom baru
+            data.forEach((item, idx) => {
+                const profitHeight = showProfit ? (item.profit / maxScale) * 100 : 0;
+                const lossHeight = showLoss ? (item.loss / maxScale) * 100 : 0;
+                const isSelectedMobile = idx === selectedIndex;
+
+                const col = document.createElement('div');
+                col.className = 'bar-col group relative flex flex-col items-center h-full justify-end z-10 cursor-pointer';
+
+                // Layout batang: Stacked (vertikal) vs Grouped (berdampingan)
+                const barsWrapperHTML = chartMode === 'stacked'
+                    ? `
+                        <div class="w-full max-w-[26px] sm:max-w-[30px] h-[calc(100%-32px)] flex flex-col justify-end gap-1.5 pb-1">
+                            <div style="height: ${profitHeight}%" 
+                                 class="animate-bar w-full bg-gradient-to-t from-[#E64819] to-[#FF784E] rounded-lg transition-all duration-300 group-hover:brightness-110 shadow-2xs ${!showProfit ? 'hidden' : ''}">
+                            </div>
+                            <div style="height: ${lossHeight}%" 
+                                 class="animate-bar w-full bg-[#18181B] rounded-lg transition-all duration-300 group-hover:bg-gray-800 ${!showLoss ? 'hidden' : ''}">
+                            </div>
+                        </div>
+                    `
+                    : `
+                        <div class="w-full max-w-[32px] sm:max-w-[36px] h-[calc(100%-32px)] flex items-end justify-center gap-1 pb-1">
+                            <div style="height: ${profitHeight}%" 
+                                 class="animate-bar flex-1 bg-gradient-to-t from-[#E64819] to-[#FF784E] rounded-t-md rounded-b-xs transition-all duration-300 group-hover:brightness-110 shadow-2xs ${!showProfit ? 'hidden' : ''}">
+                            </div>
+                            <div style="height: ${lossHeight}%" 
+                                 class="animate-bar flex-1 bg-[#18181B] rounded-t-md rounded-b-xs transition-all duration-300 group-hover:bg-gray-800 ${!showLoss ? 'hidden' : ''}">
+                            </div>
+                        </div>
+                    `;
+
+                col.innerHTML = `
+                    <!-- Highlight latar belakang saat hover atau aktif terpilih di mobile -->
+                    <div class="absolute inset-x-0.5 top-0 bottom-8 rounded-2xl transition-all duration-200 -z-10 ${isSelectedMobile ? 'bg-orange-500/[0.09] ring-1 ring-orange-500/20 sm:bg-transparent sm:ring-0' : ''} group-hover:bg-gray-200/60"></div>
+                    
+                    ${barsWrapperHTML}
+
+                    <!-- Label Bulan -->
+                    <span class="h-8 flex items-center text-[11px] transition-colors ${isSelectedMobile ? 'text-[#F15A29] font-bold sm:text-gray-400 sm:font-medium' : 'text-gray-400 font-medium'} group-hover:text-gray-900 group-hover:font-bold">
+                        ${item.month}
+                    </span>
+                `;
+
+                // Event Listener Hover (Desktop)
+                col.addEventListener('mouseenter', (e) => showTooltip(e, item));
+                col.addEventListener('mousemove', (e) => moveTooltip(e));
+                col.addEventListener('mouseleave', hideTooltip);
+
+                // Event Listener Klik / Tap (Mobile & Tablet)
+                col.addEventListener('click', () => {
+                    selectedIndex = idx;
+                    renderChart();
+                });
+
+                chartColumns.appendChild(col);
+            });
+        }
+
+        // Menampilkan & mengisi konten Tooltip
+        function showTooltip(e, item) {
+            const netVal = item.profit - item.loss;
+            document.getElementById('ttMonth').innerText = item.fullMonth;
+            document.getElementById('ttProfit').innerText = `$${(item.profit * 1000).toLocaleString()}`;
+            document.getElementById('ttLoss').innerText = `$${(item.loss * 1000).toLocaleString()}`;
+
+            const ttNet = document.getElementById('ttNet');
+            ttNet.innerText = `${netVal >= 0 ? '+' : '-'}$${(Math.abs(netVal) * 1000).toLocaleString()}`;
+            ttNet.className = netVal >= 0 ? 'font-bold text-emerald-400' : 'font-bold text-[#FF784E]';
+
+            const ttBadge = document.getElementById('ttBadge');
+            ttBadge.innerText = item.growth;
+            const isPositive = item.growth.startsWith('+');
+            ttBadge.className = isPositive
+                ? 'text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-emerald-500/20 text-emerald-400'
+                : 'text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-red-500/20 text-red-400';
+
+            tooltip.classList.remove('opacity-0', 'scale-95');
+            tooltip.classList.add('opacity-100', 'scale-100');
+            moveTooltip(e);
+        }
+
+        // Menggerakkan Tooltip mengikuti kursor dengan batas layar aman
+        function moveTooltip(e) {
+            const offset = 16;
+            const ttRect = tooltip.getBoundingClientRect();
+            let left = e.clientX + offset;
+            let top = e.clientY - ttRect.height / 2;
+
+            if (left + ttRect.width > window.innerWidth - 12) {
+                left = e.clientX - ttRect.width - offset;
+            }
+            if (top < 12) top = 12;
+            if (top + ttRect.height > window.innerHeight - 12) {
+                top = window.innerHeight - ttRect.height - 12;
+            }
+
+            tooltip.style.left = `${left}px`;
+            tooltip.style.top = `${top}px`;
+        }
+
+        function hideTooltip() {
+            tooltip.classList.remove('opacity-100', 'scale-100');
+            tooltip.classList.add('opacity-0', 'scale-95');
+        }
+
+        // Ganti Periode Dataset
+        function switchDataset(period, btn) {
+            currentPeriod = period;
+            document.querySelectorAll('.period-btn').forEach(b => {
+                b.classList.remove('bg-[#18181B]', 'text-white', 'shadow-xs');
+                b.classList.add('text-gray-500', 'hover:text-gray-900');
+            });
+            btn.classList.remove('text-gray-500', 'hover:text-gray-900');
+            btn.classList.add('bg-[#18181B]', 'text-white', 'shadow-xs');
+            renderChart();
+        }
+
+        // Ganti Mode Tampilan Batang (Stacked / Grouped)
+        function setChartMode(mode, btn) {
+            chartMode = mode;
+            document.querySelectorAll('.mode-btn').forEach(b => {
+                b.classList.remove('bg-gray-900', 'text-white');
+                b.classList.add('text-gray-500', 'hover:text-gray-900');
+            });
+            btn.classList.remove('text-gray-500', 'hover:text-gray-900');
+            btn.classList.add('bg-gray-900', 'text-white');
+            renderChart();
+        }
+
+        // Toggle Tampilkan/Sembunyikan Profit atau Loss dari Legend
+        function toggleSeries(type) {
+            if (type === 'profit') {
+                if (showProfit && !showLoss) return;
+                showProfit = !showProfit;
+                document.getElementById('legendProfit').classList.toggle('opacity-40', !showProfit);
+            } else {
+                if (showLoss && !showProfit) return;
+                showLoss = !showLoss;
+                document.getElementById('legendLoss').classList.toggle('opacity-40', !showLoss);
+            }
+            renderChart();
+        }
+
+        // Inisialisasi awal
+        window.addEventListener('DOMContentLoaded', renderChart);
+    </script>
+</body>
+</html>

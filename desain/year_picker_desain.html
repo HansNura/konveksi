@@ -1,0 +1,691 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vertix - Year Picker (Rentang Tahun)</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Plus Jakarta Sans -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        display: ['Plus Jakarta Sans', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            orange: '#F15A29',
+                            orangeLight: '#FF784E',
+                            dark: '#18181B',
+                            bg: '#F4F5F7',
+                        }
+                    },
+                    boxShadow: {
+                        '2xs': '0 1px 2px 0 rgba(24, 24, 27, 0.05)',
+                        'xs': '0 1px 3px 0 rgba(24, 24, 27, 0.08), 0 1px 2px -1px rgba(24, 24, 27, 0.06)',
+                        'soft': '0 16px 40px -12px rgba(24, 24, 27, 0.06)',
+                        'pill': '0 4px 20px -2px rgba(24, 24, 27, 0.04)',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <!-- React 18 (UMD) + Babel Standalone v7 untuk menjalankan komponen TypeScript/JSX langsung di browser.
+         Versi Babel dipin ke 7 karena sejak v8 opsi isTSX/allExtensions dihapus. -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone@7/babel.min.js"></script>
+
+    <script>
+        // Preset gabungan TypeScript + JSX supaya kode .tsx bisa ditaruh langsung di <script type="text/babel">
+        Babel.registerPreset('tsx', {
+            presets: [
+                [Babel.availablePresets['typescript'], { isTSX: true, allExtensions: true }],
+                Babel.availablePresets['react'],
+            ],
+        });
+    </script>
+</head>
+<body class="bg-[#F4F5F7] text-[#18181B] font-sans antialiased">
+    <div id="root"></div>
+
+    <script type="text/babel" data-presets="tsx">
+const { useState, useRef, useMemo } = React;
+
+// ==================== IKON (pengganti lucide-react) ====================
+function IconBase({ children, className, ...rest }: any) {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      {...rest}
+    >
+      {children}
+    </svg>
+  );
+}
+
+const CalendarIcon = (props: any) => (
+  <IconBase {...props}>
+    <path d="M8 2v4M16 2v4" />
+    <rect width="18" height="18" x="3" y="4" rx="2" />
+    <path d="M3 10h18" />
+  </IconBase>
+);
+
+const ChevronDown = (props: any) => (
+  <IconBase {...props}>
+    <path d="m6 9 6 6 6-6" />
+  </IconBase>
+);
+
+const ChevronLeft = (props: any) => (
+  <IconBase {...props}>
+    <path d="m15 18-6-6 6-6" />
+  </IconBase>
+);
+
+const ChevronRight = (props: any) => (
+  <IconBase {...props}>
+    <path d="m9 18 6-6-6-6" />
+  </IconBase>
+);
+
+const Check = (props: any) => (
+  <IconBase {...props}>
+    <path d="M20 6 9 17l-5-5" />
+  </IconBase>
+);
+
+// ==================== STEP BADGE (Langkah 1 → 2) ====================
+type StepState = 'active' | 'done' | 'idle';
+
+function StepBadge({ index, label, state }: { index: number; label: string; state: StepState }) {
+  const pillStyles =
+    state === 'active'
+      ? 'bg-gradient-to-br from-[#FF784E] to-[#F15A29] text-white shadow-[0_6px_16px_-3px_rgba(241,90,41,0.3)]'
+      : state === 'done'
+      ? 'bg-white text-[#F15A29] border border-[#F15A29]/30'
+      : 'bg-[#F4F5F7] text-gray-400';
+
+  const dotStyles =
+    state === 'active'
+      ? 'bg-white/25 text-white'
+      : state === 'done'
+      ? 'bg-[#F15A29] text-white'
+      : 'bg-white text-gray-400';
+
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-semibold transition-all duration-200 ${pillStyles}`}
+    >
+      <span
+        className={`w-4 h-4 rounded-full flex items-center justify-center text-[9px] font-bold transition-colors duration-200 ${dotStyles}`}
+      >
+        {state === 'done' ? <Check className="w-2.5 h-2.5" /> : index}
+      </span>
+      {label}
+    </span>
+  );
+}
+
+// ==================== TYPES & CONSTANTS ====================
+type PickerMode = 'single' | 'range';
+type ActiveSlot = 'start' | 'end';
+
+// Referensi tahun berjalan: 2026
+const CURRENT_YEAR = 2026;
+const MIN_YEAR = 1990;
+const MAX_YEAR = 2099;
+
+// ==================== HELPER FUNCTIONS ====================
+function getDecadeStart(year: number): number {
+  return Math.floor(year / 10) * 10;
+}
+
+function parseStrictYear(raw: string): number | null {
+  const clean = raw.trim();
+  if (!/^\d{4}$/.test(clean)) return null;
+  const year = parseInt(clean, 10);
+  if (year < MIN_YEAR || year > MAX_YEAR) return null;
+  return year;
+}
+
+function maskYearTyping(value: string): string {
+  return value.replace(/\D/g, '').slice(0, 4);
+}
+
+// ==================== MAIN COMPONENT ====================
+function App() {
+  // Mode & State Slot Aktif
+  const [pickerMode, setPickerMode] = useState<PickerMode>('single');
+  const [activeSlot, setActiveSlot] = useState<ActiveSlot>('start');
+  const [isPopoverOpen, setIsPopoverOpen] = useState<boolean>(true);
+
+  // Awal dekade untuk grid 12 tahun (contoh: 2020 -> 2019 s/d 2030)
+  const [decadeStart, setDecadeStart] = useState<number>(2020);
+
+  // State Tahun Terpilih
+  const [startYear, setStartYear] = useState<number>(CURRENT_YEAR);
+  const [endYear, setEndYear] = useState<number | null>(null);
+  const [hoverYear, setHoverYear] = useState<number | null>(null);
+
+  // State Input Ketik Langsung (YYYY)
+  const [startText, setStartText] = useState<string>(String(CURRENT_YEAR));
+  const [endText, setEndText] = useState<string>(String(CURRENT_YEAR));
+  const [startError, setStartError] = useState<boolean>(false);
+  const [endError, setEndError] = useState<boolean>(false);
+
+  // State Ringkasan yang Diterapkan pada Trigger Bar
+  const [appliedLabel, setAppliedLabel] = useState<string>(`Tahun ${CURRENT_YEAR}`);
+  const [appliedBadge, setAppliedBadge] = useState<string>('1 Tahun');
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+
+  const startInputRef = useRef<HTMLInputElement>(null);
+  const endInputRef = useRef<HTMLInputElement>(null);
+
+  // Grid 12 sel tahun (1 tahun sebelum dekade + 10 tahun dekade + 1 tahun sesudah dekade)
+  const yearCells = useMemo(() => {
+    const cells: Array<{ year: number; isOutOfDecade: boolean }> = [];
+    for (let i = -1; i <= 10; i++) {
+      const y = decadeStart + i;
+      cells.push({
+        year: y,
+        isOutOfDecade: i < 0 || i > 9,
+      });
+    }
+    return cells;
+  }, [decadeStart]);
+
+  // Sinkronisasi state tahun & teks input
+  const syncSelection = (nextStart: number, nextEnd: number | null) => {
+    setStartYear(nextStart);
+    setEndYear(nextEnd);
+    setStartText(String(nextStart));
+    setEndText(nextEnd !== null ? String(nextEnd) : '');
+    setStartError(false);
+    setEndError(false);
+  };
+
+  // Fokus eksplisit ke slot Mulai atau Akhir
+  const focusSlot = (slot: ActiveSlot, focusInput = false) => {
+    const target: ActiveSlot = pickerMode === 'single' ? 'start' : slot;
+    setActiveSlot(target);
+    if (focusInput) {
+      setTimeout(() => {
+        if (target === 'start') startInputRef.current?.focus();
+        else endInputRef.current?.focus();
+      }, 0);
+    }
+  };
+
+  // Klik salah satu tahun di grid 4x3
+  const handleYearTileClick = (pickedYear: number) => {
+    // Jika klik tahun di luar dekade utama, otomatis geser tampilan dekade ke tahun tersebut
+    if (pickedYear < decadeStart || pickedYear > decadeStart + 9) {
+      setDecadeStart(getDecadeStart(pickedYear));
+    }
+
+    if (pickerMode === 'single') {
+      syncSelection(pickedYear, null);
+      setHoverYear(null);
+      setActiveSlot('start');
+      return;
+    }
+
+    if (activeSlot === 'start') {
+      // Tahun Mulai baru dipilih: kosongkan Akhir agar langkah 2 menunggu klik
+      syncSelection(pickedYear, null);
+      setHoverYear(null);
+      // Pindah ke slot Akhir: klik berikutnya di grid langsung mengisi tahun Akhir
+      setActiveSlot('end');
+    } else {
+      if (pickedYear < startYear) {
+        syncSelection(pickedYear, startYear);
+      } else {
+        syncSelection(startYear, pickedYear);
+      }
+      setHoverYear(null);
+      setActiveSlot('start');
+    }
+  };
+
+  // Ketik langsung YYYY
+  const handleTypedChange = (slot: ActiveSlot, rawVal: string) => {
+    const masked = maskYearTyping(rawVal);
+
+    if (slot === 'start') {
+      setStartText(masked);
+      if (masked.length === 4) {
+        const parsed = parseStrictYear(masked);
+        if (parsed !== null) {
+          setStartError(false);
+          const nextEnd =
+            pickerMode === 'range' && endYear !== null && parsed > endYear
+              ? parsed
+              : endYear;
+          setStartYear(parsed);
+          if (pickerMode === 'range') {
+            setEndYear(nextEnd);
+            setEndText(nextEnd !== null ? String(nextEnd) : '');
+          }
+          setDecadeStart(getDecadeStart(parsed));
+        } else {
+          setStartError(true);
+        }
+      } else {
+        setStartError(false);
+      }
+    } else {
+      setEndText(masked);
+      if (masked.length === 4) {
+        const parsed = parseStrictYear(masked);
+        if (parsed !== null) {
+          setEndError(false);
+          if (parsed < startYear) {
+            setEndYear(startYear);
+            setStartYear(parsed);
+            setStartText(String(parsed));
+            setEndText(String(startYear));
+          } else {
+            setEndYear(parsed);
+          }
+          setDecadeStart(getDecadeStart(parsed));
+        } else {
+          setEndError(true);
+        }
+      } else {
+        setEndError(false);
+      }
+    }
+  };
+
+  const handleTypedBlur = (slot: ActiveSlot) => {
+    if (slot === 'start') {
+      setStartText(String(startYear));
+      setStartError(false);
+    } else {
+      setEndText(endYear !== null ? String(endYear) : '');
+      setEndError(false);
+    }
+  };
+
+  // Ganti Mode: 1 Tahun vs Rentang Tahun
+  const handleModeSwitch = (mode: PickerMode) => {
+    setPickerMode(mode);
+    setActiveSlot('start');
+    setHoverYear(null);
+
+    if (mode === 'single') {
+      syncSelection(startYear, null);
+    } else {
+      const nextEnd = endYear ?? startYear;
+      syncSelection(startYear, nextEnd);
+    }
+  };
+
+  // Pintasan Cepat
+  const handleQuickChip = (type: 'thisYear' | 'lastYear' | 'last5Years') => {
+    if (type === 'thisYear') {
+      const nextEnd = pickerMode === 'range' ? CURRENT_YEAR : null;
+      syncSelection(CURRENT_YEAR, nextEnd);
+      setDecadeStart(getDecadeStart(CURRENT_YEAR));
+    } else if (type === 'lastYear') {
+      const prev = CURRENT_YEAR - 1;
+      const nextEnd = pickerMode === 'range' ? prev : null;
+      syncSelection(prev, nextEnd);
+      setDecadeStart(getDecadeStart(prev));
+    } else if (type === 'last5Years') {
+      setPickerMode('range');
+      syncSelection(CURRENT_YEAR - 4, CURRENT_YEAR);
+      setDecadeStart(getDecadeStart(CURRENT_YEAR));
+    }
+    setActiveSlot('start');
+    setHoverYear(null);
+  };
+
+  // Terapkan ke Trigger Bar
+  const handleApply = () => {
+    const finalEnd = pickerMode === 'range' ? endYear ?? startYear : null;
+    if (pickerMode === 'range' && endYear === null) {
+      syncSelection(startYear, finalEnd);
+    }
+
+    if (pickerMode === 'single' || finalEnd === null) {
+      const label = `Tahun ${startYear}`;
+      setAppliedLabel(label);
+      setAppliedBadge('1 Tahun');
+      showToast(`Tahun dipilih: ${startYear}`);
+    } else {
+      const label = `${startYear} — ${finalEnd}`;
+      const totalYears = Math.abs(finalEnd - startYear) + 1;
+      setAppliedLabel(label);
+      setAppliedBadge(`${totalYears} Tahun`);
+      showToast(`Rentang tahun dipilih: ${label}`);
+    }
+  };
+
+  const showToast = (msg: string) => {
+    setToastMsg(msg);
+    setTimeout(() => setToastMsg(null), 2800);
+  };
+
+  // Kalkulasi batas rentang visual
+  const { minYearSel, maxYearSel } = useMemo(() => {
+    if (pickerMode === 'single') {
+      return { minYearSel: startYear, maxYearSel: null };
+    }
+    const effectiveEnd = activeSlot === 'end' && hoverYear !== null ? hoverYear : endYear;
+    if (effectiveEnd === null) return { minYearSel: startYear, maxYearSel: null };
+    return {
+      minYearSel: Math.min(startYear, effectiveEnd),
+      maxYearSel: Math.max(startYear, effectiveEnd),
+    };
+  }, [pickerMode, activeSlot, startYear, endYear, hoverYear]);
+
+  // Penanda desain: sedang menunggu klik tahun Akhir setelah Mulai dipilih
+  const isAwaitingEnd = pickerMode === 'range' && activeSlot === 'end';
+  const isPreviewingRange = isAwaitingEnd && hoverYear !== null;
+
+  return (
+    <div className="min-h-screen bg-[#F4F5F7] text-[#18181B] font-sans antialiased flex flex-col items-center justify-center p-3 sm:p-6 selection:bg-orange-500 selection:text-white">
+      <div className="w-full max-w-[440px] space-y-3.5">
+        {/* ==================== 1. COMPACT TRIGGER BAR ==================== */}
+        <div className="bg-white rounded-[26px] sm:rounded-full p-2 sm:px-3.5 sm:py-2 shadow-[0_4px_20px_-2px_rgba(24,24,27,0.04)] border border-gray-200/70 flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => setIsPopoverOpen((prev) => !prev)}
+            className="flex items-center justify-between gap-2.5 bg-[#F4F5F7] hover:bg-gray-200/70 px-3.5 py-2 rounded-full transition-all cursor-pointer text-left flex-1 min-w-0"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-7 h-7 rounded-full bg-gradient-to-br from-[#FF784E] to-[#F15A29] text-white flex items-center justify-center shrink-0 shadow-xs">
+                <CalendarIcon className="w-3.5 h-3.5" />
+              </div>
+              <div className="min-w-0">
+                <span className="block text-[10px] font-medium text-gray-400 leading-none">
+                  Periode Tahun
+                </span>
+                <span className="block font-bold text-xs sm:text-sm text-gray-900 truncate mt-0.5 tabular-nums">
+                  {appliedLabel}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              <span className="text-[11px] font-semibold bg-white text-gray-700 px-2.5 py-0.5 rounded-full border border-gray-200/70">
+                {appliedBadge}
+              </span>
+              <ChevronDown
+                className={`w-4 h-4 text-gray-400 transition-transform duration-200 ${
+                  isPopoverOpen ? 'rotate-180' : ''
+                }`}
+              />
+            </div>
+          </button>
+        </div>
+
+        {/* ==================== 2. SIMPLE YEAR POPOVER CARD ==================== */}
+        {isPopoverOpen && (
+          <div className="bg-white rounded-[28px] sm:rounded-[32px] p-4 sm:p-5 shadow-[0_24px_48px_-12px_rgba(24,24,27,0.14),0_0_0_1px_rgba(24,24,27,0.04)] border border-gray-200/70 space-y-4">
+            {/* Top Row: Mode Switcher + Quick Chips */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="inline-flex bg-[#F4F5F7] p-1 rounded-full">
+                <button
+                  type="button"
+                  onClick={() => handleModeSwitch('single')}
+                  className={`text-[11px] px-3 py-1 rounded-full transition-all cursor-pointer ${
+                    pickerMode === 'single'
+                      ? 'bg-[#18181B] text-white font-semibold'
+                      : 'text-gray-500 hover:text-gray-900 font-medium'
+                  }`}
+                >
+                  1 Tahun
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleModeSwitch('range')}
+                  className={`text-[11px] px-3 py-1 rounded-full transition-all cursor-pointer ${
+                    pickerMode === 'range'
+                      ? 'bg-[#18181B] text-white font-semibold'
+                      : 'text-gray-500 hover:text-gray-900 font-medium'
+                  }`}
+                >
+                  Rentang
+                </button>
+              </div>
+
+              {/* Pintasan Cepat Minimalis */}
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => handleQuickChip('lastYear')}
+                  className="text-[11px] font-medium text-gray-500 hover:text-gray-900 bg-[#F9FAFB] hover:bg-[#F4F5F7] px-2.5 py-1 rounded-full border border-gray-200/60 transition-colors cursor-pointer"
+                >
+                  Tahun Lalu
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleQuickChip('thisYear')}
+                  className="text-[11px] font-medium text-gray-500 hover:text-gray-900 bg-[#F9FAFB] hover:bg-[#F4F5F7] px-2.5 py-1 rounded-full border border-gray-200/60 transition-colors cursor-pointer"
+                >
+                  Tahun Ini
+                </button>
+              </div>
+            </div>
+
+            {/* Decade Stepper Bar (Navigasi per 10 Tahun) */}
+            <div className="flex items-center justify-between bg-[#F9FAFB] px-2 py-1.5 rounded-full border border-gray-100">
+              <button
+                type="button"
+                onClick={() => setDecadeStart((d) => Math.max(MIN_YEAR, d - 10))}
+                disabled={decadeStart <= MIN_YEAR}
+                className="w-8 h-8 rounded-full bg-white hover:bg-[#18181B] hover:text-white disabled:opacity-40 disabled:pointer-events-none text-gray-700 flex items-center justify-center shadow-2xs transition-colors cursor-pointer"
+                title="Dekade Sebelumnya"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+
+              <span className="text-sm font-bold text-gray-900 px-3 py-1 tabular-nums">
+                {decadeStart} — {decadeStart + 9}
+              </span>
+
+              <button
+                type="button"
+                onClick={() => setDecadeStart((d) => Math.min(MAX_YEAR - 9, d + 10))}
+                disabled={decadeStart + 9 >= MAX_YEAR}
+                className="w-8 h-8 rounded-full bg-white hover:bg-[#18181B] hover:text-white disabled:opacity-40 disabled:pointer-events-none text-gray-700 flex items-center justify-center shadow-2xs transition-colors cursor-pointer"
+                title="Dekade Berikutnya"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Indikator Langkah: Mulai → Akhir (hanya mode rentang) */}
+            {pickerMode === 'range' && (
+              <div className="flex items-center gap-2">
+                <StepBadge
+                  index={1}
+                  label="Mulai"
+                  state={activeSlot === 'start' ? 'active' : 'done'}
+                />
+                <span
+                  className={`flex-1 border-t border-dashed transition-colors duration-200 ${
+                    isAwaitingEnd ? 'border-[#F15A29]/40' : 'border-gray-200'
+                  }`}
+                />
+                <StepBadge
+                  index={2}
+                  label="Akhir"
+                  state={activeSlot === 'end' ? 'active' : 'idle'}
+                />
+              </div>
+            )}
+
+            {/* 4x3 Grid 12 Tahun (Sangat Simpel & Jelas) */}
+            <div className="grid grid-cols-3 gap-2 select-none tabular-nums">
+              {yearCells.map(({ year, isOutOfDecade }) => {
+                const isCurrent = year === CURRENT_YEAR;
+                const isStart = year === minYearSel;
+                const isEnd = pickerMode === 'range' && maxYearSel !== null && year === maxYearSel;
+                const isInRange =
+                  pickerMode === 'range' &&
+                  maxYearSel !== null &&
+                  year > minYearSel &&
+                  year < maxYearSel;
+
+                // Tahun yang sedang ditunjuk saat menunggu tahun Akhir (kandidat akhir)
+                const isHoverTile =
+                  isAwaitingEnd && hoverYear !== null && year === hoverYear && year !== startYear;
+
+                let tileClass =
+                  'relative h-11 rounded-2xl text-xs font-semibold transition-all duration-150 flex flex-col items-center justify-center cursor-pointer ';
+
+                if (isHoverTile) {
+                  tileClass +=
+                    'bg-white text-[#F15A29] font-bold border-2 border-dashed border-[#F15A29]/60 scale-[1.02]';
+                } else if (isStart || isEnd) {
+                  tileClass +=
+                    'bg-gradient-to-br from-[#FF784E] to-[#F15A29] text-white shadow-[0_6px_16px_-3px_rgba(241,90,41,0.35)] scale-[1.02]';
+                  if (isStart && isAwaitingEnd) {
+                    tileClass += ' ring-2 ring-offset-2 ring-[#F15A29]/25';
+                  }
+                } else if (isInRange) {
+                  tileClass += isPreviewingRange
+                    ? 'bg-[#F15A29]/10 text-[#F15A29] font-bold border border-dashed border-[#F15A29]/30'
+                    : 'bg-orange-50 text-[#F15A29] font-bold hover:bg-orange-100/80';
+                } else if (isCurrent) {
+                  tileClass += 'bg-[#18181B] text-white font-bold';
+                } else if (isOutOfDecade) {
+                  tileClass +=
+                    'bg-transparent text-gray-400 hover:bg-[#F4F5F7] hover:text-gray-700';
+                } else {
+                  tileClass +=
+                    'bg-[#F9FAFB] text-gray-700 hover:bg-[#F4F5F7] hover:text-gray-900 border border-gray-100';
+                }
+
+                return (
+                  <button
+                    key={year}
+                    type="button"
+                    onClick={() => handleYearTileClick(year)}
+                    onMouseEnter={() => {
+                      if (pickerMode === 'range' && activeSlot === 'end') {
+                        setHoverYear(year);
+                      }
+                    }}
+                    className={tileClass}
+                  >
+                    <span>{year}</span>
+                    {isCurrent && !isStart && !isEnd && (
+                      <span className="w-1 h-1 rounded-full bg-[#FF784E] mt-0.5" />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Footer: Input Ketik YYYY & Tombol Terapkan */}
+            <div className="pt-3 border-t border-gray-100 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 shrink-0">
+                {/* Input Tahun Mulai (YYYY) */}
+                <div
+                  onClick={() => focusSlot('start', true)}
+                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border-2 transition-all cursor-pointer ${
+                    activeSlot === 'start'
+                      ? startError
+                        ? 'border-red-500 bg-red-50/30'
+                        : 'border-[#F15A29] bg-white ring-4 ring-[#F15A29]/10'
+                      : 'border-transparent bg-[#F9FAFB]'
+                  }`}
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#F15A29] shrink-0" />
+                  <input
+                    ref={startInputRef}
+                    type="text"
+                    value={startText}
+                    placeholder="YYYY"
+                    maxLength={4}
+                    onFocus={() => setActiveSlot('start')}
+                    onChange={(e) => handleTypedChange('start', e.target.value)}
+                    onBlur={() => handleTypedBlur('start')}
+                    className="w-[46px] px-0 bg-transparent text-xs font-bold text-gray-900 focus:outline-none tabular-nums"
+                  />
+                </div>
+
+                {pickerMode === 'range' && (
+                  <>
+                    <span className="text-gray-300 text-xs">→</span>
+                    {/* Input Tahun Akhir (YYYY) */}
+                    <div
+                      onClick={() => focusSlot('end', true)}
+                      className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border-2 transition-all cursor-pointer ${
+                        activeSlot === 'end'
+                          ? endError
+                            ? 'border-red-500 bg-red-50/30'
+                            : endYear === null
+                            ? 'border-dashed border-[#F15A29] bg-white ring-4 ring-[#F15A29]/10'
+                            : 'border-[#F15A29] bg-white ring-4 ring-[#F15A29]/10'
+                          : 'border-transparent bg-[#F9FAFB]'
+                      }`}
+                    >
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#18181B] shrink-0" />
+                      <input
+                        ref={endInputRef}
+                        type="text"
+                        value={endText}
+                        placeholder="YYYY"
+                        maxLength={4}
+                        onFocus={() => setActiveSlot('end')}
+                        onChange={(e) => handleTypedChange('end', e.target.value)}
+                        onBlur={() => handleTypedBlur('end')}
+                        className="w-[46px] px-0 bg-transparent text-xs font-bold text-gray-900 focus:outline-none tabular-nums"
+                      />
+                    </div>
+                  </>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={handleApply}
+                className="ml-auto inline-flex items-center gap-1.5 text-xs font-semibold text-white bg-[#18181B] hover:bg-gray-800 px-4 py-2 rounded-full transition-all active:scale-95 cursor-pointer shrink-0"
+              >
+                <Check className="w-3.5 h-3.5 text-[#FF784E]" />
+                <span>Terapkan</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Toast Feedback */}
+        {toastMsg && (
+          <div className="flex items-center justify-center">
+            <div className="inline-flex items-center gap-2 bg-[#18181B] text-white text-xs font-medium px-4 py-2 rounded-full shadow-xs">
+              <span className="w-2 h-2 rounded-full bg-[#F15A29]" />
+              <span>{toastMsg}</span>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(App));
+    </script>
+</body>
+</html>

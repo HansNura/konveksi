@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vertix - Quick Search & Module Command Palette</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Plus Jakarta Sans -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+    <!-- Lucide Icons CDN -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        display: ['Plus Jakarta Sans', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            orange: '#F15A29',
+                            orangeLight: '#FF784E',
+                            dark: '#18181B',
+                            bg: '#F4F5F7',
+                        }
+                    },
+                    boxShadow: {
+                        'pill': '0 4px 20px -2px rgba(24, 24, 27, 0.04)',
+                        'command': '0 32px 64px -16px rgba(24, 24, 27, 0.18), 0 0 0 1px rgba(24, 24, 27, 0.04)',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        .custom-scroll::-webkit-scrollbar {
+            width: 5px;
+        }
+        .custom-scroll::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: #E4E4E7;
+            border-radius: 9999px;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb:hover {
+            background: #D4D4D8;
+        }
+
+        @keyframes paletteEnter {
+            from {
+                opacity: 0;
+                transform: translateY(-12px) scale(0.975);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0) scale(1);
+            }
+        }
+        .animate-palette {
+            animation: paletteEnter 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+    </style>
+</head>
+<body class="bg-[#F4F5F7] text-[#18181B] font-sans antialiased min-h-screen flex flex-col justify-between p-3 sm:p-6 selection:bg-orange-500 selection:text-white">
+
+    <!-- ==================== CONTEXTUAL VERTIX TOP BAR (Simulasi Header Asli) ==================== -->
+    <header class="w-full max-w-[1280px] mx-auto flex items-center justify-between gap-3">
+        <!-- Brand Logo Pill -->
+        <div class="flex items-center gap-2.5 bg-white px-4 py-2 rounded-full shadow-pill border border-gray-200/60">
+            <div class="w-7 h-7 rounded-full bg-gradient-to-tr from-[#E64819] to-[#FF7648] flex items-center justify-center text-white shadow-xs">
+                <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24">
+                    <path d="M4 5L12 19L20 5H15.5L12 11.5L8.5 5H4Z" />
+                </svg>
+            </div>
+            <span class="font-display font-bold text-base tracking-tight text-gray-900">Vertix</span>
+        </div>
+
+        <!-- Trigger Search Pill di Header -->
+        <button onclick="openSearchModal()" 
+                class="flex-1 max-w-md flex items-center justify-between gap-3 bg-white hover:bg-gray-50/90 px-4 py-2.5 rounded-full shadow-pill border border-gray-200/70 transition-all cursor-pointer group">
+            <span class="flex items-center gap-2.5 text-gray-400 group-hover:text-gray-700">
+                <i data-lucide="search" class="w-4 h-4 text-[#F15A29]"></i>
+                <span class="text-xs sm:text-sm font-medium truncate">Cari modul, fitur, atau perintah...</span>
+            </span>
+            <kbd class="hidden sm:inline-flex items-center gap-1 text-[11px] font-semibold text-gray-400 bg-[#F4F5F7] px-2.5 py-0.5 rounded-full border border-gray-200/70">
+                ⌘K
+            </kbd>
+        </button>
+
+        <!-- Profile Pill Ringkas -->
+        <div class="hidden sm:flex items-center gap-2.5 bg-white pl-2 pr-3.5 py-1.5 rounded-full shadow-pill border border-gray-200/60">
+            <div class="w-7 h-7 rounded-full bg-[#18181B] text-white text-xs font-bold flex items-center justify-center">
+                CX
+            </div>
+            <span class="text-xs font-semibold text-gray-800">Code XR</span>
+        </div>
+    </header>
+
+    <!-- ==================== CENTER STATUS / DEMO LAUNCHER ==================== -->
+    <main class="my-auto py-12 text-center max-w-md mx-auto space-y-4">
+        <div id="feedbackPill" class="hidden inline-flex items-center gap-2 bg-white border border-gray-200/80 shadow-pill text-gray-800 text-xs font-medium px-4 py-2.5 rounded-full">
+            <span class="w-2 h-2 rounded-full bg-[#F15A29]"></span>
+            <span id="feedbackText">Modul siap dibuka</span>
+        </div>
+
+        <p class="text-xs text-gray-400">
+            Tekan <kbd class="px-2 py-0.5 bg-white border border-gray-200 rounded-md font-semibold text-gray-600 shadow-2xs">Ctrl + K</kbd> atau klik kolom pencarian di atas kapan saja.
+        </p>
+
+        <div>
+            <button onclick="openSearchModal()" class="inline-flex items-center gap-2 bg-[#18181B] hover:bg-gray-800 text-white text-xs font-semibold px-5 py-2.5 rounded-full shadow-pill transition-all active:scale-95">
+                <i data-lucide="command" class="w-3.5 h-3.5 text-[#FF784E]"></i>
+                <span>Buka Quick Search</span>
+            </button>
+        </div>
+    </main>
+
+    <footer class="text-center text-[11px] text-gray-400">
+        Vertix Design System • Command Palette v2.0
+    </footer>
+
+    <!-- ==================== REDESIGNED COMMAND PALETTE MODAL ==================== -->
+    <div id="searchModalOverlay" 
+         onclick="handleOverlayClick(event)"
+         class="fixed inset-0 bg-[#18181B]/30 backdrop-blur-[6px] z-50 flex items-start justify-center pt-5 sm:pt-[9vh] px-3 sm:px-5 transition-opacity duration-200">
+        
+        <!-- Outer Floating Container (Selaras dengan kartu Vertix 32px) -->
+        <div id="searchModalBox" 
+             class="w-full max-w-[660px] bg-white rounded-[28px] sm:rounded-[32px] shadow-command border border-gray-200/70 overflow-hidden animate-palette flex flex-col max-h-[84vh]">
+            
+            <!-- 1. TOP INPUT SECTION -->
+            <div class="p-4 sm:p-5 pb-3 sm:pb-4 bg-white">
+                <div class="flex items-center gap-3 bg-[#F4F5F7] focus-within:bg-white focus-within:ring-2 focus-within:ring-[#18181B]/10 focus-within:border-gray-300 border border-transparent rounded-full px-4 py-2.5 sm:py-3 transition-all">
+                    <i data-lucide="search" class="w-4 h-4 sm:w-[18px] sm:h-[18px] text-[#F15A29] shrink-0"></i>
+                    
+                    <input type="text" 
+                           id="searchInput" 
+                           oninput="handleSearchInput(this.value)"
+                           placeholder="Cari modul, laporan, wallet, atau aksi cepat..." 
+                           autocomplete="off"
+                           class="flex-1 bg-transparent text-sm font-medium text-gray-900 placeholder-gray-400 focus:outline-none">
+                    
+                    <!-- Clear Button -->
+                    <button id="clearSearchBtn" 
+                            onclick="clearSearch()" 
+                            class="hidden text-[11px] font-semibold text-gray-500 hover:text-gray-900 bg-white px-2.5 py-1 rounded-full shadow-2xs border border-gray-200/60 transition-colors">
+                        Clear
+                    </button>
+
+                    <!-- Close Pill Button -->
+                    <button onclick="closeSearchModal()" 
+                            class="w-7 h-7 rounded-full bg-white hover:bg-gray-200/70 border border-gray-200/60 flex items-center justify-center text-gray-500 hover:text-gray-900 transition-colors shrink-0"
+                            title="Tutup (Esc)">
+                        <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                    </button>
+                </div>
+
+                <!-- 2. VERTIX PILL NAVIGATION TABS (Identik dengan Nav Bar Dashboard) -->
+                <div class="flex items-center gap-1.5 mt-3.5 overflow-x-auto no-scrollbar pb-0.5">
+                    <button onclick="setCategory('all', this)" class="cat-pill bg-[#18181B] text-white text-xs font-semibold px-4 py-1.5 rounded-full transition-all whitespace-nowrap shadow-2xs">
+                        Semua
+                    </button>
+                    <button onclick="setCategory('modul', this)" class="cat-pill text-gray-500 hover:text-gray-900 hover:bg-[#F4F5F7] text-xs font-medium px-4 py-1.5 rounded-full transition-all whitespace-nowrap">
+                        Modul Utama
+                    </button>
+                    <button onclick="setCategory('aksi', this)" class="cat-pill text-gray-500 hover:text-gray-900 hover:bg-[#F4F5F7] text-xs font-medium px-4 py-1.5 rounded-full transition-all whitespace-nowrap">
+                        Aksi Cepat
+                    </button>
+                    <button onclick="setCategory('laporan', this)" class="cat-pill text-gray-500 hover:text-gray-900 hover:bg-[#F4F5F7] text-xs font-medium px-4 py-1.5 rounded-full transition-all whitespace-nowrap">
+                        Analitik
+                    </button>
+                    <button onclick="setCategory('pengaturan', this)" class="cat-pill text-gray-500 hover:text-gray-900 hover:bg-[#F4F5F7] text-xs font-medium px-4 py-1.5 rounded-full transition-all whitespace-nowrap">
+                        Akun & Sistem
+                    </button>
+                </div>
+            </div>
+
+            <!-- 3. CLEAN RESULTS AREA (Surface #F9FAFB seperti inner card Vertix) -->
+            <div id="resultsContainer" class="flex-1 overflow-y-auto custom-scroll bg-[#F9FAFB] border-t border-gray-100 p-3 sm:p-4 space-y-4">
+                <!-- Dirender dinamis via JavaScript -->
+            </div>
+
+            <!-- 4. MINIMALIST FOOTER BAR -->
+            <div class="px-5 py-3 bg-white border-t border-gray-100 flex items-center justify-between text-[11px] text-gray-400">
+                <div class="flex items-center gap-4">
+                    <span class="hidden sm:inline-flex items-center gap-1.5">
+                        <kbd class="px-1.5 py-0.5 bg-[#F4F5F7] border border-gray-200/80 rounded-md text-[10px] font-semibold text-gray-600">↑↓</kbd>
+                        <span>Pilih</span>
+                    </span>
+                    <span class="hidden sm:inline-flex items-center gap-1.5">
+                        <kbd class="px-1.5 py-0.5 bg-[#F4F5F7] border border-gray-200/80 rounded-md text-[10px] font-semibold text-gray-600">Enter</kbd>
+                        <span>Buka</span>
+                    </span>
+                    <span class="hidden sm:inline-flex items-center gap-1.5">
+                        <kbd class="px-1.5 py-0.5 bg-[#F4F5F7] border border-gray-200/80 rounded-md text-[10px] font-semibold text-gray-600">Esc</kbd>
+                        <span>Tutup</span>
+                    </span>
+                    <span class="sm:hidden">Ketuk item untuk membuka modul</span>
+                </div>
+
+                <span id="resultCountLabel" class="font-semibold text-gray-500 bg-[#F4F5F7] px-2.5 py-0.5 rounded-full">
+                    10 modul
+                </span>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- ==================== JAVASCRIPT LOGIC ==================== -->
+    <script>
+        lucide.createIcons();
+
+        // Data Modul & Fitur (Disesuaikan dengan palet monokrom + aksen oranye Vertix)
+        const modulesData = [
+            // Modul Utama
+            {
+                id: 'overview',
+                title: 'Dashboard Overview',
+                desc: 'Ringkasan saldo utama, metrik bulanan, dan aktivitas terkini',
+                category: 'modul',
+                categoryLabel: 'Modul Utama',
+                icon: 'layout-grid',
+                featured: true,
+                shortcut: 'G O',
+                tags: ['beranda', 'home', 'balance', 'ringkasan']
+            },
+            {
+                id: 'wallets',
+                title: 'Multi-Currency Wallets',
+                desc: 'Kelola dompet USD, EUR, GBP & batas pengeluaran bulanan',
+                category: 'modul',
+                categoryLabel: 'Modul Utama',
+                icon: 'wallet',
+                featured: false,
+                shortcut: 'G W',
+                tags: ['dompet', 'uang', 'saldo', 'usd', 'eur', 'gbp']
+            },
+            {
+                id: 'invoices',
+                title: 'Invoices & Recent Activities',
+                desc: 'Daftar transaksi, status pembayaran, dan ekspor faktur',
+                category: 'modul',
+                categoryLabel: 'Modul Utama',
+                icon: 'file-text',
+                featured: false,
+                shortcut: 'G I',
+                tags: ['faktur', 'tagihan', 'order', 'pembayaran', 'activity']
+            },
+            {
+                id: 'team',
+                title: 'Team & Access Control',
+                desc: 'Kelola anggota tim, peran admin, dan otorisasi persetujuan',
+                category: 'modul',
+                categoryLabel: 'Modul Utama',
+                icon: 'users',
+                featured: false,
+                shortcut: 'G T',
+                tags: ['pengguna', 'user', 'role', 'tim', 'karyawan']
+            },
+
+            // Aksi Cepat
+            {
+                id: 'transfer',
+                title: 'Transfer Funds',
+                desc: 'Kirim dana instan antar wallet atau rekening bank tujuan',
+                category: 'aksi',
+                categoryLabel: 'Aksi Cepat',
+                icon: 'arrow-left-right',
+                featured: true,
+                shortcut: '⌘ T',
+                tags: ['kirim', 'send', 'bayar', 'transfer']
+            },
+            {
+                id: 'request',
+                title: 'Request Payment',
+                desc: 'Buat tautan penagihan pembayaran ke klien atau mitra',
+                category: 'aksi',
+                categoryLabel: 'Aksi Cepat',
+                icon: 'arrow-down-left',
+                featured: false,
+                shortcut: '⌘ R',
+                tags: ['minta', 'tagih', 'payment link']
+            },
+            {
+                id: 'spending-limit',
+                title: 'Monthly Spending Limit',
+                desc: 'Sesuaikan batas anggaran bulanan & proteksi otomatis',
+                category: 'aksi',
+                categoryLabel: 'Aksi Cepat',
+                icon: 'sliders-horizontal',
+                featured: false,
+                shortcut: '⌘ L',
+                tags: ['batas', 'budget', 'anggaran', 'limit']
+            },
+
+            // Analitik
+            {
+                id: 'income-chart',
+                title: 'Total Income & Profit Analytics',
+                desc: 'Grafik tren perbandingan profit dan pengeluaran bulanan',
+                category: 'laporan',
+                categoryLabel: 'Analitik',
+                icon: 'trending-up',
+                featured: false,
+                shortcut: 'G P',
+                tags: ['chart', 'grafik', 'profit', 'loss', 'keuntungan']
+            },
+            {
+                id: 'cashflow',
+                title: 'Cashflow Velocity Report',
+                desc: 'Pantau pergerakan arus kas harian & alokasi pengeluaran',
+                category: 'laporan',
+                categoryLabel: 'Analitik',
+                icon: 'activity',
+                featured: false,
+                shortcut: 'G C',
+                tags: ['arus kas', 'statistik', 'ekspor pdf', 'reports']
+            },
+
+            // Akun & Sistem
+            {
+                id: 'security',
+                title: 'Security & Account Settings',
+                desc: 'Pengaturan profil Code XR, autentikasi 2FA, dan API keys',
+                category: 'pengaturan',
+                categoryLabel: 'Akun & Sistem',
+                icon: 'shield-check',
+                featured: false,
+                shortcut: 'G S',
+                tags: ['password', 'keamanan', 'api', 'akun', 'account']
+            }
+        ];
+
+        let recentSearches = ['Transfer Funds', 'Total Income & Profit Analytics', 'Multi-Currency Wallets'];
+        let currentCategory = 'all';
+        let searchQuery = '';
+        let selectedIndex = 0;
+        let currentFilteredItems = [];
+
+        const overlay = document.getElementById('searchModalOverlay');
+        const searchInput = document.getElementById('searchInput');
+        const clearBtn = document.getElementById('clearSearchBtn');
+        const resultsContainer = document.getElementById('resultsContainer');
+        const resultCountLabel = document.getElementById('resultCountLabel');
+
+        // Highlight kata kunci pencarian secara halus
+        function highlightText(text, query) {
+            if (!query.trim()) return text;
+            const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            const regex = new RegExp(`(${escaped})`, 'gi');
+            return text.replace(regex, '<span class="text-[#F15A29] underline decoration-orange-300 decoration-2 underline-offset-2">$1</span>');
+        }
+
+        // Render daftar modul & hasil pencarian
+        function renderResults() {
+            const q = searchQuery.toLowerCase().trim();
+
+            currentFilteredItems = modulesData.filter(item => {
+                const matchCategory = currentCategory === 'all' || item.category === currentCategory;
+                if (!matchCategory) return false;
+                if (!q) return true;
+
+                return (
+                    item.title.toLowerCase().includes(q) ||
+                    item.desc.toLowerCase().includes(q) ||
+                    item.categoryLabel.toLowerCase().includes(q) ||
+                    item.tags.some(tag => tag.includes(q))
+                );
+            });
+
+            if (selectedIndex >= currentFilteredItems.length) {
+                selectedIndex = Math.max(0, currentFilteredItems.length - 1);
+            }
+
+            resultCountLabel.innerText = `${currentFilteredItems.length} modul`;
+
+            // Empty State yang rapi
+            if (currentFilteredItems.length === 0) {
+                resultsContainer.innerHTML = `
+                    <div class="bg-white rounded-3xl border border-gray-200/60 py-12 px-6 text-center">
+                        <div class="w-12 h-12 rounded-full bg-[#F4F5F7] text-gray-400 flex items-center justify-center mx-auto mb-3">
+                            <i data-lucide="search-x" class="w-5 h-5"></i>
+                        </div>
+                        <p class="font-display font-bold text-sm text-gray-900">Tidak ada modul yang cocok</p>
+                        <p class="text-xs text-gray-400 mt-1 max-w-xs mx-auto leading-relaxed">
+                            Pencarian untuk "<span class="font-semibold text-gray-700">${searchQuery}</span>" tidak ditemukan pada kategori ini.
+                        </p>
+                        <button onclick="clearSearch()" class="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-white bg-[#18181B] hover:bg-gray-800 px-4 py-2 rounded-full transition-colors">
+                            <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                            <span>Reset Pencarian</span>
+                        </button>
+                    </div>
+                `;
+                lucide.createIcons();
+                return;
+            }
+
+            let html = '';
+
+            // Bagian Riwayat Pencarian (hanya tampil saat input kosong & tab Semua)
+            if (!q && currentCategory === 'all' && recentSearches.length > 0) {
+                html += `
+                    <div class="bg-white rounded-2xl p-3.5 border border-gray-200/60">
+                        <div class="flex items-center justify-between mb-2.5 px-1">
+                            <span class="text-[11px] font-semibold text-gray-400">Terakhir Dicari</span>
+                            <button onclick="clearRecent()" class="text-[11px] font-medium text-gray-400 hover:text-[#F15A29] transition-colors">
+                                Hapus riwayat
+                            </button>
+                        </div>
+                        <div class="flex flex-wrap gap-1.5">
+                            ${recentSearches.map(term => `
+                                <button onclick="applyRecentSearch('${term}')" 
+                                        class="inline-flex items-center gap-1.5 text-xs font-medium text-gray-700 bg-[#F4F5F7] hover:bg-[#18181B] hover:text-white px-3 py-1.5 rounded-full transition-colors cursor-pointer">
+                                    <i data-lucide="clock" class="w-3 h-3 opacity-60"></i>
+                                    <span>${term}</span>
+                                </button>
+                            `).join('')}
+                        </div>
+                    </div>
+                `;
+            }
+
+            // Kelompokkan hasil berdasarkan kategori
+            const groups = {};
+            currentFilteredItems.forEach((item, flatIdx) => {
+                if (!groups[item.categoryLabel]) groups[item.categoryLabel] = [];
+                groups[item.categoryLabel].push({ ...item, flatIdx });
+            });
+
+            Object.entries(groups).forEach(([groupTitle, items]) => {
+                html += `
+                    <div class="space-y-1.5">
+                        <div class="px-2 flex items-center justify-between">
+                            <span class="text-[11px] font-semibold text-gray-400">${groupTitle}</span>
+                            <span class="text-[10px] font-medium text-gray-400">${items.length}</span>
+                        </div>
+                        <div class="bg-white rounded-2xl border border-gray-200/60 p-1.5 space-y-1">
+                            ${items.map(item => {
+                                const isSelected = item.flatIdx === selectedIndex;
+                                
+                                // Gaya ikon selaras dengan kartu Vertix (putih/abu-abu bersih atau gradien oranye jika aktif/featured)
+                                const iconBoxClass = isSelected
+                                    ? 'bg-gradient-to-br from-[#FF784E] to-[#F15A29] text-white shadow-xs'
+                                    : 'bg-[#F4F5F7] text-gray-700';
+
+                                return `
+                                    <div onclick="selectModule(${item.flatIdx})"
+                                         onmouseenter="selectedIndex = ${item.flatIdx}; updateActiveHighlight();"
+                                         data-idx="${item.flatIdx}"
+                                         class="result-row flex items-center justify-between gap-3 p-2.5 sm:px-3.5 sm:py-3 rounded-xl cursor-pointer transition-all duration-150 ${isSelected ? 'bg-[#F4F5F7]' : 'hover:bg-[#F9FAFB]'}">
+                                        
+                                        <div class="flex items-center gap-3.5 min-w-0">
+                                            <!-- Rounded Icon Container -->
+                                            <div class="w-10 h-10 rounded-full ${iconBoxClass} flex items-center justify-center shrink-0 transition-all duration-150">
+                                                <i data-lucide="${item.icon}" class="w-4 h-4"></i>
+                                            </div>
+                                            
+                                            <!-- Title & Subtitle -->
+                                            <div class="min-w-0">
+                                                <div class="flex items-center gap-2">
+                                                    <p class="font-display text-xs sm:text-sm font-bold text-gray-900 truncate">
+                                                        ${highlightText(item.title, searchQuery)}
+                                                    </p>
+                                                    ${item.category === 'aksi' ? '<span class="text-[10px] font-semibold bg-orange-50 text-[#F15A29] border border-orange-200/60 px-2 py-0.5 rounded-full shrink-0">Quick Action</span>' : ''}
+                                                </div>
+                                                <p class="text-[11px] sm:text-xs text-gray-400 truncate mt-0.5">
+                                                    ${highlightText(item.desc, searchQuery)}
+                                                </p>
+                                            </div>
+                                        </div>
+
+                                        <!-- Right Shortcut & Action Pill -->
+                                        <div class="flex items-center gap-2 shrink-0">
+                                            <kbd class="hidden sm:inline-block text-[10px] font-semibold text-gray-400 bg-white border border-gray-200/80 px-2 py-1 rounded-full">
+                                                ${item.shortcut}
+                                            </kbd>
+                                            <div class="arrow-pill w-7 h-7 rounded-full flex items-center justify-center transition-all duration-150 ${isSelected ? 'bg-[#18181B] text-white' : 'bg-transparent text-gray-300'}">
+                                                <i data-lucide="arrow-up-right" class="w-3.5 h-3.5"></i>
+                                            </div>
+                                        </div>
+                                    </div>
+                                `;
+                            }).join('')}
+                        </div>
+                    </div>
+                `;
+            });
+
+            resultsContainer.innerHTML = html;
+            lucide.createIcons();
+        }
+
+        // Update sorotan baris tanpa re-render DOM
+        function updateActiveHighlight() {
+            document.querySelectorAll('.result-row').forEach(row => {
+                const idx = Number(row.getAttribute('data-idx'));
+                const iconBox = row.querySelector('.w-10.h-10');
+                const arrowPill = row.querySelector('.arrow-pill');
+
+                if (idx === selectedIndex) {
+                    row.classList.add('bg-[#F4F5F7]');
+                    row.classList.remove('hover:bg-[#F9FAFB]');
+                    if (iconBox) {
+                        iconBox.className = 'w-10 h-10 rounded-full bg-gradient-to-br from-[#FF784E] to-[#F15A29] text-white shadow-xs flex items-center justify-center shrink-0 transition-all duration-150';
+                    }
+                    if (arrowPill) {
+                        arrowPill.classList.add('bg-[#18181B]', 'text-white');
+                        arrowPill.classList.remove('bg-transparent', 'text-gray-300');
+                    }
+                    row.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+                } else {
+                    row.classList.remove('bg-[#F4F5F7]');
+                    row.classList.add('hover:bg-[#F9FAFB]');
+                    if (iconBox) {
+                        iconBox.className = 'w-10 h-10 rounded-full bg-[#F4F5F7] text-gray-700 flex items-center justify-center shrink-0 transition-all duration-150';
+                    }
+                    if (arrowPill) {
+                        arrowPill.classList.remove('bg-[#18181B]', 'text-white');
+                        arrowPill.classList.add('bg-transparent', 'text-gray-300');
+                    }
+                }
+            });
+        }
+
+        function handleSearchInput(val) {
+            searchQuery = val;
+            selectedIndex = 0;
+            clearBtn.classList.toggle('hidden', val.length === 0);
+            renderResults();
+        }
+
+        function clearSearch() {
+            searchInput.value = '';
+            handleSearchInput('');
+            searchInput.focus();
+        }
+
+        function applyRecentSearch(term) {
+            searchInput.value = term;
+            handleSearchInput(term);
+            searchInput.focus();
+        }
+
+        function clearRecent() {
+            recentSearches = [];
+            renderResults();
+        }
+
+        function setCategory(cat, btn) {
+            currentCategory = cat;
+            selectedIndex = 0;
+            document.querySelectorAll('.cat-pill').forEach(p => {
+                p.classList.remove('bg-[#18181B]', 'text-white', 'font-semibold', 'shadow-2xs');
+                p.classList.add('text-gray-500', 'hover:text-gray-900', 'hover:bg-[#F4F5F7]', 'font-medium');
+            });
+            btn.classList.remove('text-gray-500', 'hover:text-gray-900', 'hover:bg-[#F4F5F7]', 'font-medium');
+            btn.classList.add('bg-[#18181B]', 'text-white', 'font-semibold', 'shadow-2xs');
+            renderResults();
+        }
+
+        function selectModule(idx) {
+            const chosen = currentFilteredItems[idx];
+            if (!chosen) return;
+
+            recentSearches = [chosen.title, ...recentSearches.filter(t => t !== chosen.title)].slice(0, 3);
+            closeSearchModal();
+
+            const feedbackPill = document.getElementById('feedbackPill');
+            document.getElementById('feedbackText').innerText = `Membuka ${chosen.title} • ${chosen.categoryLabel}`;
+            feedbackPill.classList.remove('hidden');
+            feedbackPill.classList.add('inline-flex');
+        }
+
+        function openSearchModal() {
+            overlay.classList.remove('hidden');
+            overlay.classList.add('flex');
+            renderResults();
+            setTimeout(() => searchInput.focus(), 50);
+        }
+
+        function closeSearchModal() {
+            overlay.classList.add('hidden');
+            overlay.classList.remove('flex');
+        }
+
+        function handleOverlayClick(e) {
+            if (e.target === overlay) {
+                closeSearchModal();
+            }
+        }
+
+        // Keyboard Navigation (Ctrl+K / Cmd+K, Arrow Up/Down, Enter, Esc)
+        document.addEventListener('keydown', (e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+                e.preventDefault();
+                overlay.classList.contains('hidden') ? openSearchModal() : closeSearchModal();
+                return;
+            }
+
+            if (overlay.classList.contains('hidden')) return;
+
+            if (e.key === 'Escape') {
+                closeSearchModal();
+            } else if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                if (currentFilteredItems.length > 0) {
+                    selectedIndex = (selectedIndex + 1) % currentFilteredItems.length;
+                    updateActiveHighlight();
+                }
+            } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                if (currentFilteredItems.length > 0) {
+                    selectedIndex = (selectedIndex - 1 + currentFilteredItems.length) % currentFilteredItems.length;
+                    updateActiveHighlight();
+                }
+            } else if (e.key === 'Enter') {
+                e.preventDefault();
+                selectModule(selectedIndex);
+            }
+        });
+
+        window.addEventListener('DOMContentLoaded', () => {
+            renderResults();
+            searchInput.focus();
+        });
+    </script>
+</body>
+</html>

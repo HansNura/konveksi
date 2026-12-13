@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vertix - Ultra-Smooth Total Income Line Chart</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Plus Jakarta Sans -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+    <!-- Lucide Icons CDN -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        display: ['Plus Jakarta Sans', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            orange: '#F15A29',
+                            orangeLight: '#FF784E',
+                            dark: '#18181B',
+                        }
+                    },
+                    boxShadow: {
+                        'soft': '0 20px 44px -14px rgba(24, 24, 27, 0.06)',
+                        'inner-card': 'inset 0 1px 0 0 rgba(255, 255, 255, 0.9)',
+                        'tooltip': '0 16px 36px -8px rgba(24, 24, 27, 0.28)',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Menyembunyikan scrollbar bawaan agar geseran chart di mobile terlihat bersih */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        /* Animasi masuk halus untuk kurva garis */
+        @keyframes fadeUp {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-chart-fade {
+            animation: fadeUp 0.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+    </style>
+</head>
+<body class="bg-[#F4F5F7] text-[#18181B] font-sans antialiased min-h-screen flex items-center justify-center p-3 sm:p-8 selection:bg-orange-500 selection:text-white">
+
+    <!-- ==================== CHART COMPONENT CARD ==================== -->
+    <div class="w-full max-w-2xl bg-white rounded-[28px] sm:rounded-[34px] p-5 sm:p-8 shadow-soft border border-gray-200/60 relative overflow-hidden">
+        
+        <!-- Aksen Glow Halus di Sudut Kanan Atas -->
+        <div class="absolute -top-24 -right-24 w-56 h-56 bg-orange-500/[0.045] rounded-full blur-3xl pointer-events-none"></div>
+
+        <!-- ==================== HEADER SECTION ==================== -->
+        <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4 relative z-10">
+            <div>
+                <div class="flex items-center gap-2.5">
+                    <h2 class="font-display text-xl sm:text-2xl font-bold text-gray-900 tracking-tight">
+                        Total Income
+                    </h2>
+                    <span id="headerGrowthBadge" class="inline-flex items-center gap-1 bg-emerald-50 text-emerald-700 border border-emerald-200/60 text-[11px] sm:text-xs font-semibold px-2.5 py-0.5 rounded-full transition-all">
+                        <i data-lucide="trending-up" class="w-3 h-3 sm:w-3.5 sm:h-3.5"></i>
+                        +14.2%
+                    </span>
+                </div>
+                <p class="text-xs sm:text-sm text-gray-400 mt-1">
+                    Tren perbandingan profit dan pengeluaran bulanan
+                </p>
+            </div>
+
+            <!-- Filter Periode Interaktif -->
+            <div class="grid grid-cols-2 sm:inline-flex items-center bg-[#F4F5F7] p-1 rounded-full border border-gray-200/50 w-full sm:w-auto shrink-0">
+                <button onclick="switchDataset('8m', this)" class="period-btn bg-[#18181B] text-white text-xs font-semibold px-4 py-2 rounded-full transition-all duration-200 shadow-xs text-center">
+                    8 Bulan
+                </button>
+                <button onclick="switchDataset('q4', this)" class="period-btn text-gray-500 hover:text-gray-900 text-xs font-semibold px-4 py-2 rounded-full transition-all duration-200 text-center">
+                    Kuartal Akhir
+                </button>
+            </div>
+        </div>
+
+        <!-- ==================== KPI SUMMARY CARDS ==================== -->
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-3.5 mt-6 relative z-10">
+            <!-- KPI 1: Total Profit -->
+            <div class="bg-[#F9FAFB] hover:bg-gray-50/90 transition-colors rounded-2xl p-3.5 sm:p-4 border border-gray-200/60">
+                <div class="flex items-center justify-between">
+                    <span class="text-[11px] font-medium text-gray-500">Total Profit</span>
+                    <span class="w-2 h-2 rounded-full bg-[#F15A29]"></span>
+                </div>
+                <span id="summaryProfit" class="font-display text-base sm:text-xl font-bold text-gray-900 mt-1 block tracking-tight truncate tabular-nums">$180,000</span>
+            </div>
+
+            <!-- KPI 2: Total Loss -->
+            <div class="bg-[#F9FAFB] hover:bg-gray-50/90 transition-colors rounded-2xl p-3.5 sm:p-4 border border-gray-200/60">
+                <div class="flex items-center justify-between">
+                    <span class="text-[11px] font-medium text-gray-500">Total Loss</span>
+                    <span class="w-2 h-2 rounded-full bg-[#18181B]"></span>
+                </div>
+                <span id="summaryLoss" class="font-display text-base sm:text-xl font-bold text-gray-900 mt-1 block tracking-tight truncate tabular-nums">$132,000</span>
+            </div>
+
+            <!-- KPI 3: Net Margin -->
+            <div class="col-span-2 sm:col-span-1 bg-gradient-to-br from-orange-50/90 to-orange-100/40 rounded-2xl p-3.5 sm:p-4 border border-orange-200/60 flex sm:block items-center justify-between">
+                <div>
+                    <span class="text-[11px] font-semibold text-[#F15A29] block">Net Margin</span>
+                    <span id="summaryNet" class="font-display text-base sm:text-xl font-bold text-[#F15A29] sm:mt-1 block tracking-tight truncate tabular-nums">+$48,000</span>
+                </div>
+                <span id="summaryRatio" class="sm:hidden text-[11px] font-semibold bg-white/85 text-[#F15A29] px-2.5 py-1 rounded-full border border-orange-200/50">
+                    Margin 26.7%
+                </span>
+            </div>
+        </div>
+
+        <!-- ==================== MAIN LINE CHART CONTAINER ==================== -->
+        <div class="mt-5 sm:mt-6 bg-[#F9FAFB] rounded-2xl sm:rounded-3xl p-4 sm:p-6 border border-gray-200/60 shadow-inner-card relative">
+            
+            <!-- Sub-Header: Line Style Switcher & Interactive Legend -->
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+                
+                <!-- Toggle Gaya Garis (Smooth Spline vs Linear) -->
+                <div class="inline-flex items-center bg-white p-1 rounded-full border border-gray-200/70 shadow-2xs">
+                    <button onclick="setLineStyle('smooth', this)" class="style-btn bg-gray-900 text-white text-[11px] font-semibold px-3 py-1 rounded-full transition-all duration-200">
+                        Smooth Curve
+                    </button>
+                    <button onclick="setLineStyle('linear', this)" class="style-btn text-gray-500 hover:text-gray-900 text-[11px] font-semibold px-3 py-1 rounded-full transition-all duration-200">
+                        Linear
+                    </button>
+                </div>
+
+                <!-- Legend Interaktif -->
+                <div class="flex items-center gap-2 sm:gap-2.5 text-xs">
+                    <button onclick="toggleSeries('profit')" id="legendProfit" class="flex items-center gap-2 bg-white hover:bg-gray-50 px-3 py-1.5 rounded-full border border-gray-200/70 font-medium text-gray-700 transition-all cursor-pointer shadow-2xs">
+                        <span class="w-3 h-1 rounded-full bg-gradient-to-r from-[#E64819] to-[#FF784E]"></span>
+                        <span>Profit</span>
+                    </button>
+                    <button onclick="toggleSeries('loss')" id="legendLoss" class="flex items-center gap-2 bg-white hover:bg-gray-50 px-3 py-1.5 rounded-full border border-gray-200/70 font-medium text-gray-700 transition-all cursor-pointer shadow-2xs">
+                        <span class="w-3 h-1 rounded-full bg-[#18181B]"></span>
+                        <span>Loss</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Canvas Line Chart (Sticky Y-Axis + Horizontal Scrollable Area untuk layar sempit) -->
+            <div class="relative flex items-stretch h-60 sm:h-64 pt-2 select-none">
+                
+                <!-- Sumbu Y Sticky (Skala 0 - 40k) -->
+                <div class="flex flex-col justify-between h-[calc(100%-32px)] text-[10px] sm:text-[11px] text-gray-400 font-medium text-right pr-3 bg-[#F9FAFB] z-20 shrink-0 border-r border-gray-200/70 tabular-nums">
+                    <span>40k</span>
+                    <span>30k</span>
+                    <span>20k</span>
+                    <span>10k</span>
+                    <span>0</span>
+                </div>
+
+                <!-- Wrapper Scroll Horizontal pada layar sempit -->
+                <div id="chartScrollWrapper" class="flex-1 h-full overflow-x-auto no-scrollbar pl-2 scroll-smooth">
+                    <!-- Container SVG + Axis dengan aspect ratio seragam agar titik lingkaran selalu bulat sempurna -->
+                    <div id="chartCanvasArea" class="min-w-[440px] sm:min-w-full h-full relative flex flex-col">
+                        
+                        <!-- SVG Line Chart Presisi -->
+                        <div class="relative flex-1 w-full">
+                            <svg id="lineChartSvg" class="w-full h-full overflow-visible animate-chart-fade" viewBox="0 0 560 190">
+                                <defs>
+                                    <!-- Gradien Area Profit (Sangat halus memudar ke transparan) -->
+                                    <linearGradient id="profitAreaGradient" x1="0" y1="0" x2="0" y2="1">
+                                        <stop offset="0%" stop-color="#F15A29" stop-opacity="0.20" />
+                                        <stop offset="65%" stop-color="#FF784E" stop-opacity="0.04" />
+                                        <stop offset="100%" stop-color="#F9FAFB" stop-opacity="0.0" />
+                                    </linearGradient>
+
+                                    <!-- Gradien Area Loss (Sangat lembut) -->
+                                    <linearGradient id="lossAreaGradient" x1="0" y1="0" x2="0" y2="1">
+                                        <stop offset="0%" stop-color="#18181B" stop-opacity="0.08" />
+                                        <stop offset="80%" stop-color="#18181B" stop-opacity="0.01" />
+                                        <stop offset="100%" stop-color="#F9FAFB" stop-opacity="0.0" />
+                                    </linearGradient>
+
+                                    <!-- Glow lembut di bawah garis Profit -->
+                                    <filter id="softLineGlow" x="-10%" y="-20%" width="120%" height="150%">
+                                        <feDropShadow dx="0" dy="5" stdDeviation="4" flood-color="#F15A29" flood-opacity="0.22" />
+                                    </filter>
+                                </defs>
+
+                                <!-- Garis Grid Horizontal Presisi -->
+                                <g stroke="#E5E7EB" stroke-dasharray="4 4" stroke-width="1">
+                                    <line x1="16" y1="12" x2="544" y2="12" />
+                                    <line x1="16" y1="54" x2="544" y2="54" />
+                                    <line x1="16" y1="96" x2="544" y2="96" />
+                                    <line x1="16" y1="138" x2="544" y2="138" />
+                                </g>
+                                <!-- Garis Dasar Sumbu X -->
+                                <line x1="16" y1="180" x2="544" y2="180" stroke="#D1D5DB" stroke-width="1" />
+
+                                <!-- Area Fill di bawah kurva -->
+                                <path id="lossAreaPath" fill="url(#lossAreaGradient)" />
+                                <path id="profitAreaPath" fill="url(#profitAreaGradient)" />
+
+                                <!-- Garis Kurva Utama -->
+                                <path id="lossLinePath" fill="none" stroke="#18181B" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+                                <path id="profitLinePath" fill="none" stroke="#F15A29" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" filter="url(#softLineGlow)" />
+
+                                <!-- Crosshair Vertikal Halus saat Hover / Terpilih -->
+                                <line id="activeCrosshair" x1="0" y1="8" x2="0" y2="180" stroke="#F15A29" stroke-width="1.25" stroke-dasharray="3 3" opacity="0.5" />
+
+                                <!-- Titik Data & Zona Interaksi (Dirender via JS) -->
+                                <g id="nodesLayer"></g>
+                            </svg>
+                        </div>
+
+                        <!-- Label Bulan Sumbu X -->
+                        <div id="xAxisMonths" class="h-8 grid grid-cols-8 items-center text-center text-[11px] px-1">
+                            <!-- Dirender via JS -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ==================== FLOATING HOVER TOOLTIP (Desktop / Pointer) ==================== -->
+                <div id="chartTooltip" 
+                     class="hidden sm:block pointer-events-none fixed z-50 opacity-0 scale-95 transition-all duration-150 ease-out bg-[#18181B]/95 backdrop-blur-md text-white rounded-2xl p-3.5 shadow-tooltip border border-white/10 min-w-[188px]">
+                    <div class="flex items-center justify-between border-b border-white/10 pb-2 mb-2.5">
+                        <span id="ttMonth" class="font-display font-bold text-xs text-white">January 2026</span>
+                        <span id="ttBadge" class="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-emerald-500/20 text-emerald-400">+12%</span>
+                    </div>
+                    <div class="space-y-2 text-xs tabular-nums">
+                        <div class="flex items-center justify-between gap-4">
+                            <span class="flex items-center gap-2 text-gray-300">
+                                <span class="w-2 h-2 rounded-full bg-[#FF784E]"></span>
+                                Profit
+                            </span>
+                            <span id="ttProfit" class="font-bold text-white">$18,000</span>
+                        </div>
+                        <div class="flex items-center justify-between gap-4">
+                            <span class="flex items-center gap-2 text-gray-300">
+                                <span class="w-2 h-2 rounded-full bg-gray-400"></span>
+                                Loss
+                            </span>
+                            <span id="ttLoss" class="font-bold text-gray-200">$22,000</span>
+                        </div>
+                        <div class="pt-2 mt-1 border-t border-white/10 flex items-center justify-between gap-4">
+                            <span class="text-[11px] text-gray-400">Net Total</span>
+                            <span id="ttNet" class="font-bold text-[#FF784E]">-$4,000</span>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- ==================== MOBILE DETAIL INSPECTOR BAR (Khusus Layar Sempit) ==================== -->
+            <div class="sm:hidden mt-3.5 pt-3.5 border-t border-gray-200/80">
+                <div class="flex items-center justify-between mb-2.5">
+                    <div class="flex items-center gap-2">
+                        <span id="mobMonth" class="font-display text-xs font-bold text-gray-900">June 2026</span>
+                        <span id="mobBadge" class="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-700">+21.8%</span>
+                    </div>
+                    <span class="text-[10px] text-gray-400 font-medium">Ketuk titik untuk detail</span>
+                </div>
+                <div class="grid grid-cols-3 gap-2 bg-white p-3 rounded-2xl border border-gray-200/60 text-xs tabular-nums shadow-2xs">
+                    <div>
+                        <span class="text-[10px] text-gray-400 flex items-center gap-1">
+                            <span class="w-1.5 h-1.5 rounded-full bg-[#F15A29]"></span> Profit
+                        </span>
+                        <span id="mobProfit" class="font-bold text-gray-900 text-xs mt-0.5 block">$31,000</span>
+                    </div>
+                    <div>
+                        <span class="text-[10px] text-gray-400 flex items-center gap-1">
+                            <span class="w-1.5 h-1.5 rounded-full bg-[#18181B]"></span> Loss
+                        </span>
+                        <span id="mobLoss" class="font-bold text-gray-900 text-xs mt-0.5 block">$17,000</span>
+                    </div>
+                    <div>
+                        <span class="text-[10px] text-gray-400 block">Net Total</span>
+                        <span id="mobNet" class="font-bold text-emerald-600 text-xs mt-0.5 block">+$14,000</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== FOOTER BAR ==================== -->
+        <div class="mt-4 flex items-center justify-between text-[11px] text-gray-400 px-1">
+            <span class="flex items-center gap-1.5">
+                <i data-lucide="move-horizontal" class="w-3.5 h-3.5 text-gray-400 sm:hidden"></i>
+                <i data-lucide="sparkles" class="w-3.5 h-3.5 text-[#F15A29] hidden sm:inline"></i>
+                <span class="sm:hidden">Geser grafik ke samping & ketuk bulan</span>
+                <span class="hidden sm:inline">Arahkan kursor ke titik kurva untuk melihat detail bulanan</span>
+            </span>
+            <span class="font-semibold text-gray-500 bg-gray-100 px-2 py-0.5 rounded-md">USD ($)</span>
+        </div>
+    </div>
+
+    <!-- ==================== JAVASCRIPT LOGIC ==================== -->
+    <script>
+        lucide.createIcons();
+
+        // Data Grafik Bulanan
+        const datasets = {
+            '8m': {
+                growthBadge: '+14.2%',
+                items: [
+                    { month: 'Jan', fullMonth: 'January 2026', profit: 18, loss: 22, growth: '+4.2%' },
+                    { month: 'Feb', fullMonth: 'February 2026', profit: 24, loss: 16, growth: '+11.5%' },
+                    { month: 'Mar', fullMonth: 'March 2026', profit: 15, loss: 19, growth: '-3.1%' },
+                    { month: 'Apr', fullMonth: 'April 2026', profit: 22, loss: 16, growth: '+8.4%' },
+                    { month: 'May', fullMonth: 'May 2026', profit: 26, loss: 14, growth: '+15.0%' },
+                    { month: 'Jun', fullMonth: 'June 2026', profit: 31, loss: 17, growth: '+21.8%' },
+                    { month: 'Jul', fullMonth: 'July 2026', profit: 23, loss: 16, growth: '+12.4%' },
+                    { month: 'Aug', fullMonth: 'August 2026', profit: 21, loss: 12, growth: '+16.9%' }
+                ]
+            },
+            'q4': {
+                growthBadge: '+21.4%',
+                items: [
+                    { month: 'May', fullMonth: 'May 2026', profit: 26, loss: 14, growth: '+15.0%' },
+                    { month: 'Jun', fullMonth: 'June 2026', profit: 31, loss: 17, growth: '+21.8%' },
+                    { month: 'Jul', fullMonth: 'July 2026', profit: 23, loss: 16, growth: '+12.4%' },
+                    { month: 'Aug', fullMonth: 'August 2026', profit: 21, loss: 12, growth: '+16.9%' },
+                    { month: 'Sep', fullMonth: 'September 2026', profit: 29, loss: 15, growth: '+19.2%' },
+                    { month: 'Oct', fullMonth: 'October 2026', profit: 34, loss: 13, growth: '+26.4%' },
+                    { month: 'Nov', fullMonth: 'November 2026', profit: 28, loss: 14, growth: '+18.1%' },
+                    { month: 'Dec', fullMonth: 'December 2026', profit: 36, loss: 11, growth: '+31.5%' }
+                ]
+            }
+        };
+
+        let currentPeriod = '8m';
+        let lineStyle = 'smooth'; // 'smooth' (Monotone Cubic Spline) atau 'linear'
+        let activeIndex = 5;      // Bulan aktif default (Jun)
+        let showProfit = true;
+        let showLoss = true;
+
+        const tooltip = document.getElementById('chartTooltip');
+
+        // Algoritma Monotone Cubic Spline (Fritsch-Carlson)
+        // Menghasilkan kurva yang sangat mulus dan alami tanpa lonjakan berlebih (overshoot)
+        function buildMonotoneSplinePath(points, mode = 'smooth') {
+            if (points.length === 0) return '';
+            if (points.length === 1) return `M ${points[0].x} ${points[0].y}`;
+
+            if (mode === 'linear') {
+                return points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(2)} ${p.y.toFixed(2)}`).join(' ');
+            }
+
+            const n = points.length;
+            const dx = new Array(n - 1);
+            const dy = new Array(n - 1);
+            const slopes = new Array(n - 1);
+
+            for (let i = 0; i < n - 1; i++) {
+                dx[i] = points[i + 1].x - points[i].x;
+                dy[i] = points[i + 1].y - points[i].y;
+                slopes[i] = dy[i] / dx[i];
+            }
+
+            const tangents = new Array(n);
+            tangents[0] = slopes[0];
+            tangents[n - 1] = slopes[n - 2];
+
+            for (let i = 1; i < n - 1; i++) {
+                if (slopes[i - 1] * slopes[i] <= 0) {
+                    tangents[i] = 0;
+                } else {
+                    tangents[i] = (slopes[i - 1] + slopes[i]) / 2;
+                }
+            }
+
+            // Penyesuaian rasio untuk menjamin kurva tetap monotonik dan super halus
+            for (let i = 0; i < n - 1; i++) {
+                if (Math.abs(slopes[i]) < 1e-6) {
+                    tangents[i] = 0;
+                    tangents[i + 1] = 0;
+                } else {
+                    const alpha = tangents[i] / slopes[i];
+                    const beta = tangents[i + 1] / slopes[i];
+                    const dist = Math.hypot(alpha, beta);
+                    if (dist > 3) {
+                        const tau = 3 / dist;
+                        tangents[i] = tau * alpha * slopes[i];
+                        tangents[i + 1] = tau * beta * slopes[i];
+                    }
+                }
+            }
+
+            let d = `M ${points[0].x.toFixed(2)} ${points[0].y.toFixed(2)}`;
+            for (let i = 0; i < n - 1; i++) {
+                const segLen = dx[i] / 3;
+                const cp1x = points[i].x + segLen;
+                const cp1y = points[i].y + tangents[i] * segLen;
+                const cp2x = points[i + 1].x - segLen;
+                const cp2y = points[i + 1].y - tangents[i + 1] * segLen;
+                d += ` C ${cp1x.toFixed(2)} ${cp1y.toFixed(2)}, ${cp2x.toFixed(2)} ${cp2y.toFixed(2)}, ${points[i + 1].x.toFixed(2)} ${points[i + 1].y.toFixed(2)}`;
+            }
+            return d;
+        }
+
+        // Animasi menggambar garis secara halus saat berganti periode atau mode
+        function animateStroke(pathEl) {
+            if (!pathEl || !pathEl.getAttribute('d')) return;
+            const length = pathEl.getTotalLength();
+            pathEl.style.transition = 'none';
+            pathEl.style.strokeDasharray = `${length} ${length}`;
+            pathEl.style.strokeDashoffset = length;
+            pathEl.getBoundingClientRect(); // Force reflow
+            pathEl.style.transition = 'stroke-dashoffset 0.75s cubic-bezier(0.22, 1, 0.36, 1)';
+            pathEl.style.strokeDashoffset = '0';
+        }
+
+        // Update panel inspector khusus mobile
+        function updateMobileInspector(item) {
+            const netVal = item.profit - item.loss;
+            document.getElementById('mobMonth').innerText = item.fullMonth;
+            document.getElementById('mobProfit').innerText = `$${(item.profit * 1000).toLocaleString()}`;
+            document.getElementById('mobLoss').innerText = `$${(item.loss * 1000).toLocaleString()}`;
+
+            const mobNet = document.getElementById('mobNet');
+            mobNet.innerText = `${netVal >= 0 ? '+' : '-'}$${(Math.abs(netVal) * 1000).toLocaleString()}`;
+            mobNet.className = netVal >= 0 ? 'font-bold text-emerald-600 text-xs mt-0.5 block' : 'font-bold text-[#F15A29] text-xs mt-0.5 block';
+
+            const mobBadge = document.getElementById('mobBadge');
+            mobBadge.innerText = item.growth;
+            const isPositive = item.growth.startsWith('+');
+            mobBadge.className = isPositive
+                ? 'text-[10px] font-semibold px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-700'
+                : 'text-[10px] font-semibold px-2 py-0.5 rounded-md bg-red-100 text-red-600';
+        }
+
+        // Render ulang Line Chart
+        function renderChart(shouldAnimate = false) {
+            const currentData = datasets[currentPeriod];
+            const data = currentData.items;
+            const maxScale = 40; // Skala maksimum 40k
+
+            // Update Badge Header
+            document.getElementById('headerGrowthBadge').innerHTML = `
+                <i data-lucide="trending-up" class="w-3 h-3 sm:w-3.5 sm:h-3.5"></i>
+                ${currentData.growthBadge}
+            `;
+            lucide.createIcons();
+
+            // Update Ringkasan KPI di atas grafik
+            const totalP = data.reduce((sum, item) => sum + (showProfit ? item.profit : 0), 0);
+            const totalL = data.reduce((sum, item) => sum + (showLoss ? item.loss : 0), 0);
+            const net = totalP - totalL;
+            const marginPct = totalP > 0 ? Math.round((net / totalP) * 100) : 0;
+
+            document.getElementById('summaryProfit').innerText = `$${(totalP * 1000).toLocaleString()}`;
+            document.getElementById('summaryLoss').innerText = `$${(totalL * 1000).toLocaleString()}`;
+            document.getElementById('summaryNet').innerText = `${net >= 0 ? '+' : '-'}$${(Math.abs(net) * 1000).toLocaleString()}`;
+            document.getElementById('summaryRatio').innerText = `Margin ${marginPct}%`;
+
+            if (data[activeIndex]) {
+                updateMobileInspector(data[activeIndex]);
+            }
+
+            // Dimensi koordinat SVG presisi (sejajar dengan 8 kolom sumbu X)
+            const svgWidth = 560;
+            const topY = 12;
+            const baseY = 180;
+            const plotHeight = baseY - topY;
+            const colWidth = svgWidth / data.length;
+
+            const profitPts = data.map((item, idx) => ({
+                x: colWidth * idx + colWidth / 2,
+                y: baseY - (item.profit / maxScale) * plotHeight
+            }));
+
+            const lossPts = data.map((item, idx) => ({
+                x: colWidth * idx + colWidth / 2,
+                y: baseY - (item.loss / maxScale) * plotHeight
+            }));
+
+            const profitLine = document.getElementById('profitLinePath');
+            const profitArea = document.getElementById('profitAreaPath');
+            const lossLine = document.getElementById('lossLinePath');
+            const lossArea = document.getElementById('lossAreaPath');
+
+            if (showProfit) {
+                const pLineD = buildMonotoneSplinePath(profitPts, lineStyle);
+                const pAreaD = `${pLineD} L ${profitPts[profitPts.length - 1].x} ${baseY} L ${profitPts[0].x} ${baseY} Z`;
+                profitLine.setAttribute('d', pLineD);
+                profitArea.setAttribute('d', pAreaD);
+                profitLine.style.display = '';
+                profitArea.style.display = '';
+                if (shouldAnimate) animateStroke(profitLine);
+            } else {
+                profitLine.style.display = 'none';
+                profitArea.style.display = 'none';
+            }
+
+            if (showLoss) {
+                const lLineD = buildMonotoneSplinePath(lossPts, lineStyle);
+                const lAreaD = `${lLineD} L ${lossPts[lossPts.length - 1].x} ${baseY} L ${lossPts[0].x} ${baseY} Z`;
+                lossLine.setAttribute('d', lLineD);
+                lossArea.setAttribute('d', lAreaD);
+                lossLine.style.display = '';
+                lossArea.style.display = '';
+                if (shouldAnimate) animateStroke(lossLine);
+            } else {
+                lossLine.style.display = 'none';
+                lossArea.style.display = 'none';
+            }
+
+            // Update posisi garis crosshair vertikal
+            const activeX = profitPts[activeIndex].x;
+            const crosshair = document.getElementById('activeCrosshair');
+            crosshair.setAttribute('x1', activeX);
+            crosshair.setAttribute('x2', activeX);
+
+            // Render titik node & zona hover/tap selebar kolom
+            const nodesLayer = document.getElementById('nodesLayer');
+            nodesLayer.innerHTML = '';
+
+            data.forEach((item, idx) => {
+                const isSelected = idx === activeIndex;
+                const cx = profitPts[idx].x;
+                const py = profitPts[idx].y;
+                const ly = lossPts[idx].y;
+
+                const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+                g.setAttribute('class', 'cursor-pointer');
+
+                // Sorotan kolom vertikal lembut saat aktif
+                if (isSelected) {
+                    const colHighlight = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+                    colHighlight.setAttribute('x', cx - colWidth * 0.34);
+                    colHighlight.setAttribute('y', topY);
+                    colHighlight.setAttribute('width', colWidth * 0.68);
+                    colHighlight.setAttribute('height', plotHeight);
+                    colHighlight.setAttribute('rx', '10');
+                    colHighlight.setAttribute('fill', '#F15A29');
+                    colHighlight.setAttribute('opacity', '0.06');
+                    g.appendChild(colHighlight);
+                }
+
+                // Titik Loss
+                if (showLoss) {
+                    if (isSelected) {
+                        const lHalo = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+                        lHalo.setAttribute('cx', cx);
+                        lHalo.setAttribute('cy', ly);
+                        lHalo.setAttribute('r', '8.5');
+                        lHalo.setAttribute('fill', '#18181B');
+                        lHalo.setAttribute('opacity', '0.14');
+                        g.appendChild(lHalo);
+                    }
+                    const lDot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+                    lDot.setAttribute('cx', cx);
+                    lDot.setAttribute('cy', ly);
+                    lDot.setAttribute('r', isSelected ? '4.5' : '3');
+                    lDot.setAttribute('fill', isSelected ? '#18181B' : '#FFFFFF');
+                    lDot.setAttribute('stroke', '#18181B');
+                    lDot.setAttribute('stroke-width', '2.2');
+                    g.appendChild(lDot);
+                }
+
+                // Titik Profit
+                if (showProfit) {
+                    if (isSelected) {
+                        const pHalo = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+                        pHalo.setAttribute('cx', cx);
+                        pHalo.setAttribute('cy', py);
+                        pHalo.setAttribute('r', '10');
+                        pHalo.setAttribute('fill', '#F15A29');
+                        pHalo.setAttribute('opacity', '0.18');
+                        g.appendChild(pHalo);
+                    }
+                    const pDot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+                    pDot.setAttribute('cx', cx);
+                    pDot.setAttribute('cy', py);
+                    pDot.setAttribute('r', isSelected ? '5.2' : '3.5');
+                    pDot.setAttribute('fill', isSelected ? '#F15A29' : '#FFFFFF');
+                    pDot.setAttribute('stroke', '#F15A29');
+                    pDot.setAttribute('stroke-width', '2.5');
+                    g.appendChild(pDot);
+                }
+
+                // Zona sentuh / hover transparan penuh satu kolom
+                const hitRect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+                hitRect.setAttribute('x', colWidth * idx);
+                hitRect.setAttribute('y', 0);
+                hitRect.setAttribute('width', colWidth);
+                hitRect.setAttribute('height', 190);
+                hitRect.setAttribute('fill', 'transparent');
+                g.appendChild(hitRect);
+
+                // Hover (Desktop)
+                g.addEventListener('mouseenter', (e) => {
+                    if (activeIndex !== idx) {
+                        activeIndex = idx;
+                        renderChart(false);
+                    }
+                    showTooltip(e, item);
+                });
+                g.addEventListener('mousemove', (e) => moveTooltip(e));
+                g.addEventListener('mouseleave', hideTooltip);
+
+                // Tap / Klik (Mobile & Desktop)
+                g.addEventListener('click', () => {
+                    activeIndex = idx;
+                    renderChart(false);
+                });
+
+                nodesLayer.appendChild(g);
+            });
+
+            // Render Label Bulan Sumbu X
+            const xAxisMonths = document.getElementById('xAxisMonths');
+            xAxisMonths.innerHTML = data.map((item, idx) => `
+                <button onclick="activeIndex=${idx}; renderChart(false);" 
+                        class="text-[11px] py-1 rounded-full transition-all duration-200 cursor-pointer ${idx === activeIndex ? 'text-[#F15A29] font-bold bg-orange-50' : 'text-gray-400 font-medium hover:text-gray-900'}">
+                    ${item.month}
+                </button>
+            `).join('');
+        }
+
+        // Menampilkan & mengisi konten Tooltip
+        function showTooltip(e, item) {
+            const netVal = item.profit - item.loss;
+            document.getElementById('ttMonth').innerText = item.fullMonth;
+            document.getElementById('ttProfit').innerText = `$${(item.profit * 1000).toLocaleString()}`;
+            document.getElementById('ttLoss').innerText = `$${(item.loss * 1000).toLocaleString()}`;
+
+            const ttNet = document.getElementById('ttNet');
+            ttNet.innerText = `${netVal >= 0 ? '+' : '-'}$${(Math.abs(netVal) * 1000).toLocaleString()}`;
+            ttNet.className = netVal >= 0 ? 'font-bold text-emerald-400' : 'font-bold text-[#FF784E]';
+
+            const ttBadge = document.getElementById('ttBadge');
+            ttBadge.innerText = item.growth;
+            const isPositive = item.growth.startsWith('+');
+            ttBadge.className = isPositive
+                ? 'text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-emerald-500/20 text-emerald-400'
+                : 'text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-red-500/20 text-red-400';
+
+            tooltip.classList.remove('opacity-0', 'scale-95');
+            tooltip.classList.add('opacity-100', 'scale-100');
+            moveTooltip(e);
+        }
+
+        // Menggerakkan Tooltip mengikuti kursor dengan batas layar aman
+        function moveTooltip(e) {
+            const offset = 16;
+            const ttRect = tooltip.getBoundingClientRect();
+            let left = e.clientX + offset;
+            let top = e.clientY - ttRect.height / 2;
+
+            if (left + ttRect.width > window.innerWidth - 12) {
+                left = e.clientX - ttRect.width - offset;
+            }
+            if (top < 12) top = 12;
+            if (top + ttRect.height > window.innerHeight - 12) {
+                top = window.innerHeight - ttRect.height - 12;
+            }
+
+            tooltip.style.left = `${left}px`;
+            tooltip.style.top = `${top}px`;
+        }
+
+        function hideTooltip() {
+            tooltip.classList.remove('opacity-100', 'scale-100');
+            tooltip.classList.add('opacity-0', 'scale-95');
+        }
+
+        // Ganti Periode Dataset
+        function switchDataset(period, btn) {
+            currentPeriod = period;
+            document.querySelectorAll('.period-btn').forEach(b => {
+                b.classList.remove('bg-[#18181B]', 'text-white', 'shadow-xs');
+                b.classList.add('text-gray-500', 'hover:text-gray-900');
+            });
+            btn.classList.remove('text-gray-500', 'hover:text-gray-900');
+            btn.classList.add('bg-[#18181B]', 'text-white', 'shadow-xs');
+            renderChart(true);
+        }
+
+        // Ganti Gaya Garis (Smooth Curve / Linear)
+        function setLineStyle(style, btn) {
+            lineStyle = style;
+            document.querySelectorAll('.style-btn').forEach(b => {
+                b.classList.remove('bg-gray-900', 'text-white');
+                b.classList.add('text-gray-500', 'hover:text-gray-900');
+            });
+            btn.classList.remove('text-gray-500', 'hover:text-gray-900');
+            btn.classList.add('bg-gray-900', 'text-white');
+            renderChart(true);
+        }
+
+        // Toggle Tampilkan/Sembunyikan Profit atau Loss dari Legend
+        function toggleSeries(type) {
+            if (type === 'profit') {
+                if (showProfit && !showLoss) return;
+                showProfit = !showProfit;
+                document.getElementById('legendProfit').classList.toggle('opacity-40', !showProfit);
+            } else {
+                if (showLoss && !showProfit) return;
+                showLoss = !showLoss;
+                document.getElementById('legendLoss').classList.toggle('opacity-40', !showLoss);
+            }
+            renderChart(true);
+        }
+
+        // Inisialisasi awal dengan animasi garis halus
+        window.addEventListener('DOMContentLoaded', () => renderChart(true));
+    </script>
+</body>
+</html>

@@ -1,0 +1,1031 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vertix - Date Picker (Rentang & Satu Tanggal)</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Plus Jakarta Sans -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        display: ['Plus Jakarta Sans', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            orange: '#F15A29',
+                            orangeLight: '#FF784E',
+                            dark: '#18181B',
+                            bg: '#F4F5F7',
+                        }
+                    },
+                    boxShadow: {
+                        '2xs': '0 1px 2px 0 rgba(24, 24, 27, 0.05)',
+                        'xs': '0 1px 3px 0 rgba(24, 24, 27, 0.08), 0 1px 2px -1px rgba(24, 24, 27, 0.06)',
+                        'soft': '0 16px 40px -12px rgba(24, 24, 27, 0.06)',
+                        'pill': '0 4px 20px -2px rgba(24, 24, 27, 0.04)',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Scrollbar tipis untuk panel preset di mobile */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        /* Input native date tetap dirender (bukan display:none) agar showPicker() sah dipanggil */
+        .native-date-proxy {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            padding: 0;
+            margin: -1px;
+            overflow: hidden;
+            clip: rect(0, 0, 0, 0);
+            white-space: nowrap;
+            border: 0;
+            opacity: 0;
+            pointer-events: none;
+        }
+    </style>
+
+    <!-- React 18 (UMD) + Babel Standalone v7 untuk menjalankan komponen TypeScript/JSX langsung di browser.
+         Versi Babel dipin ke 7 karena sejak v8 opsi isTSX/allExtensions dihapus. -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone@7/babel.min.js"></script>
+
+    <script>
+        // Preset gabungan TypeScript + JSX supaya kode .tsx bisa ditaruh langsung di <script type="text/babel">
+        Babel.registerPreset('tsx', {
+            presets: [
+                [Babel.availablePresets['typescript'], { isTSX: true, allExtensions: true }],
+                Babel.availablePresets['react'],
+            ],
+        });
+    </script>
+</head>
+<body class="bg-[#F4F5F7] text-[#18181B] font-sans antialiased">
+    <div id="root"></div>
+
+    <script type="text/babel" data-presets="tsx">
+const { useState, useRef, useMemo } = React;
+
+// ==================== IKON (pengganti lucide-react) ====================
+function IconBase({ children, className, ...rest }: any) {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      {...rest}
+    >
+      {children}
+    </svg>
+  );
+}
+
+const CalendarIcon = (props: any) => (
+  <IconBase {...props}>
+    <path d="M8 2v4M16 2v4" />
+    <rect width="18" height="18" x="3" y="4" rx="2" />
+    <path d="M3 10h18" />
+  </IconBase>
+);
+
+const ChevronDown = (props: any) => (
+  <IconBase {...props}>
+    <path d="m6 9 6 6 6-6" />
+  </IconBase>
+);
+
+const ChevronLeft = (props: any) => (
+  <IconBase {...props}>
+    <path d="m15 18-6-6 6-6" />
+  </IconBase>
+);
+
+const ChevronRight = (props: any) => (
+  <IconBase {...props}>
+    <path d="m9 18 6-6-6-6" />
+  </IconBase>
+);
+
+const CalendarDays = (props: any) => (
+  <IconBase {...props}>
+    <path d="M8 2v4M16 2v4" />
+    <rect width="18" height="18" x="3" y="4" rx="2" />
+    <path d="M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01M16 18h.01" />
+  </IconBase>
+);
+
+const Check = (props: any) => (
+  <IconBase {...props}>
+    <path d="M20 6 9 17l-5-5" />
+  </IconBase>
+);
+
+// ==================== STEP BADGE (Langkah 1 → 2) ====================
+type StepState = 'active' | 'done' | 'idle';
+
+function StepBadge({ index, label, state }: { index: number; label: string; state: StepState }) {
+  const pillStyles =
+    state === 'active'
+      ? 'bg-gradient-to-br from-[#FF784E] to-[#F15A29] text-white shadow-[0_6px_16px_-3px_rgba(241,90,41,0.3)]'
+      : state === 'done'
+      ? 'bg-white text-[#F15A29] border border-[#F15A29]/30'
+      : 'bg-[#F4F5F7] text-gray-400';
+
+  const dotStyles =
+    state === 'active'
+      ? 'bg-white/25 text-white'
+      : state === 'done'
+      ? 'bg-[#F15A29] text-white'
+      : 'bg-white text-gray-400';
+
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-semibold transition-all duration-200 ${pillStyles}`}
+    >
+      <span
+        className={`w-4 h-4 rounded-full flex items-center justify-center text-[9px] font-bold transition-colors duration-200 ${dotStyles}`}
+      >
+        {state === 'done' ? <Check className="w-2.5 h-2.5" /> : index}
+      </span>
+      {label}
+    </span>
+  );
+}
+
+// ==================== TYPES & CONSTANTS ====================
+type PickerMode = 'range' | 'single';
+type ActiveSlot = 'start' | 'end';
+
+interface PresetOption {
+  key: string;
+  label: string;
+}
+
+const MONTH_NAMES_ID: string[] = [
+  'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+  'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
+];
+
+const SHORT_MONTH_NAMES_ID: string[] = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
+  'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
+];
+
+const WEEKDAYS_ID: string[] = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
+
+const PRESET_OPTIONS: PresetOption[] = [
+  { key: 'today', label: 'Hari Ini' },
+  { key: 'last7', label: '7 Hari Terakhir' },
+  { key: 'last30', label: '30 Hari Terakhir' },
+  { key: 'thisMonth', label: 'Bulan Ini' },
+  { key: 'lastMonth', label: 'Bulan Lalu' },
+];
+
+// Referensi "Hari Ini" sesuai konteks sistem: 13 Desember 2026
+const TODAY_REF = new Date(2026, 11, 13);
+
+// ==================== HELPER FUNCTIONS ====================
+function normalizeDate(d: Date): Date {
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate());
+}
+
+function isSameDay(d1: Date | null, d2: Date | null): boolean {
+  if (!d1 || !d2) return false;
+  return (
+    d1.getFullYear() === d2.getFullYear() &&
+    d1.getMonth() === d2.getMonth() &&
+    d1.getDate() === d2.getDate()
+  );
+}
+
+function formatDateShort(d: Date | null): string {
+  if (!d) return '-';
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${day} ${SHORT_MONTH_NAMES_ID[d.getMonth()]} ${d.getFullYear()}`;
+}
+
+function formatDateSlash(d: Date | null): string {
+  if (!d) return '';
+  const dd = String(d.getDate()).padStart(2, '0');
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  return `${dd}/${mm}/${d.getFullYear()}`;
+}
+
+function formatDateISO(d: Date | null): string {
+  if (!d) return '';
+  const dd = String(d.getDate()).padStart(2, '0');
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  return `${d.getFullYear()}-${mm}-${dd}`;
+}
+
+/**
+ * Validasi & parsing input teks DD/MM/YYYY menjadi objek Date yang sah
+ */
+function parseStrictDate(raw: string): Date | null {
+  const clean = raw.trim().replace(/-/g, '/');
+  const match = clean.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (!match) return null;
+
+  const day = parseInt(match[1], 10);
+  const month = parseInt(match[2], 10) - 1;
+  const year = parseInt(match[3], 10);
+
+  if (month < 0 || month > 11 || day < 1 || day > 31 || year < 1900 || year > 2100) {
+    return null;
+  }
+
+  const candidate = new Date(year, month, day);
+  if (
+    candidate.getFullYear() !== year ||
+    candidate.getMonth() !== month ||
+    candidate.getDate() !== day
+  ) {
+    return null;
+  }
+  return candidate;
+}
+
+/**
+ * Auto-masking ketikan angka menjadi format DD/MM/YYYY
+ */
+function maskDateTyping(value: string): string {
+  const digits = value.replace(/\D/g, '').slice(0, 8);
+  if (digits.length >= 5) {
+    return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
+  }
+  if (digits.length >= 3) {
+    return `${digits.slice(0, 2)}/${digits.slice(2)}`;
+  }
+  return digits;
+}
+
+// ==================== MAIN COMPONENT ====================
+function App() {
+  // Mode & State Slot Aktif ('start' | 'end')
+  const [pickerMode, setPickerMode] = useState<PickerMode>('range');
+  const [activeSlot, setActiveSlot] = useState<ActiveSlot>('start');
+  const [isPopoverOpen, setIsPopoverOpen] = useState<boolean>(true);
+  const [activePreset, setActivePreset] = useState<string | null>('last7');
+
+  // Navigasi Kalender
+  const [viewYear, setViewYear] = useState<number>(2026);
+  const [viewMonth, setViewMonth] = useState<number>(11); // Desember
+
+  // State Tanggal Utama
+  const [startDate, setStartDate] = useState<Date>(new Date(2026, 11, 8));
+  const [endDate, setEndDate] = useState<Date | null>(new Date(2026, 11, 13));
+  const [hoverDate, setHoverDate] = useState<Date | null>(null);
+
+  // State Input Ketik Langsung (terkontrol)
+  const [startText, setStartText] = useState<string>('08/12/2026');
+  const [endText, setEndText] = useState<string>('13/12/2026');
+  const [startInputError, setStartInputError] = useState<boolean>(false);
+  const [endInputError, setEndInputError] = useState<boolean>(false);
+
+  // State Ringkasan yang sudah di-Apply ke Trigger Bar
+  const [appliedLabel, setAppliedLabel] = useState<string>('08 Des 2026 — 13 Des 2026');
+  const [appliedDaysBadge, setAppliedDaysBadge] = useState<string>('6 Hari');
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  // Refs untuk input teks & native date picker
+  const startTextInputRef = useRef<HTMLInputElement>(null);
+  const endTextInputRef = useRef<HTMLInputElement>(null);
+  const nativeStartRef = useRef<HTMLInputElement>(null);
+  const nativeEndRef = useRef<HTMLInputElement>(null);
+
+  // Daftar Tahun untuk Dropdown
+  const yearOptions = useMemo(() => {
+    const arr: number[] = [];
+    for (let y = 2022; y <= 2030; y++) arr.push(y);
+    return arr;
+  }, []);
+
+  // Sinkronisasi helper untuk tanggal & teks input
+  const syncDates = (newStart: Date, newEnd: Date | null) => {
+    setStartDate(newStart);
+    setEndDate(newEnd);
+    setStartText(formatDateSlash(newStart));
+    setEndText(newEnd ? formatDateSlash(newEnd) : '');
+    setStartInputError(false);
+    setEndInputError(false);
+  };
+
+  // Mengaktifkan slot Mulai atau Akhir secara eksplisit
+  const focusSlot = (slot: ActiveSlot, focusInputElement = false) => {
+    const targetSlot: ActiveSlot = pickerMode === 'single' ? 'start' : slot;
+    setActiveSlot(targetSlot);
+    if (focusInputElement) {
+      setTimeout(() => {
+        if (targetSlot === 'start') startTextInputRef.current?.focus();
+        else endTextInputRef.current?.focus();
+      }, 0);
+    }
+  };
+
+  // Navigasi Bulan Sebelumnya / Berikutnya
+  const handleMonthStep = (delta: number) => {
+    let nextMonth = viewMonth + delta;
+    let nextYear = viewYear;
+    if (nextMonth < 0) {
+      nextMonth = 11;
+      nextYear -= 1;
+    } else if (nextMonth > 11) {
+      nextMonth = 0;
+      nextYear += 1;
+    }
+    setViewMonth(nextMonth);
+    setViewYear(nextYear);
+  };
+
+  // Klik Tanggal di Grid Kalender (Mengikuti state slot aktif: Mulai vs Akhir)
+  const handleCalendarDayClick = (clicked: Date) => {
+    setActivePreset(null);
+    const picked = normalizeDate(clicked);
+
+    if (pickerMode === 'single') {
+      syncDates(picked, null);
+      setHoverDate(null);
+      setActiveSlot('start');
+      return;
+    }
+
+    if (activeSlot === 'start') {
+      // Tanggal Mulai baru dipilih: kosongkan Akhir agar langkah 2 benar-benar menunggu klik
+      syncDates(picked, null);
+      setHoverDate(null);
+      // Pindah ke slot Akhir: klik berikutnya di kalender langsung mengisi tanggal Akhir
+      setActiveSlot('end');
+    } else {
+      // Sedang memilih tanggal Akhir
+      if (picked < startDate) {
+        // Jika tanggal yang diklik lebih awal dari Mulai, tukar secara cerdas
+        syncDates(picked, new Date(startDate));
+      } else {
+        syncDates(startDate, picked);
+      }
+      setHoverDate(null);
+      // Kembali ke slot Mulai
+      setActiveSlot('start');
+    }
+  };
+
+  // Ketik Tanggal Langsung pada Kolom Mulai / Akhir
+  const handleTypedDateChange = (slot: ActiveSlot, rawVal: string) => {
+    setActivePreset(null);
+    const masked = maskDateTyping(rawVal);
+
+    if (slot === 'start') {
+      setStartText(masked);
+      if (masked.length === 10) {
+        const parsed = parseStrictDate(masked);
+        if (parsed) {
+          setStartInputError(false);
+          const nextEnd =
+            pickerMode === 'range' && endDate && parsed > endDate ? new Date(parsed) : endDate;
+          setStartDate(parsed);
+          if (pickerMode === 'range') {
+            setEndDate(nextEnd);
+            setEndText(formatDateSlash(nextEnd));
+          }
+          setViewYear(parsed.getFullYear());
+          setViewMonth(parsed.getMonth());
+        } else {
+          setStartInputError(true);
+        }
+      } else {
+        setStartInputError(false);
+      }
+    } else {
+      setEndText(masked);
+      if (masked.length === 10) {
+        const parsed = parseStrictDate(masked);
+        if (parsed) {
+          setEndInputError(false);
+          if (parsed < startDate) {
+            setEndDate(new Date(startDate));
+            setStartDate(parsed);
+            setStartText(formatDateSlash(parsed));
+            setEndText(formatDateSlash(startDate));
+          } else {
+            setEndDate(parsed);
+          }
+          setViewYear(parsed.getFullYear());
+          setViewMonth(parsed.getMonth());
+        } else {
+          setEndInputError(true);
+        }
+      } else {
+        setEndInputError(false);
+      }
+    }
+  };
+
+  // Kembalikan teks valid terakhir jika input belum lengkap saat blur
+  const handleTypedDateBlur = (slot: ActiveSlot) => {
+    if (slot === 'start') {
+      setStartText(formatDateSlash(startDate));
+      setStartInputError(false);
+    } else {
+      setEndText(formatDateSlash(endDate));
+      setEndInputError(false);
+    }
+  };
+
+  // Native Date Picker Trigger (untuk opsi pilih lewat dialog sistem/browser)
+  const triggerNativeCalendar = (slot: ActiveSlot, e: React.MouseEvent) => {
+    e.stopPropagation();
+    focusSlot(slot, false);
+    const inputEl = slot === 'start' ? nativeStartRef.current : nativeEndRef.current;
+    if (!inputEl) return;
+    if ('showPicker' in inputEl && typeof inputEl.showPicker === 'function') {
+      inputEl.showPicker();
+    } else {
+      inputEl.click();
+    }
+  };
+
+  const handleNativeDatePicked = (slot: ActiveSlot, isoVal: string) => {
+    if (!isoVal) return;
+    const [y, m, d] = isoVal.split('-').map(Number);
+    const picked = new Date(y, m - 1, d);
+    setActivePreset(null);
+
+    if (slot === 'start') {
+      const nextEnd =
+        pickerMode === 'range' && endDate && picked > endDate ? new Date(picked) : endDate;
+      syncDates(picked, pickerMode === 'range' ? nextEnd : null);
+      if (pickerMode === 'range') setActiveSlot('end');
+    } else {
+      if (picked < startDate) {
+        syncDates(picked, new Date(startDate));
+      } else {
+        syncDates(startDate, picked);
+      }
+      setActiveSlot('start');
+    }
+    setViewYear(picked.getFullYear());
+    setViewMonth(picked.getMonth());
+  };
+
+  // Ganti Mode Rentang vs Satu Tanggal
+  const handleModeSwitch = (mode: PickerMode) => {
+    setPickerMode(mode);
+    setActiveSlot('start');
+    setHoverDate(null);
+
+    if (mode === 'single') {
+      syncDates(startDate, null);
+    } else {
+      const nextEnd = endDate ?? new Date(startDate);
+      syncDates(startDate, nextEnd);
+    }
+  };
+
+  // Pintasan Cepat (Presets)
+  const handleSelectPreset = (key: string) => {
+    setActivePreset(key);
+    const base = normalizeDate(TODAY_REF);
+    let nextStart = new Date(base);
+    let nextEnd: Date | null = pickerMode === 'range' ? new Date(base) : null;
+
+    if (key === 'last7') {
+      nextStart.setDate(base.getDate() - 6);
+    } else if (key === 'last30') {
+      nextStart.setDate(base.getDate() - 29);
+    } else if (key === 'thisMonth') {
+      nextStart = new Date(base.getFullYear(), base.getMonth(), 1);
+      nextEnd = pickerMode === 'range' ? new Date(base.getFullYear(), base.getMonth() + 1, 0) : null;
+    } else if (key === 'lastMonth') {
+      nextStart = new Date(base.getFullYear(), base.getMonth() - 1, 1);
+      nextEnd = pickerMode === 'range' ? new Date(base.getFullYear(), base.getMonth(), 0) : null;
+    }
+
+    syncDates(nextStart, nextEnd);
+    setViewYear(nextStart.getFullYear());
+    setViewMonth(nextStart.getMonth());
+    setActiveSlot('start');
+    setHoverDate(null);
+  };
+
+  // Reset Pilihan ke Hari Ini
+  const handleReset = () => {
+    setActivePreset(null);
+    const base = normalizeDate(TODAY_REF);
+    const nextEnd = pickerMode === 'range' ? new Date(base) : null;
+    syncDates(base, nextEnd);
+    setViewYear(base.getFullYear());
+    setViewMonth(base.getMonth());
+    setActiveSlot('start');
+    setHoverDate(null);
+  };
+
+  // Terapkan Tanggal ke Trigger Bar
+  const handleApply = () => {
+    const finalEnd = pickerMode === 'range' ? endDate ?? new Date(startDate) : null;
+    if (pickerMode === 'range' && !endDate) {
+      syncDates(startDate, finalEnd);
+    }
+
+    let label = formatDateShort(startDate);
+    let badge = '1 Hari';
+
+    if (pickerMode === 'range' && finalEnd) {
+      label = `${formatDateShort(startDate)} — ${formatDateShort(finalEnd)}`;
+      const diffDays =
+        Math.round(Math.abs((finalEnd.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24))) + 1;
+      badge = `${diffDays} Hari`;
+    }
+
+    setAppliedLabel(label);
+    setAppliedDaysBadge(badge);
+    setToastMessage(`Filter tanggal diterapkan: ${label}`);
+    setTimeout(() => setToastMessage(null), 3000);
+  };
+
+  // Kalkulasi Sel Kalender
+  const calendarCells = useMemo(() => {
+    const firstDayOfMonth = new Date(viewYear, viewMonth, 1).getDay();
+    const startOffset = (firstDayOfMonth + 6) % 7; // Senin = 0
+    const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+
+    const cells: Array<Date | null> = [];
+    for (let i = 0; i < startOffset; i++) cells.push(null);
+    for (let day = 1; day <= daysInMonth; day++) {
+      cells.push(new Date(viewYear, viewMonth, day));
+    }
+    return cells;
+  }, [viewYear, viewMonth]);
+
+  // Hitung batas visual rentang (termasuk hover preview saat aktif memilih 'end')
+  const { rangeMin, rangeMax } = useMemo(() => {
+    if (pickerMode === 'single') {
+      return { rangeMin: startDate, rangeMax: null };
+    }
+    const effectiveEnd = activeSlot === 'end' && hoverDate ? hoverDate : endDate;
+    if (startDate && effectiveEnd && startDate > effectiveEnd) {
+      return { rangeMin: effectiveEnd, rangeMax: startDate };
+    }
+    return { rangeMin: startDate, rangeMax: effectiveEnd };
+  }, [pickerMode, activeSlot, startDate, endDate, hoverDate]);
+
+  // Penanda desain: sedang menunggu klik tanggal Akhir setelah Mulai dipilih
+  const isAwaitingEnd = pickerMode === 'range' && activeSlot === 'end';
+  const isPreviewingRange = isAwaitingEnd && hoverDate !== null;
+  const rangeBandClass = isPreviewingRange
+    ? 'bg-[#F15A29]/10 border-y border-dashed border-[#F15A29]/30'
+    : 'bg-orange-50';
+
+  return (
+    <div className="min-h-screen bg-[#F4F5F7] text-[#18181B] font-sans antialiased flex flex-col items-center justify-center p-3 sm:p-6 selection:bg-orange-500 selection:text-white">
+      <div className="w-full max-w-[880px] space-y-4">
+        {/* ==================== 1. TRIGGER INPUT BAR ==================== */}
+        <div className="bg-white rounded-[28px] sm:rounded-full p-2.5 sm:px-4 sm:py-2.5 shadow-[0_4px_20px_-2px_rgba(24,24,27,0.04)] border border-gray-200/70 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
+          {/* Tombol Trigger Utama */}
+          <button
+            type="button"
+            onClick={() => setIsPopoverOpen((prev) => !prev)}
+            className="flex items-center justify-between sm:justify-start gap-3 bg-[#F4F5F7] hover:bg-gray-200/70 px-4 py-2.5 rounded-full transition-all cursor-pointer text-left flex-1"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-7 h-7 rounded-full bg-gradient-to-br from-[#FF784E] to-[#F15A29] text-white flex items-center justify-center shrink-0 shadow-xs">
+                <CalendarIcon className="w-3.5 h-3.5" />
+              </div>
+              <div className="min-w-0">
+                <span className="block text-[10px] font-medium text-gray-400 leading-none">
+                  Periode Laporan
+                </span>
+                <span className="block font-bold text-xs sm:text-sm text-gray-900 truncate mt-0.5 tabular-nums">
+                  {appliedLabel}
+                </span>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <span className="text-[11px] font-semibold bg-white text-gray-700 px-2.5 py-0.5 rounded-full border border-gray-200/70">
+                {appliedDaysBadge}
+              </span>
+              <ChevronDown
+                className={`w-4 h-4 text-gray-400 transition-transform duration-200 ${
+                  isPopoverOpen ? 'rotate-180' : ''
+                }`}
+              />
+            </div>
+          </button>
+
+          {/* Mode Switcher: Rentang Tanggal vs Satu Tanggal */}
+          <div className="grid grid-cols-2 sm:inline-flex bg-[#F4F5F7] p-1 rounded-full shrink-0">
+            <button
+              type="button"
+              onClick={() => handleModeSwitch('range')}
+              className={`text-xs px-3.5 py-1.5 rounded-full transition-all cursor-pointer ${
+                pickerMode === 'range'
+                  ? 'bg-[#18181B] text-white font-semibold'
+                  : 'text-gray-500 hover:text-gray-900 font-medium'
+              }`}
+            >
+              Rentang Tanggal
+            </button>
+            <button
+              type="button"
+              onClick={() => handleModeSwitch('single')}
+              className={`text-xs px-3.5 py-1.5 rounded-full transition-all cursor-pointer ${
+                pickerMode === 'single'
+                  ? 'bg-[#18181B] text-white font-semibold'
+                  : 'text-gray-500 hover:text-gray-900 font-medium'
+              }`}
+            >
+              Satu Tanggal
+            </button>
+          </div>
+        </div>
+
+        {/* ==================== 2. MAIN DATEPICKER POPOVER CARD ==================== */}
+        {isPopoverOpen && (
+          <div className="bg-white rounded-[28px] sm:rounded-[32px] shadow-[0_24px_48px_-12px_rgba(24,24,27,0.14),0_0_0_1px_rgba(24,24,27,0.04)] border border-gray-200/70 overflow-hidden transition-all">
+            <div className="flex flex-col md:flex-row">
+              {/* KIRI: QUICK PRESETS SIDEBAR */}
+              <div className="md:w-48 bg-[#F9FAFB] border-b md:border-b-0 md:border-r border-gray-100 p-3.5 sm:p-4 flex flex-col justify-between shrink-0">
+                <div>
+                  <span className="hidden md:block text-[11px] font-semibold text-gray-400 px-2 mb-2.5">
+                    Pintasan Cepat
+                  </span>
+                  <div className="flex md:flex-col gap-1.5 overflow-x-auto no-scrollbar">
+                    {PRESET_OPTIONS.map((preset) => {
+                      const isActive = activePreset === preset.key;
+                      return (
+                        <button
+                          key={preset.key}
+                          type="button"
+                          onClick={() => handleSelectPreset(preset.key)}
+                          className={`text-left text-xs px-3.5 py-2 rounded-full md:rounded-xl transition-all whitespace-nowrap cursor-pointer ${
+                            isActive
+                              ? 'bg-[#18181B] text-white font-semibold shadow-2xs'
+                              : 'text-gray-600 hover:text-gray-900 hover:bg-white font-medium'
+                          }`}
+                        >
+                          {preset.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Indikator Slot Aktif & Hari Ini di Desktop */}
+                <div className="hidden md:block pt-4 mt-4 border-t border-gray-200/60 px-2 space-y-2">
+                  <div>
+                    <span className="text-[10px] font-medium text-gray-400 block">
+                      Target Pilihan
+                    </span>
+                    <span className="text-xs font-bold text-[#F15A29] mt-0.5 block">
+                      {pickerMode === 'single'
+                        ? 'Tanggal Tunggal'
+                        : activeSlot === 'start'
+                        ? 'Pilih Tanggal Mulai'
+                        : 'Pilih Tanggal Akhir'}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] font-medium text-gray-400 block">Hari Ini</span>
+                    <span className="text-xs font-bold text-gray-800 mt-0.5 block">13 Des 2026</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* KANAN: INTERACTIVE CALENDAR & EXPLICIT START/END INPUTS */}
+              <div className="flex-1 p-4 sm:p-6">
+                {/* Header Navigasi Bulan & Tahun */}
+                <div className="flex items-center justify-between gap-2 mb-5">
+                  <button
+                    type="button"
+                    onClick={() => handleMonthStep(-1)}
+                    className="w-9 h-9 rounded-full bg-[#F4F5F7] hover:bg-[#18181B] hover:text-white text-gray-700 flex items-center justify-center transition-colors cursor-pointer"
+                    title="Bulan Sebelumnya"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+
+                  <div className="flex items-center gap-1.5 bg-[#F4F5F7] p-1 rounded-full">
+                    <select
+                      value={viewMonth}
+                      onChange={(e) => setViewMonth(Number(e.target.value))}
+                      className="bg-transparent text-xs sm:text-sm font-bold text-gray-900 pl-3 pr-1 py-1 rounded-full focus:outline-none cursor-pointer"
+                    >
+                      {MONTH_NAMES_ID.map((m, idx) => (
+                        <option key={m} value={idx}>
+                          {m}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      value={viewYear}
+                      onChange={(e) => setViewYear(Number(e.target.value))}
+                      className="bg-white text-xs sm:text-sm font-bold text-gray-900 px-3 py-1 rounded-full shadow-2xs focus:outline-none cursor-pointer"
+                    >
+                      {yearOptions.map((y) => (
+                        <option key={y} value={y}>
+                          {y}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => handleMonthStep(1)}
+                    className="w-9 h-9 rounded-full bg-[#F4F5F7] hover:bg-[#18181B] hover:text-white text-gray-700 flex items-center justify-center transition-colors cursor-pointer"
+                    title="Bulan Berikutnya"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+
+                {/* Indikator Langkah: Mulai → Akhir (hanya mode rentang) */}
+                {pickerMode === 'range' && (
+                  <div className="flex items-center gap-2 mb-3">
+                    <StepBadge
+                      index={1}
+                      label="Mulai"
+                      state={activeSlot === 'start' ? 'active' : 'done'}
+                    />
+                    <span
+                      className={`flex-1 border-t border-dashed transition-colors duration-200 ${
+                        isAwaitingEnd ? 'border-[#F15A29]/40' : 'border-gray-200'
+                      }`}
+                    />
+                    <StepBadge
+                      index={2}
+                      label="Akhir"
+                      state={activeSlot === 'end' ? 'active' : 'idle'}
+                    />
+                  </div>
+                )}
+
+                {/* Header Nama Hari */}
+                <div className="grid grid-cols-7 text-center mb-2">
+                  {WEEKDAYS_ID.map((dayName, idx) => (
+                    <span
+                      key={dayName}
+                      className={`text-[11px] font-semibold py-1 ${
+                        idx >= 5 ? 'text-[#F15A29]' : 'text-gray-400'
+                      }`}
+                    >
+                      {dayName}
+                    </span>
+                  ))}
+                </div>
+
+                {/* Grid Tanggal */}
+                <div className="grid grid-cols-7 gap-y-1.5 text-center select-none tabular-nums">
+                  {calendarCells.map((cellDate, idx) => {
+                    if (!cellDate) {
+                      return <div key={`empty-${idx}`} className="h-10" />;
+                    }
+
+                    const isToday = isSameDay(cellDate, TODAY_REF);
+                    const isStart = isSameDay(cellDate, rangeMin);
+                    const isEnd = pickerMode === 'range' && isSameDay(cellDate, rangeMax);
+                    const isInRange =
+                      pickerMode === 'range' &&
+                      rangeMin !== null &&
+                      rangeMax !== null &&
+                      cellDate > rangeMin &&
+                      cellDate < rangeMax;
+
+                    const hasSpan =
+                      pickerMode === 'range' &&
+                      rangeMin !== null &&
+                      rangeMax !== null &&
+                      !isSameDay(rangeMin, rangeMax);
+
+                    // Sel yang sedang ditunjuk saat menunggu tanggal Akhir (kandidat akhir)
+                    const isHoverCell =
+                      isAwaitingEnd &&
+                      hoverDate !== null &&
+                      isSameDay(cellDate, hoverDate) &&
+                      !isSameDay(cellDate, startDate);
+
+                    let btnClass =
+                      'relative z-10 w-9 h-9 rounded-full text-xs font-semibold transition-all duration-150 flex items-center justify-center cursor-pointer ';
+
+                    if (isHoverCell) {
+                      btnClass +=
+                        'bg-white text-[#F15A29] font-bold border-2 border-dashed border-[#F15A29]/60 scale-105';
+                    } else if (isStart || isEnd) {
+                      btnClass +=
+                        'bg-gradient-to-br from-[#FF784E] to-[#F15A29] text-white shadow-[0_6px_16px_-3px_rgba(241,90,41,0.35)] scale-105';
+                      if (isStart && isAwaitingEnd) {
+                        btnClass += ' ring-2 ring-offset-2 ring-[#F15A29]/25';
+                      }
+                    } else if (isInRange) {
+                      btnClass += 'text-[#F15A29] font-bold hover:bg-orange-100/80';
+                    } else if (isToday) {
+                      btnClass += 'bg-[#18181B] text-white font-bold';
+                    } else {
+                      btnClass += 'text-gray-700 hover:bg-[#F4F5F7] hover:text-gray-900';
+                    }
+
+                    return (
+                      <div
+                        key={cellDate.toISOString()}
+                        className="relative h-10 flex items-center justify-center"
+                      >
+                        {/* Pita Penghubung Rentang (putus-putus saat masih pratinjau) */}
+                        {isInRange && (
+                          <div
+                            className={`absolute inset-y-0.5 inset-x-0 pointer-events-none ${rangeBandClass}`}
+                          />
+                        )}
+                        {isStart && hasSpan && (
+                          <div
+                            className={`absolute inset-y-0.5 right-0 w-1/2 pointer-events-none ${rangeBandClass}`}
+                          />
+                        )}
+                        {isEnd && hasSpan && (
+                          <div
+                            className={`absolute inset-y-0.5 left-0 w-1/2 pointer-events-none ${rangeBandClass}`}
+                          />
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() => handleCalendarDayClick(cellDate)}
+                          onMouseEnter={() => {
+                            if (pickerMode === 'range' && activeSlot === 'end') {
+                              setHoverDate(cellDate);
+                            }
+                          }}
+                          className={btnClass}
+                        >
+                          {cellDate.getDate()}
+                          {isToday && !isStart && !isEnd && (
+                            <span className="absolute bottom-1 w-1 h-1 rounded-full bg-[#FF784E]" />
+                          )}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* ==================== FOOTER: EXPLICIT SLOT SELECTOR & TYPABLE INPUTS ==================== */}
+                <div className="mt-5 pt-4 border-t border-gray-100 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {/* SLOT 1: MULAI (Klik kotak untuk pilih via kalender, atau ketik langsung DD/MM/YYYY) */}
+                    <div
+                      onClick={() => focusSlot('start', true)}
+                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-2xl border-2 transition-all cursor-pointer ${
+                        activeSlot === 'start'
+                          ? startInputError
+                            ? 'border-red-500 bg-red-50/30'
+                            : 'border-[#F15A29] bg-white shadow-2xs ring-4 ring-[#F15A29]/10'
+                          : 'border-transparent bg-[#F9FAFB] hover:border-gray-200'
+                      }`}
+                    >
+                      <span className="w-2 h-2 rounded-full bg-[#F15A29] shrink-0" />
+                      <span className="text-[11px] font-medium text-gray-400 w-9 shrink-0">Mulai:</span>
+                      <input
+                        ref={startTextInputRef}
+                        type="text"
+                        value={startText}
+                        placeholder="DD/MM/YYYY"
+                        maxLength={10}
+                        onFocus={() => setActiveSlot('start')}
+                        onChange={(e) => handleTypedDateChange('start', e.target.value)}
+                        onBlur={() => handleTypedDateBlur('start')}
+                        className="w-[82px] bg-transparent text-xs font-bold text-gray-900 focus:outline-none tabular-nums"
+                      />
+                      <button
+                        type="button"
+                        onClick={(e) => triggerNativeCalendar('start', e)}
+                        className="text-gray-400 hover:text-[#F15A29] p-0.5 cursor-pointer"
+                        title="Buka kalender sistem"
+                      >
+                        <CalendarDays className="w-3.5 h-3.5" />
+                      </button>
+                      <input
+                        ref={nativeStartRef}
+                        type="date"
+                        value={formatDateISO(startDate)}
+                        onChange={(e) => handleNativeDatePicked('start', e.target.value)}
+                        className="native-date-proxy"
+                        tabIndex={-1}
+                        aria-hidden="true"
+                      />
+                    </div>
+
+                    {pickerMode === 'range' && (
+                      <>
+                        <span className="hidden sm:inline text-gray-300 text-xs">→</span>
+
+                        {/* SLOT 2: AKHIR (Klik kotak untuk pilih via kalender, atau ketik langsung DD/MM/YYYY) */}
+                        <div
+                          onClick={() => focusSlot('end', true)}
+                          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-2xl border-2 transition-all cursor-pointer ${
+                            activeSlot === 'end'
+                              ? endInputError
+                                ? 'border-red-500 bg-red-50/30'
+                                : endDate === null
+                                ? 'border-dashed border-[#F15A29] bg-white ring-4 ring-[#F15A29]/10'
+                                : 'border-[#F15A29] bg-white shadow-2xs ring-4 ring-[#F15A29]/10'
+                              : 'border-transparent bg-[#F9FAFB] hover:border-gray-200'
+                          }`}
+                        >
+                          <span className="w-2 h-2 rounded-full bg-[#18181B] shrink-0" />
+                          <span className="text-[11px] font-medium text-gray-400 w-9 shrink-0">Akhir:</span>
+                          <input
+                            ref={endTextInputRef}
+                            type="text"
+                            value={endText}
+                            placeholder="DD/MM/YYYY"
+                            maxLength={10}
+                            onFocus={() => setActiveSlot('end')}
+                            onChange={(e) => handleTypedDateChange('end', e.target.value)}
+                            onBlur={() => handleTypedDateBlur('end')}
+                            className="w-[82px] bg-transparent text-xs font-bold text-gray-900 focus:outline-none tabular-nums"
+                          />
+                          <button
+                            type="button"
+                            onClick={(e) => triggerNativeCalendar('end', e)}
+                            className="text-gray-400 hover:text-[#F15A29] p-0.5 cursor-pointer"
+                            title="Buka kalender sistem"
+                          >
+                            <CalendarDays className="w-3.5 h-3.5" />
+                          </button>
+                          <input
+                            ref={nativeEndRef}
+                            type="date"
+                            value={formatDateISO(endDate)}
+                            onChange={(e) => handleNativeDatePicked('end', e.target.value)}
+                            className="native-date-proxy"
+                            tabIndex={-1}
+                            aria-hidden="true"
+                          />
+                        </div>
+                      </>
+                    )}
+                  </div>
+
+                  {/* Tombol Aksi: Reset & Terapkan */}
+                  <div className="flex items-center justify-end gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={handleReset}
+                      className="text-xs font-semibold text-gray-500 hover:text-gray-900 bg-[#F4F5F7] hover:bg-gray-200/70 px-4 py-2.5 rounded-full transition-colors cursor-pointer"
+                    >
+                      Reset
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleApply}
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-white bg-[#18181B] hover:bg-gray-800 px-5 py-2.5 rounded-full shadow-[0_4px_20px_-2px_rgba(24,24,27,0.04)] transition-all active:scale-95 cursor-pointer"
+                    >
+                      <Check className="w-3.5 h-3.5 text-[#FF784E]" />
+                      <span>Terapkan</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Toast Feedback Ringkas */}
+        {toastMessage && (
+          <div className="flex items-center justify-center">
+            <div className="inline-flex items-center gap-2 bg-[#18181B] text-white text-xs font-medium px-4 py-2.5 rounded-full shadow-[0_4px_20px_-2px_rgba(24,24,27,0.04)]">
+              <span className="w-2 h-2 rounded-full bg-[#F15A29]" />
+              <span>{toastMessage}</span>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(App));
+    </script>
+</body>
+</html>
