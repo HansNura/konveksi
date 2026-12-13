@@ -1,3 +1,4 @@
+import SearchableSelect from '@/Components/ui/SearchableSelect';
 import type { ReactNode } from 'react';
 
 const columnClasses = {
@@ -45,6 +46,19 @@ export function FilterSelect({
     options: { value: string; label: string }[];
     allLabel: string;
 }) {
+    if (options.length > 8) {
+        return (
+            <SearchableSelect
+                value={value}
+                onChange={onChange}
+                placeholder={allLabel}
+                searchPlaceholder={`Cari ${label.toLowerCase()}…`}
+                emptyMessage={`${label} tidak ditemukan`}
+                options={[{ value: '', label: allLabel }, ...options]}
+            />
+        );
+    }
+
     return (
         <select
             className="select"
@@ -59,26 +73,6 @@ export function FilterSelect({
                 </option>
             ))}
         </select>
-    );
-}
-
-export function FilterDate({
-    label,
-    value,
-    onChange,
-}: {
-    label: string;
-    value: string;
-    onChange: (value: string) => void;
-}) {
-    return (
-        <input
-            className="input min-w-0"
-            type="date"
-            aria-label={label}
-            value={value}
-            onChange={(event) => onChange(event.target.value)}
-        />
     );
 }
 
