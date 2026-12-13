@@ -27,38 +27,51 @@ class PurchaseOrderController extends Controller
     public function index(): Response
     {
         return Inertia::render('Purchasing/Index', [
-            'orders' => PurchaseOrder::with(['vendor', 'warehouse', 'items.item'])
-                ->latest()
-                ->get()
-                ->map(fn (PurchaseOrder $po) => [
-                    'id' => $po->id,
-                    'number' => $po->po_number,
-                    'vendor' => $po->vendor?->name,
-                    'warehouse' => $po->warehouse?->name,
-                    'order_date' => $po->order_date,
-                    'status' => $po->status,
-                    'total_amount' => (float) $po->total_amount,
-                    'pdf_url' => URL::temporarySignedRoute('purchasing.pdf', now()->addMinutes(60), ['purchaseOrder' => $po->id]),
-                    'items' => $po->items->map(fn ($item) => [
-                        'id' => $item->id,
-                        'name' => $item->item?->name,
-                        'sku' => $item->item?->sku,
-                        'unit_name' => $item->unit_name,
-                        'ordered_qty' => (float) $item->ordered_qty,
-                        'received_qty' => (float) $item->received_qty,
-                        'conversion_ratio' => (float) $item->conversion_ratio,
-                        'unit_price' => (float) $item->unit_price,
-                    ]),
-                ]),
+            'orders' => $this->mappedOrders(),
             'vendors' => Vendor::where('is_active', true)->orderBy('name')->get(),
             'warehouses' => Warehouse::orderBy('code')->get(),
             'items' => InventoryItem::orderBy('sku')->get(),
-            'receipts' => GoodsReceipt::with(['purchaseOrder', 'warehouse'])->latest()->take(10)->get(),
             'canCreate' => request()->user()?->hasAnyRole(['ADMIN', 'ADMIN_GUDANG']) ?? false,
             'canApprove' => request()->user()?->hasRole('DIREKSI') ?? false,
+        ]);
+    }
+
+    public function receipts(): Response
+    {
+        return Inertia::render('Purchasing/Receipts', [
+            'orders' => $this->mappedOrders(),
+            'warehouses' => Warehouse::orderBy('code')->get(),
+            'receipts' => GoodsReceipt::with(['purchaseOrder', 'warehouse'])->latest()->take(10)->get(),
             'canReceive' => request()->user()?->hasAnyRole(['ADMIN', 'ADMIN_GUDANG', 'GUDANG']) ?? false,
             'canOverrideTolerance' => request()->user()?->hasRole('ADMIN') ?? false,
         ]);
+    }
+
+    private function mappedOrders()
+    {
+        return PurchaseOrder::with(['vendor', 'warehouse', 'items.item'])
+            ->latest()
+            ->get()
+            ->map(fn (PurchaseOrder $po) => [
+                'id' => $po->id,
+                'number' => $po->po_number,
+                'vendor' => $po->vendor?->name,
+                'warehouse' => $po->warehouse?->name,
+                'order_date' => $po->order_date,
+                'status' => $po->status,
+                'total_amount' => (float) $po->total_amount,
+                'pdf_url' => URL::temporarySignedRoute('purchasing.pdf', now()->addMinutes(60), ['purchaseOrder' => $po->id]),
+                'items' => $po->items->map(fn ($item) => [
+                    'id' => $item->id,
+                    'name' => $item->item?->name,
+                    'sku' => $item->item?->sku,
+                    'unit_name' => $item->unit_name,
+                    'ordered_qty' => (float) $item->ordered_qty,
+                    'received_qty' => (float) $item->received_qty,
+                    'conversion_ratio' => (float) $item->conversion_ratio,
+                    'unit_price' => (float) $item->unit_price,
+                ]),
+            ]);
     }
 
     public function store(Request $request, DocumentNumberService $numbers): RedirectResponse

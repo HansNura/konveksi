@@ -240,12 +240,32 @@ class MvpHardeningTest extends TestCase
         ]);
 
         $this->actingAs($admin)
-            ->get(route('inventory.index'))
+            ->get(route('inventory.transfers'))
             ->assertOk()
             ->assertInertia(fn (AssertableInertia $page) => $page
-                ->component('Inventory/Index')
+                ->component('Inventory/Transfers')
                 ->where('transfers.0.from_warehouse', $from->name)
                 ->where('transfers.0.to_warehouse', $to->name));
+    }
+
+    public function test_split_inventory_and_purchasing_pages_render(): void
+    {
+        $admin = User::where('username', 'admin_konveksi')->firstOrFail();
+
+        $this->actingAs($admin)
+            ->get(route('inventory.movements'))
+            ->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->component('Inventory/Movements')
+                ->has('ledger'));
+
+        $this->actingAs($admin)
+            ->get(route('purchasing.receipts'))
+            ->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->component('Purchasing/Receipts')
+                ->has('orders')
+                ->has('receipts'));
     }
 
     public function test_opname_row_with_difference_requires_reason(): void

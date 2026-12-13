@@ -43,22 +43,14 @@ class InventoryController extends Controller
                         'qty' => (float) $stock->qty,
                     ]),
                 ]),
-            'transfers' => WarehouseTransfer::with(['fromWarehouse', 'toWarehouse'])
-                ->latest()
-                ->take(10)
-                ->get()
-                ->map(fn (WarehouseTransfer $transfer) => [
-                    'id' => $transfer->id,
-                    'transfer_number' => $transfer->transfer_number,
-                    'from_warehouse' => $transfer->fromWarehouse?->name,
-                    'to_warehouse' => $transfer->toWarehouse?->name,
-                    'transfer_date' => $transfer->transfer_date,
-                ]),
-            'lots' => ItemLot::where('remaining_qty', '>', 0)
-                ->orderByDesc('received_at')
-                ->take(200)
-                ->get(),
             'canManage' => request()->user()?->hasAnyRole(['ADMIN', 'ADMIN_GUDANG']) ?? false,
+        ]);
+    }
+
+    public function movements(): Response
+    {
+        return Inertia::render('Inventory/Movements', [
+            'categories' => ItemCategory::orderBy('code')->get(),
             'canVoid' => request()->user()?->hasAnyRole(['ADMIN', 'DIREKSI']) ?? false,
             'ledger' => InventoryLedger::with(['item.category', 'warehouse'])
                 ->latest('id')
@@ -75,6 +67,30 @@ class InventoryController extends Controller
                     'qty_out' => (float) $row->qty_out,
                     'created_at' => $row->created_at,
                 ]),
+        ]);
+    }
+
+    public function transfers(): Response
+    {
+        return Inertia::render('Inventory/Transfers', [
+            'warehouses' => Warehouse::orderBy('code')->get(),
+            'items' => InventoryItem::orderBy('sku')->get(['id', 'sku', 'name']),
+            'transfers' => WarehouseTransfer::with(['fromWarehouse', 'toWarehouse'])
+                ->latest()
+                ->take(10)
+                ->get()
+                ->map(fn (WarehouseTransfer $transfer) => [
+                    'id' => $transfer->id,
+                    'transfer_number' => $transfer->transfer_number,
+                    'from_warehouse' => $transfer->fromWarehouse?->name,
+                    'to_warehouse' => $transfer->toWarehouse?->name,
+                    'transfer_date' => $transfer->transfer_date,
+                ]),
+            'lots' => ItemLot::where('remaining_qty', '>', 0)
+                ->orderByDesc('received_at')
+                ->take(200)
+                ->get(),
+            'canManage' => request()->user()?->hasAnyRole(['ADMIN', 'ADMIN_GUDANG']) ?? false,
         ]);
     }
 

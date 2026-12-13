@@ -3,15 +3,18 @@
 namespace Tests\Feature;
 
 use App\Models\AttendanceLog;
+use App\Models\Division;
 use App\Models\Employee;
 use App\Models\InventoryItem;
 use App\Models\ItemCategory;
+use App\Models\JobRole;
 use App\Models\Payroll;
 use App\Models\PurchaseOrder;
 use App\Models\SpkProduction;
 use App\Models\User;
 use App\Models\Vendor;
 use App\Models\Warehouse;
+use App\Models\WorkSchedule;
 use Database\Seeders\InitialSetupSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -38,6 +41,73 @@ class PhaseThreeTest extends TestCase
         ])->assertRedirect();
 
         $this->assertDatabaseHas('divisions', ['code' => 'QA']);
+    }
+
+    public function test_employee_master_delete_blocks_used_records(): void
+    {
+        $admin = User::where('username', 'admin_konveksi')->firstOrFail();
+        $division = Division::whereHas('jobRoles')->firstOrFail();
+        $jobRole = JobRole::whereHas('employees')->firstOrFail();
+        $schedule = WorkSchedule::whereHas('employees')->firstOrFail();
+
+        $this->actingAs($admin)
+            ->delete(route('employees.master.divisions.destroy', $division))
+            ->assertSessionHas('error');
+        $this->actingAs($admin)
+            ->delete(route('employees.master.job-roles.destroy', $jobRole))
+            ->assertSessionHas('error');
+        $this->actingAs($admin)
+            ->delete(
+                route('employees.master.work-schedules.destroy', $schedule),
+            )
+            ->assertSessionHas('error');
+
+        $this->assertDatabaseHas('divisions', ['id' => $division->id]);
+        $this->assertDatabaseHas('job_roles', ['id' => $jobRole->id]);
+        $this->assertDatabaseHas('work_schedules', ['id' => $schedule->id]);
+    }
+
+    public function test_employee_master_can_delete_unused_records(): void
+    {
+        $admin = User::where('username', 'admin_konveksi')->firstOrFail();
+        $division = Division::create([
+            'code' => 'QA',
+            'name' => 'Quality Assurance',
+            'is_active' => true,
+        ]);
+        $jobRole = JobRole::create([
+            'name' => 'QA Inspector',
+            'division_id' => $division->id,
+            'position_level' => 'STAFF',
+            'is_active' => true,
+        ]);
+        $schedule = WorkSchedule::create([
+            'name' => 'Shift QA',
+            'standard_in_time' => '08:00',
+            'standard_out_time' => '17:00',
+            'grace_period_minutes' => 10,
+            'late_tier1_minutes' => 30,
+            'active_days' => [1, 2, 3, 4, 5],
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($admin)
+            ->delete(route('employees.master.job-roles.destroy', $jobRole))
+            ->assertSessionHas('success');
+        $this->actingAs($admin)
+            ->delete(
+                route('employees.master.work-schedules.destroy', $schedule),
+            )
+            ->assertSessionHas('success');
+        $this->actingAs($admin)
+            ->delete(route('employees.master.divisions.destroy', $division))
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseMissing('job_roles', ['id' => $jobRole->id]);
+        $this->assertDatabaseMissing('work_schedules', [
+            'id' => $schedule->id,
+        ]);
+        $this->assertDatabaseMissing('divisions', ['id' => $division->id]);
     }
 
     public function test_direksi_and_mandor_can_read_salary_levels_but_not_write(): void

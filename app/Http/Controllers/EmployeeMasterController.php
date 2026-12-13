@@ -49,6 +49,29 @@ class EmployeeMasterController extends Controller
         return back()->with('success', 'Divisi diperbarui.');
     }
 
+    public function destroyDivision(Division $division): RedirectResponse
+    {
+        $dependencies = [];
+
+        if ($count = $division->jobRoles()->count()) {
+            $dependencies[] = "{$count} jabatan";
+        }
+        if ($count = $division->allowanceRates()->count()) {
+            $dependencies[] = "{$count} tarif tunjangan";
+        }
+
+        if ($dependencies !== []) {
+            return back()->with(
+                'error',
+                "Divisi {$division->name} tidak bisa dihapus karena masih terkait ".implode(' dan ', $dependencies).'.',
+            );
+        }
+
+        $division->delete();
+
+        return back()->with('success', 'Divisi dihapus.');
+    }
+
     public function storeJobRole(Request $request): RedirectResponse
     {
         $data = $request->validate([
@@ -77,6 +100,22 @@ class EmployeeMasterController extends Controller
         $jobRole->update($data);
 
         return back()->with('success', 'Jabatan diperbarui.');
+    }
+
+    public function destroyJobRole(JobRole $jobRole): RedirectResponse
+    {
+        $count = $jobRole->employees()->count();
+
+        if ($count > 0) {
+            return back()->with(
+                'error',
+                "Jabatan {$jobRole->name} tidak bisa dihapus karena masih dipakai {$count} pegawai.",
+            );
+        }
+
+        $jobRole->delete();
+
+        return back()->with('success', 'Jabatan dihapus.');
     }
 
     public function storeWorkSchedule(Request $request): RedirectResponse
@@ -113,6 +152,22 @@ class EmployeeMasterController extends Controller
         $workSchedule->update($data);
 
         return back()->with('success', 'Jadwal kerja diperbarui.');
+    }
+
+    public function destroyWorkSchedule(WorkSchedule $workSchedule): RedirectResponse
+    {
+        $count = $workSchedule->employees()->count();
+
+        if ($count > 0) {
+            return back()->with(
+                'error',
+                "Jadwal {$workSchedule->name} tidak bisa dihapus karena masih dipakai {$count} pegawai.",
+            );
+        }
+
+        $workSchedule->delete();
+
+        return back()->with('success', 'Jadwal kerja dihapus.');
     }
 
     public function storeWorkCalendar(Request $request): RedirectResponse

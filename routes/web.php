@@ -59,10 +59,13 @@ Route::middleware(['auth', 'force.password', 'session.timeout'])->group(function
         Route::get('/employees/master', [EmployeeMasterController::class, 'index'])->name('employees.master');
         Route::post('/employees/master/divisions', [EmployeeMasterController::class, 'storeDivision'])->name('employees.master.divisions.store');
         Route::put('/employees/master/divisions/{division}', [EmployeeMasterController::class, 'updateDivision'])->name('employees.master.divisions.update');
+        Route::delete('/employees/master/divisions/{division}', [EmployeeMasterController::class, 'destroyDivision'])->name('employees.master.divisions.destroy');
         Route::post('/employees/master/job-roles', [EmployeeMasterController::class, 'storeJobRole'])->name('employees.master.job-roles.store');
         Route::put('/employees/master/job-roles/{jobRole}', [EmployeeMasterController::class, 'updateJobRole'])->name('employees.master.job-roles.update');
+        Route::delete('/employees/master/job-roles/{jobRole}', [EmployeeMasterController::class, 'destroyJobRole'])->name('employees.master.job-roles.destroy');
         Route::post('/employees/master/work-schedules', [EmployeeMasterController::class, 'storeWorkSchedule'])->name('employees.master.work-schedules.store');
         Route::put('/employees/master/work-schedules/{workSchedule}', [EmployeeMasterController::class, 'updateWorkSchedule'])->name('employees.master.work-schedules.update');
+        Route::delete('/employees/master/work-schedules/{workSchedule}', [EmployeeMasterController::class, 'destroyWorkSchedule'])->name('employees.master.work-schedules.destroy');
         Route::post('/employees/master/work-calendars', [EmployeeMasterController::class, 'storeWorkCalendar'])->name('employees.master.work-calendars.store');
         Route::delete('/employees/master/work-calendars/{workCalendar}', [EmployeeMasterController::class, 'destroyWorkCalendar'])->name('employees.master.work-calendars.destroy');
         Route::post('/salary-levels', [SalaryLevelController::class, 'store'])->name('salary-levels.store');
@@ -132,6 +135,8 @@ Route::middleware(['auth', 'force.password', 'session.timeout'])->group(function
 
     Route::middleware('role:ADMIN|ADMIN_GUDANG|GUDANG|DIREKSI')->group(function () {
         Route::get('/inventory', [InventoryController::class, 'index'])->name('inventory.index');
+        Route::get('/inventory/mutasi', [InventoryController::class, 'movements'])->name('inventory.movements');
+        Route::get('/inventory/transfer', [InventoryController::class, 'transfers'])->name('inventory.transfers');
         Route::get('/inventory/export', [ReportExportController::class, 'ledger'])->name('inventory.export');
     });
 
@@ -160,6 +165,7 @@ Route::middleware(['auth', 'force.password', 'session.timeout'])->group(function
 
     Route::middleware('role:ADMIN|ADMIN_GUDANG|GUDANG|DIREKSI')->group(function () {
         Route::get('/purchasing', [PurchaseOrderController::class, 'index'])->name('purchasing.index');
+        Route::get('/purchasing/penerimaan', [PurchaseOrderController::class, 'receipts'])->name('purchasing.receipts');
         Route::get('/purchasing/export', [ReportExportController::class, 'purchaseOrders'])->name('purchasing.export');
         Route::get('/purchasing/{purchaseOrder}/pdf', [PdfController::class, 'purchaseOrder'])->middleware('signed')->name('purchasing.pdf');
     });

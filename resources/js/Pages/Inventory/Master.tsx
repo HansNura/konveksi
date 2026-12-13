@@ -6,15 +6,18 @@ import FilterBar, {
     FilterReset,
     FilterSelect,
 } from '@/Components/ui/FilterBar';
+import FilterCard, { type FilterChip } from '@/Components/ui/FilterCard';
 import FormDialog from '@/Components/ui/FormDialog';
 import KpiGrid from '@/Components/ui/KpiGrid';
 import PageHeader from '@/Components/ui/PageHeader';
+import PageTabs from '@/Components/ui/PageTabs';
 import SectionHeader from '@/Components/ui/SectionHeader';
 import StatCard from '@/Components/ui/StatCard';
 import TablePagination from '@/Components/ui/TablePagination';
 import TableSearch, { useDebouncedValue } from '@/Components/ui/TableSearch';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { rupiah } from '@/lib/format';
+import { usePageTab } from '@/lib/usePageTab';
 import { usePagination } from '@/lib/usePagination';
 import { Head, router, useForm } from '@inertiajs/react';
 import {
@@ -75,6 +78,10 @@ export default function InventoryMaster({
     warehouses: Warehouse[];
     items: Item[];
 }) {
+    const activeTab = usePageTab(
+        ['items', 'categories', 'warehouses', 'units'] as const,
+        'items',
+    );
     const [editing, setEditing] = useState<Item | null>(null);
     const [editingCategory, setEditingCategory] = useState<Category | null>(
         null,
@@ -151,6 +158,37 @@ export default function InventoryMaster({
         setActiveFilter('');
         setVariantOnly(false);
     };
+
+    const itemChips: FilterChip[] = [];
+
+    if (query.trim()) {
+        itemChips.push({
+            key: 'item-query',
+            label: `Cari: “${query.trim()}”`,
+            onClear: () => setQuery(''),
+        });
+    }
+    if (categoryFilter) {
+        itemChips.push({
+            key: 'item-category',
+            label: `Kategori: ${categoryFilter}`,
+            onClear: () => setCategoryFilter(''),
+        });
+    }
+    if (activeFilter) {
+        itemChips.push({
+            key: 'item-active',
+            label: `Status: ${activeFilter === '1' ? 'Aktif' : 'Nonaktif'}`,
+            onClear: () => setActiveFilter(''),
+        });
+    }
+    if (variantOnly) {
+        itemChips.push({
+            key: 'item-variant',
+            label: 'Hanya varian',
+            onClear: () => setVariantOnly(false),
+        });
+    }
 
     const categoryForm = useForm({ code: '', name: '', description: '' });
     const warehouseForm = useForm({
@@ -381,7 +419,7 @@ export default function InventoryMaster({
 
             <PageHeader
                 title="Master Inventori"
-                subtitle="Kategori, gudang, satuan, dan data barang dalam satu halaman."
+                subtitle="Kelola data referensi inventori per tab agar fokus."
                 breadcrumb={[
                     { label: 'Inventori' },
                     { label: 'Master Inventori' },
@@ -397,6 +435,38 @@ export default function InventoryMaster({
                     </>
                 }
             />
+
+            <div className="mb-5">
+                <PageTabs
+                    ariaLabel="Tampilan master inventori"
+                    tabs={[
+                        {
+                            label: 'Data Barang',
+                            href: route('inventory.master', { tab: 'items' }),
+                            active: activeTab === 'items',
+                        },
+                        {
+                            label: 'Kategori',
+                            href: route('inventory.master', {
+                                tab: 'categories',
+                            }),
+                            active: activeTab === 'categories',
+                        },
+                        {
+                            label: 'Gudang',
+                            href: route('inventory.master', {
+                                tab: 'warehouses',
+                            }),
+                            active: activeTab === 'warehouses',
+                        },
+                        {
+                            label: 'Satuan',
+                            href: route('inventory.master', { tab: 'units' }),
+                            active: activeTab === 'units',
+                        },
+                    ]}
+                />
+            </div>
 
             <KpiGrid>
                 <StatCard
@@ -427,56 +497,67 @@ export default function InventoryMaster({
                 />
             </KpiGrid>
 
-            <section className="card p-5 sm:p-6">
-                <FilterBar
-                    columns={4}
-                    action={
-                        <FilterReset
-                            onClick={resetFilters}
-                            activeCount={activeFilters}
-                        />
-                    }
+            <div hidden={activeTab !== 'items'}>
+                <FilterCard
+                    title="Filter Barang"
+                    description="Saring data barang pada tab Data Barang."
+                    summary={`${filteredItems.length} dari ${items.length} barang`}
+                    chips={itemChips}
+                    emptyText="Menampilkan semua barang yang terdaftar."
                 >
-                    <TableSearch
-                        value={query}
-                        onChange={setQuery}
-                        placeholder="Cari SKU atau nama barang…"
-                    />
-                    <FilterSelect
-                        label="Filter kategori barang"
-                        value={categoryFilter}
-                        onChange={setCategoryFilter}
-                        allLabel="Semua kategori"
-                        options={categories.map((category) => ({
-                            value: category.name,
-                            label: category.name,
-                        }))}
-                    />
-                    <FilterSelect
-                        label="Filter status barang"
-                        value={activeFilter}
-                        onChange={setActiveFilter}
-                        allLabel="Semua status"
-                        options={[
-                            { value: '1', label: 'Aktif' },
-                            { value: '0', label: 'Nonaktif' },
-                        ]}
-                    />
-                    <label className="flex items-center gap-2 px-2 text-xs">
-                        <input
-                            type="checkbox"
-                            checked={variantOnly}
-                            onChange={(event) =>
-                                setVariantOnly(event.target.checked)
-                            }
+                    <FilterBar
+                        columns={4}
+                        action={
+                            <FilterReset
+                                onClick={resetFilters}
+                                activeCount={activeFilters}
+                            />
+                        }
+                    >
+                        <TableSearch
+                            value={query}
+                            onChange={setQuery}
+                            placeholder="Cari SKU atau nama barang…"
                         />
-                        Hanya varian
-                    </label>
-                </FilterBar>
-            </section>
+                        <FilterSelect
+                            label="Filter kategori barang"
+                            value={categoryFilter}
+                            onChange={setCategoryFilter}
+                            allLabel="Semua kategori"
+                            options={categories.map((category) => ({
+                                value: category.name,
+                                label: category.name,
+                            }))}
+                        />
+                        <FilterSelect
+                            label="Filter status barang"
+                            value={activeFilter}
+                            onChange={setActiveFilter}
+                            allLabel="Semua status"
+                            options={[
+                                { value: '1', label: 'Aktif' },
+                                { value: '0', label: 'Nonaktif' },
+                            ]}
+                        />
+                        <label className="flex items-center gap-2 px-2 text-xs">
+                            <input
+                                type="checkbox"
+                                checked={variantOnly}
+                                onChange={(event) =>
+                                    setVariantOnly(event.target.checked)
+                                }
+                            />
+                            Hanya varian
+                        </label>
+                    </FilterBar>
+                </FilterCard>
+            </div>
 
-            <div className="grid items-start gap-5 xl:grid-cols-2">
-                <section className="card min-w-0 p-5 sm:p-6">
+            <div className="flex flex-col gap-5">
+                <section
+                    className="card min-w-0 p-5 sm:p-6"
+                    hidden={activeTab !== 'categories'}
+                >
                     <SectionHeader
                         title="Kategori"
                         description="Pengelompokan barang untuk laporan stok."
@@ -558,7 +639,10 @@ export default function InventoryMaster({
                     )}
                 </section>
 
-                <section className="card min-w-0 p-5 sm:p-6">
+                <section
+                    className="card min-w-0 p-5 sm:p-6"
+                    hidden={activeTab !== 'warehouses'}
+                >
                     <SectionHeader
                         title="Gudang"
                         description="Lokasi penyimpanan beserta jenisnya."
@@ -648,7 +732,10 @@ export default function InventoryMaster({
                     )}
                 </section>
 
-                <section className="card min-w-0 p-5 sm:p-6">
+                <section
+                    className="card min-w-0 p-5 sm:p-6"
+                    hidden={activeTab !== 'units'}
+                >
                     <SectionHeader
                         title="Satuan Barang"
                         description="Satuan tambahan dan rasio konversinya."
@@ -764,7 +851,10 @@ export default function InventoryMaster({
                     />
                 </section>
 
-                <section className="card min-w-0 p-5 sm:p-6">
+                <section
+                    className="card min-w-0 p-5 sm:p-6"
+                    hidden={activeTab !== 'items'}
+                >
                     <SectionHeader
                         title="Data Barang"
                         description={`${filteredItems.length} dari ${items.length} barang beserta satuan dan harga acuan.`}

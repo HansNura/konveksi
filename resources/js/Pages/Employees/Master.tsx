@@ -9,15 +9,25 @@ import FilterBar, {
 import FormDialog from '@/Components/ui/FormDialog';
 import KpiGrid from '@/Components/ui/KpiGrid';
 import PageHeader from '@/Components/ui/PageHeader';
+import PageTabs from '@/Components/ui/PageTabs';
 import SectionHeader from '@/Components/ui/SectionHeader';
 import StatCard from '@/Components/ui/StatCard';
 import TablePagination from '@/Components/ui/TablePagination';
 import TableSearch, { useDebouncedValue } from '@/Components/ui/TableSearch';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { today } from '@/lib/date';
+import { usePageTab } from '@/lib/usePageTab';
 import { usePagination } from '@/lib/usePagination';
 import { Head, router, useForm } from '@inertiajs/react';
-import { Briefcase, Building2, CalendarOff, Clock, Plus } from 'lucide-react';
+import {
+    Briefcase,
+    Building2,
+    CalendarOff,
+    Clock,
+    Filter,
+    Plus,
+    X,
+} from 'lucide-react';
 import { FormEvent, useMemo, useState } from 'react';
 
 type Division = { id: number; code: string; name: string; is_active: boolean };
@@ -43,6 +53,16 @@ type Calendar = {
     calendar_date: string;
     name: string;
     day_type: string;
+};
+type MasterDelete =
+    | { kind: 'division'; id: number; name: string }
+    | { kind: 'job-role'; id: number; name: string }
+    | { kind: 'work-schedule'; id: number; name: string };
+
+const masterDeleteLabels: Record<MasterDelete['kind'], string> = {
+    division: 'divisi',
+    'job-role': 'jabatan',
+    'work-schedule': 'jadwal kerja',
 };
 
 const dayLabels: Record<number, string> = {
@@ -81,6 +101,10 @@ export default function EmployeeMaster({
     workSchedules: Schedule[];
     workCalendars: Calendar[];
 }) {
+    const activeTab = usePageTab(
+        ['divisions', 'job-roles', 'work-schedules', 'work-calendars'] as const,
+        'divisions',
+    );
     const [editingDivision, setEditingDivision] = useState<Division | null>(
         null,
     );
@@ -91,6 +115,9 @@ export default function EmployeeMaster({
     const [calendarToDelete, setCalendarToDelete] = useState<Calendar | null>(
         null,
     );
+    const [masterToDelete, setMasterToDelete] = useState<MasterDelete | null>(
+        null,
+    );
     const [deleting, setDeleting] = useState(false);
     const [divisionOpen, setDivisionOpen] = useState(false);
     const [roleOpen, setRoleOpen] = useState(false);
@@ -98,6 +125,7 @@ export default function EmployeeMaster({
     const [calendarOpen, setCalendarOpen] = useState(false);
     const [query, setQuery] = useState('');
     const [activeFilter, setActiveFilter] = useState('');
+    const [roleDivisionFilter, setRoleDivisionFilter] = useState('');
     const [dayTypeFilter, setDayTypeFilter] = useState('');
 
     const debouncedQuery = useDebouncedValue(query);
@@ -135,10 +163,16 @@ export default function EmployeeMaster({
             }
             if (activeFilter === '1' && !role.is_active) return false;
             if (activeFilter === '0' && role.is_active) return false;
+            if (
+                roleDivisionFilter &&
+                role.division?.name !== roleDivisionFilter
+            ) {
+                return false;
+            }
 
             return true;
         });
-    }, [jobRoles, debouncedQuery, activeFilter]);
+    }, [jobRoles, debouncedQuery, activeFilter, roleDivisionFilter]);
     const filteredSchedules = useMemo(() => {
         const needle = debouncedQuery.trim().toLowerCase();
 
@@ -175,13 +209,94 @@ export default function EmployeeMaster({
     const rolePagination = usePagination(filteredRoles);
     const schedulePagination = usePagination(filteredSchedules);
     const calendarPagination = usePagination(filteredCalendars);
-    const activeFilters = [query.trim(), activeFilter, dayTypeFilter].filter(
-        Boolean,
-    ).length;
+    const activeFilters = (
+        activeTab === 'work-calendars'
+            ? [query.trim(), dayTypeFilter]
+            : [
+                  query.trim(),
+                  activeFilter,
+                  activeTab === 'job-roles' ? roleDivisionFilter : '',
+              ]
+    ).filter(Boolean).length;
+    const filterColumns = activeTab === 'job-roles' ? 3 : 2;
+    const searchPlaceholder =
+        activeTab === 'divisions'
+            ? 'Cari kode atau nama divisi…'
+            : activeTab === 'job-roles'
+              ? 'Cari nama jabatan atau divisi…'
+              : activeTab === 'work-schedules'
+                ? 'Cari nama jadwal…'
+                : 'Cari nama atau tanggal kalender…';
+
+    const currentMeta =
+        activeTab === 'divisions'
+            ? {
+                  label: 'divisi',
+                  total: divisions.length,
+                  filtered: filteredDivisions.length,
+              }
+            : activeTab === 'job-roles'
+              ? {
+                    label: 'jabatan',
+                    total: jobRoles.length,
+                    filtered: filteredRoles.length,
+                }
+              : activeTab === 'work-schedules'
+                ? {
+                      label: 'jadwal',
+                      total: workSchedules.length,
+                      filtered: filteredSchedules.length,
+                  }
+                : {
+                      label: 'kalender',
+                      total: workCalendars.length,
+                      filtered: filteredCalendars.length,
+                  };
+    const filterChips: {
+        key: string;
+        label: string;
+        onClear: () => void;
+    }[] = [];
+
+    if (query.trim()) {
+        filterChips.push({
+            key: 'query',
+            label: `Cari: “${query.trim()}”`,
+            onClear: () => setQuery(''),
+        });
+    }
+    if (activeTab !== 'work-calendars' && activeFilter) {
+        filterChips.push({
+            key: 'status',
+            label: `Status: ${activeFilter === '1' ? 'Aktif' : 'Nonaktif'}`,
+            onClear: () => setActiveFilter(''),
+        });
+    }
+    if (activeTab === 'job-roles' && roleDivisionFilter) {
+        filterChips.push({
+            key: 'role-division',
+            label: `Divisi: ${roleDivisionFilter}`,
+            onClear: () => setRoleDivisionFilter(''),
+        });
+    }
+    if (activeTab === 'work-calendars' && dayTypeFilter) {
+        filterChips.push({
+            key: 'day-type',
+            label: `Tipe: ${
+                {
+                    LIBUR: 'Libur',
+                    CUTI: 'Cuti',
+                    MINGGU_LEMBUR: 'Minggu Lembur',
+                }[dayTypeFilter] ?? dayTypeFilter
+            }`,
+            onClear: () => setDayTypeFilter(''),
+        });
+    }
 
     const resetFilters = () => {
         setQuery('');
         setActiveFilter('');
+        setRoleDivisionFilter('');
         setDayTypeFilter('');
     };
 
@@ -377,6 +492,25 @@ export default function EmployeeMaster({
         });
     };
 
+    const confirmDeleteMaster = () => {
+        if (!masterToDelete) return;
+
+        const routes = {
+            division: 'employees.master.divisions.destroy',
+            'job-role': 'employees.master.job-roles.destroy',
+            'work-schedule': 'employees.master.work-schedules.destroy',
+        } as const;
+
+        router.delete(route(routes[masterToDelete.kind], masterToDelete.id), {
+            preserveScroll: true,
+            onStart: () => setDeleting(true),
+            onFinish: () => {
+                setDeleting(false);
+                setMasterToDelete(null);
+            },
+        });
+    };
+
     const confirmDeleteCalendar = () => {
         if (!calendarToDelete) return;
         router.delete(
@@ -400,7 +534,7 @@ export default function EmployeeMaster({
 
             <PageHeader
                 title="Master Kepegawaian"
-                subtitle="Divisi, jabatan, jadwal kerja, dan kalender libur dalam satu tempat."
+                subtitle="Kelola data kepegawaian per tab agar fokus."
                 breadcrumb={[{ label: 'SDM' }, { label: 'Master HR' }]}
                 actions={
                     <>
@@ -413,6 +547,42 @@ export default function EmployeeMaster({
                     </>
                 }
             />
+
+            <div className="mb-5">
+                <PageTabs
+                    ariaLabel="Tampilan master kepegawaian"
+                    tabs={[
+                        {
+                            label: 'Divisi',
+                            href: route('employees.master', {
+                                tab: 'divisions',
+                            }),
+                            active: activeTab === 'divisions',
+                        },
+                        {
+                            label: 'Jabatan',
+                            href: route('employees.master', {
+                                tab: 'job-roles',
+                            }),
+                            active: activeTab === 'job-roles',
+                        },
+                        {
+                            label: 'Jadwal Kerja',
+                            href: route('employees.master', {
+                                tab: 'work-schedules',
+                            }),
+                            active: activeTab === 'work-schedules',
+                        },
+                        {
+                            label: 'Kalender Libur',
+                            href: route('employees.master', {
+                                tab: 'work-calendars',
+                            }),
+                            active: activeTab === 'work-calendars',
+                        },
+                    ]}
+                />
+            </div>
 
             <KpiGrid>
                 <StatCard
@@ -444,55 +614,136 @@ export default function EmployeeMaster({
             </KpiGrid>
 
             <section className="card p-5 sm:p-6">
-                <FilterBar
-                    columns={4}
-                    action={
-                        <FilterReset
-                            onClick={resetFilters}
-                            activeCount={activeFilters}
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="flex items-start gap-3">
+                        <span
+                            className="grid h-9 w-9 shrink-0 place-items-center rounded-full"
+                            style={{
+                                background: 'var(--brand-soft)',
+                                color: 'var(--brand)',
+                            }}
+                        >
+                            <Filter className="h-4 w-4" />
+                        </span>
+                        <div>
+                            <h2 className="display t-strong text-sm font-bold">
+                                Filter Data
+                            </h2>
+                            <p className="t-muted mt-0.5 text-xs">
+                                Saring {currentMeta.label} pada tab aktif.
+                            </p>
+                        </div>
+                    </div>
+                    <span
+                        className={
+                            filterChips.length > 0
+                                ? 'chip chip-brand'
+                                : 'chip chip-neutral'
+                        }
+                    >
+                        {currentMeta.filtered} dari {currentMeta.total}{' '}
+                        {currentMeta.label}
+                    </span>
+                </div>
+
+                <div className="mt-4">
+                    <FilterBar
+                        columns={filterColumns}
+                        action={
+                            <FilterReset
+                                onClick={resetFilters}
+                                activeCount={activeFilters}
+                            />
+                        }
+                    >
+                        <TableSearch
+                            value={query}
+                            onChange={setQuery}
+                            placeholder={searchPlaceholder}
                         />
-                    }
-                >
-                    <TableSearch
-                        value={query}
-                        onChange={setQuery}
-                        placeholder="Cari divisi, jabatan, jadwal, kalender…"
-                    />
-                    <FilterSelect
-                        label="Filter status entitas"
-                        value={activeFilter}
-                        onChange={setActiveFilter}
-                        allLabel="Semua status"
-                        options={[
-                            { value: '1', label: 'Aktif' },
-                            { value: '0', label: 'Nonaktif' },
-                        ]}
-                    />
-                    <FilterSelect
-                        label="Filter tipe kalender"
-                        value={dayTypeFilter}
-                        onChange={setDayTypeFilter}
-                        allLabel="Semua tipe kalender"
-                        options={[
-                            { value: 'LIBUR', label: 'Libur' },
-                            { value: 'CUTI', label: 'Cuti' },
-                            {
-                                value: 'MINGGU_LEMBUR',
-                                label: 'Minggu Lembur',
-                            },
-                        ]}
-                    />
-                </FilterBar>
+                        {activeTab === 'work-calendars' ? (
+                            <FilterSelect
+                                label="Filter tipe kalender"
+                                value={dayTypeFilter}
+                                onChange={setDayTypeFilter}
+                                allLabel="Semua tipe kalender"
+                                options={[
+                                    { value: 'LIBUR', label: 'Libur' },
+                                    { value: 'CUTI', label: 'Cuti' },
+                                    {
+                                        value: 'MINGGU_LEMBUR',
+                                        label: 'Minggu Lembur',
+                                    },
+                                ]}
+                            />
+                        ) : (
+                            <>
+                                {activeTab === 'job-roles' && (
+                                    <FilterSelect
+                                        label="Filter divisi jabatan"
+                                        value={roleDivisionFilter}
+                                        onChange={setRoleDivisionFilter}
+                                        allLabel="Semua divisi"
+                                        options={divisions.map((division) => ({
+                                            value: division.name,
+                                            label: division.name,
+                                        }))}
+                                    />
+                                )}
+                                <FilterSelect
+                                    label="Filter status entitas"
+                                    value={activeFilter}
+                                    onChange={setActiveFilter}
+                                    allLabel="Semua status"
+                                    options={[
+                                        { value: '1', label: 'Aktif' },
+                                        { value: '0', label: 'Nonaktif' },
+                                    ]}
+                                />
+                            </>
+                        )}
+                    </FilterBar>
+                </div>
+
+                <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-line pt-3">
+                    {filterChips.length > 0 ? (
+                        <>
+                            <span className="t-muted mr-1 text-[11px] font-medium">
+                                Filter aktif
+                            </span>
+                            {filterChips.map((chip) => (
+                                <button
+                                    key={chip.key}
+                                    type="button"
+                                    className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface-2)] px-2.5 py-1 text-[11px] font-medium transition-colors hover:border-[var(--brand)] hover:text-[var(--brand)]"
+                                    onClick={chip.onClear}
+                                    aria-label={`Hapus ${chip.label}`}
+                                >
+                                    {chip.label}
+                                    <X className="h-3 w-3" />
+                                </button>
+                            ))}
+                        </>
+                    ) : (
+                        <span className="t-muted text-[11px]">
+                            Menampilkan semua {currentMeta.label} pada tab ini.
+                        </span>
+                    )}
+                </div>
             </section>
 
-            <div className="grid items-start gap-5 xl:grid-cols-2">
-                <section className="card min-w-0 p-5 sm:p-6">
+            <div className="flex flex-col gap-5">
+                <section
+                    className="card min-w-0 p-5 sm:p-6"
+                    hidden={activeTab !== 'divisions'}
+                >
                     <SectionHeader
                         title="Divisi"
                         description="Kode singkat dan nama unit kerja."
                         action={
                             <>
                                 <span className="chip chip-neutral">
+                                    {filteredDivisions.length} dari{' '}
                                     {divisions.length} data
                                 </span>
                                 <button
@@ -549,17 +800,38 @@ export default function EmployeeMaster({
                                                     </span>
                                                 </td>
                                                 <td className="text-right">
-                                                    <button
-                                                        type="button"
-                                                        className="btn btn-ghost btn-xs"
-                                                        onClick={() =>
-                                                            startEditDivision(
-                                                                division,
-                                                            )
-                                                        }
-                                                    >
-                                                        Ubah
-                                                    </button>
+                                                    <div className="flex justify-end gap-1">
+                                                        <button
+                                                            type="button"
+                                                            className="btn btn-ghost btn-xs"
+                                                            onClick={() =>
+                                                                startEditDivision(
+                                                                    division,
+                                                                )
+                                                            }
+                                                        >
+                                                            Ubah
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            className="btn btn-ghost btn-xs"
+                                                            style={{
+                                                                color: 'var(--bad)',
+                                                            }}
+                                                            aria-label={`Hapus divisi ${division.name}`}
+                                                            onClick={() =>
+                                                                setMasterToDelete(
+                                                                    {
+                                                                        kind: 'division',
+                                                                        id: division.id,
+                                                                        name: division.name,
+                                                                    },
+                                                                )
+                                                            }
+                                                        >
+                                                            Hapus
+                                                        </button>
+                                                    </div>
                                                 </td>
                                             </tr>
                                         ),
@@ -580,13 +852,17 @@ export default function EmployeeMaster({
                     />
                 </section>
 
-                <section className="card min-w-0 p-5 sm:p-6">
+                <section
+                    className="card min-w-0 p-5 sm:p-6"
+                    hidden={activeTab !== 'job-roles'}
+                >
                     <SectionHeader
                         title="Jabatan"
                         description="Posisi beserta divisi dan tingkatnya."
                         action={
                             <>
                                 <span className="chip chip-neutral">
+                                    {filteredRoles.length} dari{' '}
                                     {jobRoles.length} data
                                 </span>
                                 <button
@@ -651,15 +927,34 @@ export default function EmployeeMaster({
                                                 </span>
                                             </td>
                                             <td className="text-right">
-                                                <button
-                                                    type="button"
-                                                    className="btn btn-ghost btn-xs"
-                                                    onClick={() =>
-                                                        startEditRole(role)
-                                                    }
-                                                >
-                                                    Ubah
-                                                </button>
+                                                <div className="flex justify-end gap-1">
+                                                    <button
+                                                        type="button"
+                                                        className="btn btn-ghost btn-xs"
+                                                        onClick={() =>
+                                                            startEditRole(role)
+                                                        }
+                                                    >
+                                                        Ubah
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        className="btn btn-ghost btn-xs"
+                                                        style={{
+                                                            color: 'var(--bad)',
+                                                        }}
+                                                        aria-label={`Hapus jabatan ${role.name}`}
+                                                        onClick={() =>
+                                                            setMasterToDelete({
+                                                                kind: 'job-role',
+                                                                id: role.id,
+                                                                name: role.name,
+                                                            })
+                                                        }
+                                                    >
+                                                        Hapus
+                                                    </button>
+                                                </div>
                                             </td>
                                         </tr>
                                     ))}
@@ -679,13 +974,17 @@ export default function EmployeeMaster({
                     />
                 </section>
 
-                <section className="card min-w-0 p-5 sm:p-6">
+                <section
+                    className="card min-w-0 p-5 sm:p-6"
+                    hidden={activeTab !== 'work-schedules'}
+                >
                     <SectionHeader
                         title="Jadwal Kerja"
                         description="Jam standar, toleransi, dan hari aktif."
                         action={
                             <>
                                 <span className="chip chip-neutral">
+                                    {filteredSchedules.length} dari{' '}
                                     {workSchedules.length} data
                                 </span>
                                 <button
@@ -763,17 +1062,38 @@ export default function EmployeeMaster({
                                                     </span>
                                                 </td>
                                                 <td className="text-right">
-                                                    <button
-                                                        type="button"
-                                                        className="btn btn-ghost btn-xs"
-                                                        onClick={() =>
-                                                            startEditSchedule(
-                                                                schedule,
-                                                            )
-                                                        }
-                                                    >
-                                                        Ubah
-                                                    </button>
+                                                    <div className="flex justify-end gap-1">
+                                                        <button
+                                                            type="button"
+                                                            className="btn btn-ghost btn-xs"
+                                                            onClick={() =>
+                                                                startEditSchedule(
+                                                                    schedule,
+                                                                )
+                                                            }
+                                                        >
+                                                            Ubah
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            className="btn btn-ghost btn-xs"
+                                                            style={{
+                                                                color: 'var(--bad)',
+                                                            }}
+                                                            aria-label={`Hapus jadwal ${schedule.name}`}
+                                                            onClick={() =>
+                                                                setMasterToDelete(
+                                                                    {
+                                                                        kind: 'work-schedule',
+                                                                        id: schedule.id,
+                                                                        name: schedule.name,
+                                                                    },
+                                                                )
+                                                            }
+                                                        >
+                                                            Hapus
+                                                        </button>
+                                                    </div>
                                                 </td>
                                             </tr>
                                         ),
@@ -794,13 +1114,17 @@ export default function EmployeeMaster({
                     />
                 </section>
 
-                <section className="card min-w-0 p-5 sm:p-6">
+                <section
+                    className="card min-w-0 p-5 sm:p-6"
+                    hidden={activeTab !== 'work-calendars'}
+                >
                     <SectionHeader
                         title="Kalender Libur"
                         description="Hari libur, cuti bersama, dan minggu lembur."
                         action={
                             <>
                                 <span className="chip chip-neutral">
+                                    {filteredCalendars.length} dari{' '}
                                     {workCalendars.length} data
                                 </span>
                                 <button
@@ -1156,6 +1480,25 @@ export default function EmployeeMaster({
                     </Field>
                 </div>
             </FormDialog>
+
+            <ConfirmDialog
+                open={masterToDelete !== null}
+                title={`Hapus ${
+                    masterToDelete
+                        ? masterDeleteLabels[masterToDelete.kind]
+                        : 'data'
+                }?`}
+                description={
+                    masterToDelete
+                        ? `${masterDeleteLabels[masterToDelete.kind]} “${masterToDelete.name}” akan dihapus permanen. Data yang masih dipakai tidak dapat dihapus.`
+                        : undefined
+                }
+                confirmLabel="Hapus Data"
+                tone="danger"
+                processing={deleting}
+                onConfirm={confirmDeleteMaster}
+                onClose={() => setMasterToDelete(null)}
+            />
 
             <ConfirmDialog
                 open={calendarToDelete !== null}

@@ -2,10 +2,16 @@ import ConfirmDialog from '@/Components/ui/ConfirmDialog';
 import CountUp from '@/Components/ui/CountUp';
 import EmptyState from '@/Components/ui/EmptyState';
 import Field from '@/Components/ui/Field';
-import { FilterReset, FilterSelect } from '@/Components/ui/FilterBar';
+import FilterBar, {
+    FilterDate,
+    FilterReset,
+    FilterSelect,
+} from '@/Components/ui/FilterBar';
+import FilterCard, { type FilterChip } from '@/Components/ui/FilterCard';
 import FormDialog from '@/Components/ui/FormDialog';
 import KpiGrid from '@/Components/ui/KpiGrid';
 import PageHeader from '@/Components/ui/PageHeader';
+import PageTabs from '@/Components/ui/PageTabs';
 import SectionHeader from '@/Components/ui/SectionHeader';
 import StatCard from '@/Components/ui/StatCard';
 import TablePagination from '@/Components/ui/TablePagination';
@@ -21,7 +27,6 @@ import {
     PackageCheck,
     PackageSearch,
     Plus,
-    X,
 } from 'lucide-react';
 import { FormEvent, useMemo, useState } from 'react';
 
@@ -49,13 +54,6 @@ type Order = {
     pdf_url: string;
     items: OrderItem[];
 };
-type Receipt = {
-    id: number;
-    gr_number: string;
-    purchase_order?: { po_number: string };
-    warehouse?: { name: string };
-};
-
 const poStatus: Record<string, { label: string; className: string }> = {
     PENDING_APPROVAL: {
         label: 'Menunggu Approval',
@@ -80,41 +78,16 @@ export default function PurchasingIndex({
     vendors,
     warehouses,
     items,
-    receipts,
     canCreate,
     canApprove,
-    canReceive,
-    canOverrideTolerance,
 }: {
     orders: Order[];
     vendors: Vendor[];
     warehouses: Warehouse[];
     items: Item[];
-    receipts: Receipt[];
     canCreate: boolean;
     canApprove: boolean;
-    canReceive: boolean;
-    canOverrideTolerance: boolean;
 }) {
-    const [receiveWarehouse, setReceiveWarehouse] = useState(
-        String(warehouses[0]?.id ?? ''),
-    );
-    const [partialOrder, setPartialOrder] = useState<Order | null>(null);
-    const [partialRows, setPartialRows] = useState<
-        Record<
-            number,
-            {
-                received_qty: string;
-                defect_qty: string;
-                lot_number: string;
-                color_lot: string;
-                roll_serial: string;
-                actual_length: string;
-                actual_unit_price: string;
-            }
-        >
-    >({});
-    const [overrideTolerance, setOverrideTolerance] = useState(false);
     const [busy, setBusy] = useState(false);
     const [cancelOrder, setCancelOrder] = useState<Order | null>(null);
     const [query, setQuery] = useState('');
@@ -159,7 +132,6 @@ export default function PurchasingIndex({
         dateTo,
     ]);
     const pagination = usePagination(filteredOrders);
-    const [receiveOrder, setReceiveOrder] = useState<Order | null>(null);
     const [rejectOrder, setRejectOrder] = useState<Order | null>(null);
     const [rejectReason, setRejectReason] = useState('');
     const [poOpen, setPoOpen] = useState(false);
@@ -214,69 +186,6 @@ export default function PurchasingIndex({
         form.setData('items', next);
     };
 
-    const updatePartial = (id: number, key: string, value: string) => {
-        setPartialRows((current) => ({
-            ...current,
-            [id]: { ...current[id], [key]: value },
-        }));
-    };
-
-    const openPartial = (order: Order) => {
-        setPartialOrder(order);
-        setPartialRows(
-            Object.fromEntries(
-                order.items.map((item) => [
-                    item.id,
-                    {
-                        received_qty: String(
-                            Math.max(0, item.ordered_qty - item.received_qty),
-                        ),
-                        defect_qty: '0',
-                        lot_number: '',
-                        color_lot: '',
-                        roll_serial: '',
-                        actual_length: '',
-                        actual_unit_price: String(item.unit_price),
-                    },
-                ]),
-            ),
-        );
-        setOverrideTolerance(false);
-    };
-
-    const submitPartial = (event: FormEvent) => {
-        event.preventDefault();
-        if (!partialOrder) return;
-
-        setBusy(true);
-        router.post(
-            route('purchasing.receive', partialOrder.id),
-            {
-                warehouse_id: receiveWarehouse,
-                receipt_date: today(),
-                items: Object.entries(partialRows).map(([id, row]) => ({
-                    po_item_id: Number(id),
-                    received_qty: row.received_qty,
-                    defect_qty: row.defect_qty,
-                    lot_number: row.lot_number || null,
-                    color_lot: row.color_lot || null,
-                    roll_serial: row.roll_serial || null,
-                    actual_length: row.actual_length || null,
-                    actual_unit_price: row.actual_unit_price || null,
-                })),
-                override_tolerance: overrideTolerance,
-                override_reason: overrideTolerance
-                    ? 'Override toleransi GR oleh Admin'
-                    : null,
-            },
-            {
-                preserveScroll: true,
-                onSuccess: () => setPartialOrder(null),
-                onFinish: () => setBusy(false),
-            },
-        );
-    };
-
     const approve = (order: Order) => {
         setBusy(true);
         router.post(
@@ -322,24 +231,6 @@ export default function PurchasingIndex({
         );
     };
 
-    const confirmReceive = () => {
-        if (!receiveOrder) return;
-
-        setBusy(true);
-        router.post(
-            route('purchasing.receive', receiveOrder.id),
-            {
-                warehouse_id: receiveWarehouse,
-                receipt_date: today(),
-            },
-            {
-                preserveScroll: true,
-                onSuccess: () => setReceiveOrder(null),
-                onFinish: () => setBusy(false),
-            },
-        );
-    };
-
     const pendingApproval = orders.filter(
         (order) => order.status === 'PENDING_APPROVAL',
     );
@@ -379,6 +270,51 @@ export default function PurchasingIndex({
         dateFrom,
         dateTo,
     ].filter(Boolean).length;
+    const filterChips: FilterChip[] = [];
+
+    if (query.trim()) {
+        filterChips.push({
+            key: 'query',
+            label: `Cari: “${query.trim()}”`,
+            onClear: () => setQuery(''),
+        });
+    }
+    if (statusFilter) {
+        filterChips.push({
+            key: 'status',
+            label: `Status: ${statusMeta(statusFilter).label}`,
+            onClear: () => setStatusFilter(''),
+        });
+    }
+    if (vendorFilter) {
+        filterChips.push({
+            key: 'vendor',
+            label: `Vendor: ${vendorFilter}`,
+            onClear: () => setVendorFilter(''),
+        });
+    }
+    if (warehouseFilter) {
+        filterChips.push({
+            key: 'warehouse',
+            label: `Gudang: ${warehouseFilter}`,
+            onClear: () => setWarehouseFilter(''),
+        });
+    }
+    if (dateFrom) {
+        filterChips.push({
+            key: 'date-from',
+            label: `Dari: ${dateFrom}`,
+            onClear: () => setDateFrom(''),
+        });
+    }
+    if (dateTo) {
+        filterChips.push({
+            key: 'date-to',
+            label: `Sampai: ${dateTo}`,
+            onClear: () => setDateTo(''),
+        });
+    }
+
     const resetFilters = () => {
         setQuery('');
         setStatusFilter('');
@@ -394,7 +330,7 @@ export default function PurchasingIndex({
 
             <PageHeader
                 title="Purchase Order"
-                subtitle="Buat PO vendor, setujui, lalu terima barang per gudang."
+                subtitle="Buat PO vendor dan setujui sebelum barang diterima gudang."
                 breadcrumb={[
                     { label: 'Pengadaan' },
                     { label: 'Purchase Order' },
@@ -421,6 +357,24 @@ export default function PurchasingIndex({
                     </>
                 }
             />
+
+            <div className="mb-5">
+                <PageTabs
+                    ariaLabel="Tampilan pengadaan"
+                    tabs={[
+                        {
+                            label: 'Purchase Order',
+                            href: route('purchasing.index'),
+                            active: !!route().current('purchasing.index'),
+                        },
+                        {
+                            label: 'Penerimaan',
+                            href: route('purchasing.receipts'),
+                            active: !!route().current('purchasing.receipts'),
+                        },
+                    ]}
+                />
+            </div>
 
             <div className="flex min-w-0 flex-col gap-5">
                 {canApprove && pendingApproval.length > 0 && (
@@ -503,63 +457,48 @@ export default function PurchasingIndex({
                     />
                 </KpiGrid>
 
-                <section className="card p-5 sm:p-6">
-                    <SectionHeader
-                        title="Daftar Purchase Order"
-                        description={`${filteredOrders.length} dari ${orders.length} PO tercatat · progres penerimaan per item.`}
-                    />
-
-                    <div className="mb-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-6">
+                <FilterCard
+                    title="Filter Purchase Order"
+                    description="Saring PO berdasarkan nomor, status, vendor, gudang, dan tanggal."
+                    summary={`${filteredOrders.length} dari ${orders.length} PO`}
+                    chips={filterChips}
+                    emptyText="Menampilkan semua purchase order yang tercatat."
+                >
+                    <FilterBar
+                        columns={4}
+                        action={
+                            <FilterReset
+                                onClick={resetFilters}
+                                activeCount={activeFilters}
+                            />
+                        }
+                    >
                         <TableSearch
                             value={query}
                             onChange={setQuery}
                             placeholder="Cari nomor PO / vendor…"
                         />
-                        <select
-                            className="select"
-                            aria-label="Filter status PO"
+                        <FilterSelect
+                            label="Filter status PO"
                             value={statusFilter}
-                            onChange={(event) =>
-                                setStatusFilter(event.target.value)
-                            }
-                        >
-                            <option value="">Semua status</option>
-                            {Object.entries(poStatus).map(([value, meta]) => (
-                                <option key={value} value={value}>
-                                    {meta.label}
-                                </option>
-                            ))}
-                        </select>
-                        <select
-                            className="select"
-                            aria-label="Filter vendor"
-                            value={vendorFilter}
-                            onChange={(event) =>
-                                setVendorFilter(event.target.value)
-                            }
-                        >
-                            <option value="">Semua vendor</option>
-                            {vendors.map((vendor) => (
-                                <option key={vendor.id} value={vendor.name}>
-                                    {vendor.name}
-                                </option>
-                            ))}
-                        </select>
-                        <input
-                            className="input"
-                            type="date"
-                            aria-label="Tanggal PO dari"
-                            value={dateFrom}
-                            onChange={(event) =>
-                                setDateFrom(event.target.value)
-                            }
+                            onChange={setStatusFilter}
+                            allLabel="Semua status"
+                            options={Object.entries(poStatus).map(
+                                ([value, meta]) => ({
+                                    value,
+                                    label: meta.label,
+                                }),
+                            )}
                         />
-                        <input
-                            className="input"
-                            type="date"
-                            aria-label="Tanggal PO sampai"
-                            value={dateTo}
-                            onChange={(event) => setDateTo(event.target.value)}
+                        <FilterSelect
+                            label="Filter vendor"
+                            value={vendorFilter}
+                            onChange={setVendorFilter}
+                            allLabel="Semua vendor"
+                            options={vendors.map((vendor) => ({
+                                value: vendor.name,
+                                label: vendor.name,
+                            }))}
                         />
                         <FilterSelect
                             label="Filter gudang"
@@ -571,10 +510,23 @@ export default function PurchasingIndex({
                                 label: warehouse.name,
                             }))}
                         />
-                    </div>
-                    <FilterReset
-                        onClick={resetFilters}
-                        activeCount={activeFilters}
+                        <FilterDate
+                            label="Tanggal PO dari"
+                            value={dateFrom}
+                            onChange={setDateFrom}
+                        />
+                        <FilterDate
+                            label="Tanggal PO sampai"
+                            value={dateTo}
+                            onChange={setDateTo}
+                        />
+                    </FilterBar>
+                </FilterCard>
+
+                <section className="card p-5 sm:p-6">
+                    <SectionHeader
+                        title="Daftar Purchase Order"
+                        description={`${filteredOrders.length} dari ${orders.length} PO tercatat · progres penerimaan per item.`}
                     />
 
                     <p className="table-hint">
@@ -700,388 +652,6 @@ export default function PurchasingIndex({
                         label="PO"
                     />
                 </section>
-
-                {canReceive && (
-                    <section className="card p-5 sm:p-6">
-                        <SectionHeader
-                            title="Penerimaan Barang"
-                            description="Terima seluruh sisa PO atau catat penerimaan parsial per lot."
-                        />
-
-                        <Field
-                            label="Gudang tujuan"
-                            htmlFor="receive-warehouse"
-                            className="mb-4 sm:max-w-xs"
-                            hint="Gudang yang menampung barang datang."
-                        >
-                            <select
-                                id="receive-warehouse"
-                                className="select"
-                                value={receiveWarehouse}
-                                onChange={(e) =>
-                                    setReceiveWarehouse(e.target.value)
-                                }
-                            >
-                                {warehouses.map((warehouse) => (
-                                    <option
-                                        key={warehouse.id}
-                                        value={warehouse.id}
-                                    >
-                                        {warehouse.name}
-                                    </option>
-                                ))}
-                            </select>
-                        </Field>
-
-                        {receivable.length === 0 ? (
-                            <EmptyState
-                                icon={PackageCheck}
-                                title="Tidak ada PO siap terima"
-                                description="PO yang sudah disetujui dan belum selesai akan muncul di sini."
-                            />
-                        ) : (
-                            <div className="flex flex-col gap-2">
-                                {receivable.map((order) => (
-                                    <div
-                                        key={order.id}
-                                        className="subcard flex flex-col gap-2 p-3 sm:flex-row sm:items-center sm:justify-between"
-                                    >
-                                        <div className="min-w-0">
-                                            <p className="num t-strong font-mono text-xs font-semibold">
-                                                {order.number}
-                                            </p>
-                                            <p className="t-muted mt-0.5 text-[11px]">
-                                                {order.vendor} ·{' '}
-                                                <span className="num">
-                                                    {rupiah(order.total_amount)}
-                                                </span>
-                                            </p>
-                                        </div>
-                                        <div className="flex flex-wrap items-center gap-2">
-                                            <button
-                                                type="button"
-                                                className="btn btn-soft btn-sm"
-                                                onClick={() =>
-                                                    openPartial(order)
-                                                }
-                                            >
-                                                Parsial
-                                            </button>
-                                            <button
-                                                type="button"
-                                                className="btn btn-ink btn-sm"
-                                                onClick={() =>
-                                                    setReceiveOrder(order)
-                                                }
-                                                disabled={busy}
-                                            >
-                                                Terima Semua
-                                            </button>
-                                        </div>
-                                    </div>
-                                ))}
-                            </div>
-                        )}
-
-                        {partialOrder && (
-                            <form
-                                onSubmit={submitPartial}
-                                className="subcard mt-4 p-3"
-                            >
-                                <div className="mb-3 flex items-start justify-between gap-3">
-                                    <div>
-                                        <p className="display t-strong text-sm font-bold">
-                                            Terima Parsial ·{' '}
-                                            {partialOrder.number}
-                                        </p>
-                                        <p className="t-muted mt-0.5 text-[11px]">
-                                            Isi qty diterima per item beserta
-                                            data lot dan defect.
-                                        </p>
-                                    </div>
-                                    <button
-                                        type="button"
-                                        className="icon-btn"
-                                        aria-label="Tutup formulir penerimaan parsial"
-                                        onClick={() => setPartialOrder(null)}
-                                    >
-                                        <X className="h-4 w-4" />
-                                    </button>
-                                </div>
-
-                                <div className="flex flex-col gap-3">
-                                    {partialOrder.items.map((item) => (
-                                        <div
-                                            key={item.id}
-                                            className="subcard rounded-2xl p-3"
-                                        >
-                                            <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
-                                                <p className="t-strong text-xs font-semibold">
-                                                    {item.name ?? item.sku}
-                                                </p>
-                                                <p className="t-muted num text-[11px]">
-                                                    Sisa{' '}
-                                                    {item.ordered_qty -
-                                                        item.received_qty}{' '}
-                                                    {item.unit_name}
-                                                </p>
-                                            </div>
-                                            <div className="grid gap-2 sm:grid-cols-2">
-                                                <Field
-                                                    label="Qty diterima"
-                                                    htmlFor={`received-${item.id}`}
-                                                >
-                                                    <input
-                                                        id={`received-${item.id}`}
-                                                        className="input"
-                                                        type="number"
-                                                        step="0.01"
-                                                        value={
-                                                            partialRows[item.id]
-                                                                ?.received_qty ??
-                                                            ''
-                                                        }
-                                                        onChange={(e) =>
-                                                            updatePartial(
-                                                                item.id,
-                                                                'received_qty',
-                                                                e.target.value,
-                                                            )
-                                                        }
-                                                    />
-                                                </Field>
-                                                <Field
-                                                    label={`Harga aktual / ${item.unit_name}`}
-                                                    htmlFor={`actual-price-${item.id}`}
-                                                    hint={`Acuan PO: ${item.unit_price}`}
-                                                >
-                                                    <input
-                                                        id={`actual-price-${item.id}`}
-                                                        className="input"
-                                                        type="number"
-                                                        min="0"
-                                                        step="0.01"
-                                                        value={
-                                                            partialRows[item.id]
-                                                                ?.actual_unit_price ??
-                                                            ''
-                                                        }
-                                                        onChange={(e) =>
-                                                            updatePartial(
-                                                                item.id,
-                                                                'actual_unit_price',
-                                                                e.target.value,
-                                                            )
-                                                        }
-                                                    />
-                                                </Field>
-                                                <Field
-                                                    label="Qty defect"
-                                                    htmlFor={`defect-${item.id}`}
-                                                >
-                                                    <input
-                                                        id={`defect-${item.id}`}
-                                                        className="input"
-                                                        type="number"
-                                                        step="0.01"
-                                                        value={
-                                                            partialRows[item.id]
-                                                                ?.defect_qty ??
-                                                            '0'
-                                                        }
-                                                        onChange={(e) =>
-                                                            updatePartial(
-                                                                item.id,
-                                                                'defect_qty',
-                                                                e.target.value,
-                                                            )
-                                                        }
-                                                    />
-                                                </Field>
-                                                <Field
-                                                    label="No. lot"
-                                                    htmlFor={`lot-${item.id}`}
-                                                >
-                                                    <input
-                                                        id={`lot-${item.id}`}
-                                                        className="input"
-                                                        value={
-                                                            partialRows[item.id]
-                                                                ?.lot_number ??
-                                                            ''
-                                                        }
-                                                        onChange={(e) =>
-                                                            updatePartial(
-                                                                item.id,
-                                                                'lot_number',
-                                                                e.target.value,
-                                                            )
-                                                        }
-                                                    />
-                                                </Field>
-                                                <Field
-                                                    label="Color lot"
-                                                    htmlFor={`colorlot-${item.id}`}
-                                                >
-                                                    <input
-                                                        id={`colorlot-${item.id}`}
-                                                        className="input"
-                                                        value={
-                                                            partialRows[item.id]
-                                                                ?.color_lot ??
-                                                            ''
-                                                        }
-                                                        onChange={(e) =>
-                                                            updatePartial(
-                                                                item.id,
-                                                                'color_lot',
-                                                                e.target.value,
-                                                            )
-                                                        }
-                                                    />
-                                                </Field>
-                                                <Field
-                                                    label="Roll serial"
-                                                    htmlFor={`roll-${item.id}`}
-                                                >
-                                                    <input
-                                                        id={`roll-${item.id}`}
-                                                        className="input"
-                                                        value={
-                                                            partialRows[item.id]
-                                                                ?.roll_serial ??
-                                                            ''
-                                                        }
-                                                        onChange={(e) =>
-                                                            updatePartial(
-                                                                item.id,
-                                                                'roll_serial',
-                                                                e.target.value,
-                                                            )
-                                                        }
-                                                    />
-                                                </Field>
-                                                <Field
-                                                    label="Panjang aktual"
-                                                    htmlFor={`length-${item.id}`}
-                                                >
-                                                    <input
-                                                        id={`length-${item.id}`}
-                                                        className="input"
-                                                        type="number"
-                                                        step="0.01"
-                                                        value={
-                                                            partialRows[item.id]
-                                                                ?.actual_length ??
-                                                            ''
-                                                        }
-                                                        onChange={(e) =>
-                                                            updatePartial(
-                                                                item.id,
-                                                                'actual_length',
-                                                                e.target.value,
-                                                            )
-                                                        }
-                                                    />
-                                                </Field>
-                                            </div>
-                                        </div>
-                                    ))}
-                                </div>
-
-                                {canOverrideTolerance && (
-                                    <label
-                                        className="mt-3 flex items-center gap-2 text-[11px] font-medium"
-                                        style={{ color: 'var(--warn)' }}
-                                    >
-                                        <input
-                                            type="checkbox"
-                                            checked={overrideTolerance}
-                                            onChange={(e) =>
-                                                setOverrideTolerance(
-                                                    e.target.checked,
-                                                )
-                                            }
-                                        />
-                                        Override toleransi &gt;5% (Admin)
-                                    </label>
-                                )}
-
-                                <div className="mt-3 flex flex-wrap items-center gap-2">
-                                    <button
-                                        type="submit"
-                                        className="btn btn-ink btn-sm"
-                                        disabled={busy}
-                                    >
-                                        {busy
-                                            ? 'Menyimpan…'
-                                            : 'Simpan Penerimaan'}
-                                    </button>
-                                    <button
-                                        type="button"
-                                        className="btn btn-soft btn-sm"
-                                        onClick={() => setPartialOrder(null)}
-                                        disabled={busy}
-                                    >
-                                        Batal
-                                    </button>
-                                </div>
-                            </form>
-                        )}
-
-                        <div className="mt-4">
-                            <SectionHeader
-                                title="Penerimaan Terakhir"
-                                description={`${receipts.length} dokumen penerimaan.`}
-                            />
-                            <p className="table-hint">
-                                Geser ke samping untuk kolom lain →
-                            </p>
-                            <div className="table-wrap">
-                                <table
-                                    className="data"
-                                    style={{ minWidth: 480 }}
-                                >
-                                    <thead>
-                                        <tr>
-                                            <th scope="col">No. Penerimaan</th>
-                                            <th scope="col">PO</th>
-                                            <th scope="col">Gudang</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {receipts.map((receipt) => (
-                                            <tr key={receipt.id}>
-                                                <td className="num t-strong whitespace-nowrap font-mono text-[11px] font-semibold">
-                                                    {receipt.gr_number}
-                                                </td>
-                                                <td className="num t-muted whitespace-nowrap font-mono text-[11px]">
-                                                    {receipt.purchase_order
-                                                        ?.po_number ?? '—'}
-                                                </td>
-                                                <td className="whitespace-nowrap">
-                                                    {receipt.warehouse?.name ??
-                                                        '—'}
-                                                </td>
-                                            </tr>
-                                        ))}
-                                        {receipts.length === 0 && (
-                                            <tr>
-                                                <td colSpan={3}>
-                                                    <EmptyState
-                                                        icon={PackageSearch}
-                                                        title="Belum ada penerimaan"
-                                                        description="Dokumen GR akan terbit setelah PO diterima."
-                                                    />
-                                                </td>
-                                            </tr>
-                                        )}
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
-                    </section>
-                )}
             </div>
 
             <ConfirmDialog
@@ -1098,25 +668,6 @@ export default function PurchasingIndex({
                 onConfirm={confirmCancel}
                 onClose={() => setCancelOrder(null)}
             />
-
-            <ConfirmDialog
-                open={receiveOrder !== null}
-                title="Terima seluruh sisa PO?"
-                description={
-                    receiveOrder
-                        ? `Semua sisa item PO ${receiveOrder.number} dicatat masuk ke gudang tujuan.`
-                        : undefined
-                }
-                confirmLabel="Terima Semua"
-                processing={busy}
-                onConfirm={confirmReceive}
-                onClose={() => setReceiveOrder(null)}
-            >
-                <p className="t-muted text-xs">
-                    Qty diterima mengikuti sisa pesanan. Untuk penerimaan
-                    sebagian atau pencatatan lot, gunakan tombol Parsial.
-                </p>
-            </ConfirmDialog>
 
             <ConfirmDialog
                 open={rejectOrder !== null}
