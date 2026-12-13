@@ -1,0 +1,1158 @@
+import React, { useState, useMemo, useRef, useEffect } from 'react';
+import {
+  User,
+  Calendar,
+  Clock,
+  CheckCircle2,
+  AlertCircle,
+  Search,
+  ChevronDown,
+  Sparkles,
+  FileText,
+  Save,
+  RotateCcw,
+  Award,
+  Timer,
+  Check,
+  X,
+  Briefcase,
+  Users,
+  SlidersHorizontal,
+  UserCheck,
+  ChevronRight,
+} from 'lucide-react';
+
+// ==================== TYPES ====================
+type AttendanceStatus = 'Hadir' | 'Sakit' | 'Izin' | 'Cuti' | 'Alpa';
+type PunctualityStatus = 'Tepat waktu' | 'Terlambat' | 'Pulang Awal' | 'Tidak Berlaku';
+type DepartmentFilter =
+  | 'All'
+  | 'Product Engineering'
+  | 'Design & Creative'
+  | 'Operations'
+  | 'Finance & Tax'
+  | 'Customer Success';
+type EmploymentStatusFilter = 'All' | 'Tetap' | 'Kontrak' | 'Probation';
+
+interface Employee {
+  id: string;
+  code: string;
+  name: string;
+  department: Exclude<DepartmentFilter, 'All'>;
+  role: string;
+  email: string;
+  employmentStatus: Exclude<EmploymentStatusFilter, 'All'>;
+  initials: string;
+  shiftStart: string; // contoh: "08:00"
+  shiftEnd: string;   // contoh: "17:00"
+}
+
+// ==================== SAMPLE EMPLOYEE DATA ====================
+const EMPLOYEES: Employee[] = [
+  {
+    id: 'emp-047',
+    code: 'EMP047',
+    name: 'Adi Santoso',
+    department: 'Product Engineering',
+    role: 'Senior Frontend Developer',
+    email: 'adi.santoso@vertix.id',
+    employmentStatus: 'Tetap',
+    initials: 'AS',
+    shiftStart: '08:00',
+    shiftEnd: '17:00',
+  },
+  {
+    id: 'emp-012',
+    code: 'EMP012',
+    name: 'Nadia Kusuma',
+    department: 'Design & Creative',
+    role: 'UI/UX Lead',
+    email: 'nadia.kusuma@vertix.id',
+    employmentStatus: 'Tetap',
+    initials: 'NK',
+    shiftStart: '09:00',
+    shiftEnd: '18:00',
+  },
+  {
+    id: 'emp-023',
+    code: 'EMP023',
+    name: 'Rizky Pratama',
+    department: 'Operations',
+    role: 'Logistics Coordinator',
+    email: 'rizky.pratama@vertix.id',
+    employmentStatus: 'Kontrak',
+    initials: 'RP',
+    shiftStart: '08:00',
+    shiftEnd: '17:00',
+  },
+  {
+    id: 'emp-031',
+    code: 'EMP031',
+    name: 'Siti Rahmawati',
+    department: 'Finance & Tax',
+    role: 'Accounting Specialist',
+    email: 'siti.rahmawati@vertix.id',
+    employmentStatus: 'Tetap',
+    initials: 'SR',
+    shiftStart: '08:30',
+    shiftEnd: '17:30',
+  },
+  {
+    id: 'emp-058',
+    code: 'EMP058',
+    name: 'Dimas Nugroho',
+    department: 'Customer Success',
+    role: 'Account Executive',
+    email: 'dimas.nugroho@vertix.id',
+    employmentStatus: 'Probation',
+    initials: 'DN',
+    shiftStart: '09:00',
+    shiftEnd: '18:00',
+  },
+  {
+    id: 'emp-064',
+    code: 'EMP064',
+    name: 'Fajar Hidayat',
+    department: 'Product Engineering',
+    role: 'Backend Engineer',
+    email: 'fajar.hidayat@vertix.id',
+    employmentStatus: 'Tetap',
+    initials: 'FH',
+    shiftStart: '08:00',
+    shiftEnd: '17:00',
+  },
+];
+
+const ATTENDANCE_OPTIONS: { value: AttendanceStatus; desc: string; dotColor: string }[] = [
+  { value: 'Hadir', desc: 'Masuk kerja normal', dotColor: 'bg-emerald-500' },
+  { value: 'Sakit', desc: 'Dengan surat dokter / info', dotColor: 'bg-amber-500' },
+  { value: 'Izin', desc: 'Keperluan pribadi disetujui', dotColor: 'bg-blue-500' },
+  { value: 'Cuti', desc: 'Cuti tahunan / khusus', dotColor: 'bg-purple-500' },
+  { value: 'Alpa', desc: 'Tanpa keterangan', dotColor: 'bg-red-500' },
+];
+
+const PUNCTUALITY_OPTIONS: PunctualityStatus[] = [
+  'Tepat waktu',
+  'Terlambat',
+  'Pulang Awal',
+  'Tidak Berlaku',
+];
+
+// ==================== HELPER FUNCTIONS ====================
+function formatReadableDate(isoDate: string): string {
+  if (!isoDate) return '-';
+  const [y, m, d] = isoDate.split('-');
+  return `${d}/${m}/${y}`;
+}
+
+function formatReadableDateTime(isoDateTime: string): string {
+  if (!isoDateTime) return 'dd/mm/yyyy --:--';
+  const [datePart, timePart] = isoDateTime.split('T');
+  if (!datePart || !timePart) return 'dd/mm/yyyy --:--';
+  const [y, m, d] = datePart.split('-');
+  return `${d}/${m}/${y} ${timePart}`;
+}
+
+// ==================== MAIN COMPONENT ====================
+export default function App() {
+  // 1. Identitas & Waktu Dasar (Dengan Modal Picker Pegawai)
+  const [selectedEmployee, setSelectedEmployee] = useState<Employee>(EMPLOYEES[0]);
+  const [isEmpModalOpen, setIsEmpModalOpen] = useState<boolean>(false);
+  const [draftEmployeeId, setDraftEmployeeId] = useState<string>(EMPLOYEES[0].id);
+  const [empSearch, setEmpSearch] = useState<string>('');
+  const [selectedDept, setSelectedDept] = useState<DepartmentFilter>('All');
+  const [selectedEmpStatus, setSelectedEmpStatus] = useState<EmploymentStatusFilter>('All');
+  const [showEmpFilter, setShowEmpFilter] = useState<boolean>(true);
+  const [attendanceDate, setAttendanceDate] = useState<string>('2026-12-12');
+
+  // 2. Status Kehadiran
+  const [attendanceStatus, setAttendanceStatus] = useState<AttendanceStatus>('Hadir');
+  const [punctuality, setPunctuality] = useState<PunctualityStatus>('Tepat waktu');
+
+  // 3. Detail Jam Kerja (Format input datetime-local: YYYY-MM-DDTHH:mm)
+  const [clockIn, setClockIn] = useState<string>('2026-12-12T07:55');
+  const [clockOut, setClockOut] = useState<string>('2026-12-12T17:10');
+
+  // 4. Kalkulasi Tambahan & Keterlambatan
+  const [overtimeHours, setOvertimeHours] = useState<number>(0);
+  const [lateMinutes, setLateMinutes] = useState<number>(0);
+
+  // 5. Penyesuaian Manual (Override)
+  const [customPoint, setCustomPoint] = useState<string>('');
+  const [overrideNote, setOverrideNote] = useState<string>('');
+
+  // UI Feedback State
+  const [savedToast, setSavedToast] = useState<boolean>(false);
+  const [validationError, setValidationError] = useState<string | null>(null);
+
+  const empSearchInputRef = useRef<HTMLInputElement>(null);
+
+  // Buka Modal Pilih Pegawai & sinkronkan pilihan sementara
+  const handleOpenEmpModal = () => {
+    setDraftEmployeeId(selectedEmployee.id);
+    setIsEmpModalOpen(true);
+  };
+
+  // Auto-focus pencarian & shortcut Esc saat modal terbuka
+  useEffect(() => {
+    if (!isEmpModalOpen) return;
+    setTimeout(() => empSearchInputRef.current?.focus(), 40);
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsEmpModalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isEmpModalOpen]);
+
+  // Hitung jumlah filter aktif di modal pegawai
+  const activeEmpFilterCount = useMemo(() => {
+    let count = 0;
+    if (selectedDept !== 'All') count++;
+    if (selectedEmpStatus !== 'All') count++;
+    return count;
+  }, [selectedDept, selectedEmpStatus]);
+
+  // Filter daftar pegawai di modal berdasarkan pencarian, departemen, dan status kerja
+  const filteredEmployees = useMemo(() => {
+    const q = empSearch.trim().toLowerCase();
+    return EMPLOYEES.filter((emp) => {
+      const matchDept = selectedDept === 'All' || emp.department === selectedDept;
+      const matchStatus =
+        selectedEmpStatus === 'All' || emp.employmentStatus === selectedEmpStatus;
+      if (!matchDept || !matchStatus) return false;
+
+      if (!q) return true;
+      return (
+        emp.name.toLowerCase().includes(q) ||
+        emp.code.toLowerCase().includes(q) ||
+        emp.department.toLowerCase().includes(q) ||
+        emp.role.toLowerCase().includes(q) ||
+        emp.email.toLowerCase().includes(q)
+      );
+    });
+  }, [empSearch, selectedDept, selectedEmpStatus]);
+
+  const draftEmployee = useMemo(
+    () => EMPLOYEES.find((e) => e.id === draftEmployeeId) ?? null,
+    [draftEmployeeId]
+  );
+
+  const resetEmpModalFilters = () => {
+    setEmpSearch('');
+    setSelectedDept('All');
+    setSelectedEmpStatus('All');
+    empSearchInputRef.current?.focus();
+  };
+
+  const handleConfirmEmployee = () => {
+    if (draftEmployee) {
+      setSelectedEmployee(draftEmployee);
+    }
+    setIsEmpModalOpen(false);
+  };
+
+  // Sinkronkan tanggal pada clockIn & clockOut saat tanggal presensi diganti
+  const handleDateChange = (newDate: string) => {
+    setAttendanceDate(newDate);
+    if (newDate) {
+      const inTime = clockIn.split('T')[1] || '08:00';
+      const outTime = clockOut.split('T')[1] || '17:00';
+      setClockIn(`${newDate}T${inTime}`);
+      setClockOut(`${newDate}T${outTime}`);
+    }
+  };
+
+  // Ubah status kehadiran & sesuaikan field terkait secara cerdas
+  const handleStatusChange = (status: AttendanceStatus) => {
+    setAttendanceStatus(status);
+    if (status !== 'Hadir') {
+      setPunctuality('Tidak Berlaku');
+      setClockIn('');
+      setClockOut('');
+      setOvertimeHours(0);
+      setLateMinutes(0);
+    } else {
+      setPunctuality('Tepat waktu');
+      const baseDate = attendanceDate || '2026-12-12';
+      setClockIn(`${baseDate}T07:55`);
+      setClockOut(`${baseDate}T17:05`);
+    }
+  };
+
+  // Kalkulasi otomatis durasi kerja bersih dari Jam Masuk & Jam Keluar
+  const workDurationSummary = useMemo(() => {
+    if (attendanceStatus !== 'Hadir' || !clockIn || !clockOut) {
+      return { text: '0 jam 0 menit', isInvalid: false };
+    }
+    const start = new Date(clockIn).getTime();
+    const end = new Date(clockOut).getTime();
+    if (Number.isNaN(start) || Number.isNaN(end)) {
+      return { text: '-', isInvalid: false };
+    }
+    const diffMins = Math.round((end - start) / (1000 * 60));
+    if (diffMins < 0) {
+      return { text: 'Jam keluar lebih awal dari jam masuk', isInvalid: true };
+    }
+    const hrs = Math.floor(diffMins / 60);
+    const mins = diffMins % 60;
+    return { text: `${hrs} jam ${mins} menit`, isInvalid: false };
+  }, [attendanceStatus, clockIn, clockOut]);
+
+  // Hitung estimasi poin otomatis vs custom point
+  const computedDefaultPoint = useMemo(() => {
+    if (attendanceStatus === 'Alpa') return -10;
+    if (attendanceStatus !== 'Hadir') return 0;
+    if (punctuality === 'Terlambat' || lateMinutes > 0) return 5;
+    return 10 + Math.min(overtimeHours * 2, 10);
+  }, [attendanceStatus, punctuality, lateMinutes, overtimeHours]);
+
+  const isWorkTimeDisabled = attendanceStatus !== 'Hadir';
+
+  // Reset form ke kondisi awal
+  const handleReset = () => {
+    setSelectedEmployee(EMPLOYEES[0]);
+    setAttendanceDate('2026-12-12');
+    setAttendanceStatus('Hadir');
+    setPunctuality('Tepat waktu');
+    setClockIn('2026-12-12T07:55');
+    setClockOut('2026-12-12T17:10');
+    setOvertimeHours(0);
+    setLateMinutes(0);
+    setCustomPoint('');
+    setOverrideNote('');
+    setValidationError(null);
+  };
+
+  // Simpan form dengan validasi
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (workDurationSummary.isInvalid) {
+      setValidationError('Periksa kembali Jam Keluar, tidak boleh lebih awal dari Jam Masuk.');
+      return;
+    }
+    if (customPoint.trim() !== '' && overrideNote.trim() === '') {
+      setValidationError(
+        'Catatan Override wajib diisi apabila Anda menyesuaikan Custom Point secara manual.'
+      );
+      return;
+    }
+    setValidationError(null);
+    setSavedToast(true);
+    setTimeout(() => setSavedToast(false), 3500);
+  };
+
+  return (
+    <div className="min-h-screen bg-[#F4F5F7] text-[#18181B] font-sans antialiased py-6 px-3 sm:px-6 flex items-start justify-center selection:bg-orange-500 selection:text-white">
+      <form
+        onSubmit={handleSubmit}
+        className="w-full max-w-[820px] bg-white rounded-[28px] sm:rounded-[32px] shadow-[0_24px_48px_-12px_rgba(24,24,27,0.08),0_0_0_1px_rgba(24,24,27,0.04)] border border-gray-200/70 overflow-hidden"
+      >
+        {/* ==================== TOP FORM HEADER ==================== */}
+        <div className="px-5 py-5 sm:px-8 sm:py-6 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white">
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#F15A29] bg-orange-50 px-2.5 py-0.5 rounded-full">
+                HR & Attendance Module
+              </span>
+              <span className="text-[11px] font-semibold text-gray-400 bg-[#F4F5F7] px-2.5 py-0.5 rounded-full">
+                Manual Entry / Koreksi
+              </span>
+            </div>
+            <h1 className="text-lg sm:text-2xl font-bold text-gray-900 tracking-tight mt-2">
+              Form Presensi & Penyesuaian Kehadiran
+            </h1>
+            <p className="text-xs text-gray-400 mt-0.5">
+              Catat data kehadiran harian, jam kerja aktual, maupun penyesuaian poin manual.
+            </p>
+          </div>
+
+          {/* Badge Ringkasan Poin Aktif */}
+          <div className="bg-[#F9FAFB] border border-gray-200/80 rounded-2xl px-4 py-2.5 flex items-center gap-3 self-start sm:self-center shrink-0">
+            <div className="w-9 h-9 rounded-full bg-gradient-to-br from-[#FF784E] to-[#F15A29] text-white flex items-center justify-center shadow-xs">
+              <Award className="w-4 h-4" />
+            </div>
+            <div>
+              <span className="block text-[10px] font-semibold text-gray-400 uppercase tracking-wider">
+                {customPoint.trim() !== '' ? 'Poin Override' : 'Estimasi Poin'}
+              </span>
+              <span className="block text-sm font-bold text-gray-900 tabular-nums">
+                {customPoint.trim() !== '' ? `${customPoint} pts` : `${computedDefaultPoint} pts`}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* ==================== FORM BODY (5 STRUCTURED SECTIONS) ==================== */}
+        <div className="p-5 sm:p-8 space-y-7 bg-[#F9FAFB]/50">
+          {/* Alert Validasi jika ada kesalahan input */}
+          {validationError && (
+            <div className="bg-red-50 border border-red-200/80 text-red-700 px-4 py-3 rounded-2xl flex items-center gap-2.5 text-xs font-medium">
+              <AlertCircle className="w-4 h-4 text-red-500 shrink-0" />
+              <span>{validationError}</span>
+            </div>
+          )}
+
+          {/* ------------------------------------------------------------------
+              SECTION 1: IDENTITAS & WAKTU DASAR
+             ------------------------------------------------------------------ */}
+          <section className="bg-white rounded-3xl p-5 sm:p-6 border border-gray-200/70 shadow-2xs space-y-4">
+            <div className="flex items-center gap-2.5">
+              <span className="w-6 h-6 rounded-full bg-[#18181B] text-white text-xs font-bold flex items-center justify-center">
+                1
+              </span>
+              <div>
+                <h2 className="text-sm font-bold text-gray-900">Identitas & Waktu Dasar</h2>
+                <p className="text-[11px] text-gray-400">
+                  Pilih karyawan yang bersangkutan dan tentukan tanggal presensi
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-4 pt-1">
+              {/* Field 1A: Pegawai (Trigger Card & Modal Picker seperti Customer Picker) */}
+              <div className="md:col-span-7">
+                <div className="flex items-center justify-between mb-1.5 px-1">
+                  <label className="text-xs font-semibold text-gray-700">
+                    Pegawai <span className="text-[#F15A29]">*</span>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={handleOpenEmpModal}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#F15A29] hover:underline cursor-pointer"
+                  >
+                    <Users className="w-3 h-3" />
+                    <span>Ganti Pegawai</span>
+                  </button>
+                </div>
+
+                <div
+                  onClick={handleOpenEmpModal}
+                  className="group bg-[#F9FAFB] hover:bg-white rounded-2xl p-3.5 border border-gray-200/80 hover:border-[#F15A29] transition-all cursor-pointer flex items-center justify-between gap-3"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[#FF784E] to-[#F15A29] text-white font-bold text-xs flex items-center justify-center shrink-0 shadow-xs">
+                      {selectedEmployee.initials}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <p className="text-xs sm:text-sm font-bold text-gray-900 truncate">
+                          {selectedEmployee.name}
+                        </p>
+                        <span className="text-[10px] font-semibold bg-white text-gray-600 border border-gray-200/80 px-2 py-0.5 rounded-full shrink-0">
+                          {selectedEmployee.code}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-gray-500 truncate mt-0.5">
+                        {selectedEmployee.role} • {selectedEmployee.department}
+                      </p>
+                      <p className="text-[10px] text-gray-400 mt-0.5">
+                        Shift {selectedEmployee.shiftStart} – {selectedEmployee.shiftEnd}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="w-8 h-8 rounded-full bg-white group-hover:bg-[#18181B] group-hover:text-white border border-gray-200/70 flex items-center justify-center text-gray-400 transition-colors shrink-0">
+                    <ChevronRight className="w-4 h-4" />
+                  </div>
+                </div>
+              </div>
+
+              {/* Field 1B: Tanggal Presensi */}
+              <div className="md:col-span-5">
+                <label className="block text-xs font-semibold text-gray-700 mb-1.5 px-1">
+                  Tanggal Presensi <span className="text-[#F15A29]">*</span>
+                </label>
+                <div className="relative flex items-center bg-[#F9FAFB] focus-within:bg-white border border-gray-200/80 focus-within:border-[#18181B] rounded-2xl px-3.5 py-2.5 transition-all">
+                  <Calendar className="w-4 h-4 text-[#F15A29] mr-2.5 shrink-0" />
+                  <input
+                    type="date"
+                    value={attendanceDate}
+                    onChange={(e) => handleDateChange(e.target.value)}
+                    required
+                    className="w-full bg-transparent text-xs sm:text-sm font-bold text-gray-900 focus:outline-none tabular-nums cursor-pointer"
+                  />
+                </div>
+                <p className="text-[11px] text-gray-400 mt-1.5 px-1 flex items-center justify-between">
+                  <span>Format tampilan:</span>
+                  <span className="font-semibold text-gray-600 tabular-nums">
+                    {formatReadableDate(attendanceDate)}
+                  </span>
+                </p>
+              </div>
+            </div>
+          </section>
+
+          {/* ------------------------------------------------------------------
+              SECTION 2: STATUS KEHADIRAN
+             ------------------------------------------------------------------ */}
+          <section className="bg-white rounded-3xl p-5 sm:p-6 border border-gray-200/70 shadow-2xs space-y-4">
+            <div className="flex items-center gap-2.5">
+              <span className="w-6 h-6 rounded-full bg-[#18181B] text-white text-xs font-bold flex items-center justify-center">
+                2
+              </span>
+              <div>
+                <h2 className="text-sm font-bold text-gray-900">Status Kehadiran</h2>
+                <p className="text-[11px] text-gray-400">
+                  Tentukan status utama presensi dan kategori ketepatan waktu
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-4 pt-1">
+              {/* Field 2A: Kehadiran (Pill Selector Interaktif) */}
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 mb-2 px-1">
+                  Kehadiran <span className="text-[#F15A29]">*</span>
+                </label>
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                  {ATTENDANCE_OPTIONS.map((opt) => {
+                    const active = attendanceStatus === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => handleStatusChange(opt.value)}
+                        className={`p-3 rounded-2xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
+                          active
+                            ? 'bg-[#18181B] text-white border-[#18181B] shadow-xs'
+                            : 'bg-[#F9FAFB] hover:bg-white text-gray-700 border-gray-200/80'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-bold">{opt.value}</span>
+                          <span className={`w-2 h-2 rounded-full ${opt.dotColor}`} />
+                        </div>
+                        <span
+                          className={`text-[10px] mt-1.5 leading-snug ${
+                            active ? 'text-gray-300' : 'text-gray-400'
+                          }`}
+                        >
+                          {opt.desc}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Field 2B: Ketepatan */}
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 mb-2 px-1">
+                  Ketepatan Waktu Masuk
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  {PUNCTUALITY_OPTIONS.map((item) => {
+                    const active = punctuality === item;
+                    const disabled = attendanceStatus !== 'Hadir' && item !== 'Tidak Berlaku';
+
+                    return (
+                      <button
+                        key={item}
+                        type="button"
+                        disabled={disabled}
+                        onClick={() => {
+                          setPunctuality(item);
+                          if (item === 'Tepat waktu') setLateMinutes(0);
+                        }}
+                        className={`px-4 py-2 rounded-full text-xs font-semibold border transition-all cursor-pointer disabled:opacity-40 disabled:pointer-events-none ${
+                          active
+                            ? 'bg-gradient-to-r from-[#FF784E] to-[#F15A29] text-white border-transparent shadow-xs'
+                            : 'bg-[#F9FAFB] hover:bg-white text-gray-600 border-gray-200/80'
+                        }`}
+                      >
+                        {item}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {/* ------------------------------------------------------------------
+              SECTION 3 & 4: DETAIL JAM KERJA + KALKULASI TAMBAHAN & KETERLAMBATAN
+             ------------------------------------------------------------------ */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            {/* SECTION 3: Detail Jam Kerja (7 cols) */}
+            <section className="lg:col-span-7 bg-white rounded-3xl p-5 sm:p-6 border border-gray-200/70 shadow-2xs flex flex-col justify-between space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <span className="w-6 h-6 rounded-full bg-[#18181B] text-white text-xs font-bold flex items-center justify-center">
+                    3
+                  </span>
+                  <div>
+                    <h2 className="text-sm font-bold text-gray-900">Detail Jam Kerja</h2>
+                    <p className="text-[11px] text-gray-400">
+                      Waktu check-in & check-out aktual
+                    </p>
+                  </div>
+                </div>
+
+                {/* Info Durasi Otomatis */}
+                <span
+                  className={`text-[11px] font-semibold px-2.5 py-1 rounded-full ${
+                    workDurationSummary.isInvalid
+                      ? 'bg-red-50 text-red-600'
+                      : 'bg-[#F4F5F7] text-gray-700'
+                  }`}
+                >
+                  {workDurationSummary.text}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                {/* Jam Masuk */}
+                <div className={isWorkTimeDisabled ? 'opacity-50' : ''}>
+                  <label className="block text-xs font-semibold text-gray-700 mb-1.5 px-1">
+                    Jam Masuk
+                  </label>
+                  <div className="bg-[#F9FAFB] focus-within:bg-white border border-gray-200/80 focus-within:border-[#18181B] rounded-2xl px-3.5 py-2.5 transition-all">
+                    <div className="flex items-center gap-2">
+                      <Clock className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <input
+                        type="datetime-local"
+                        value={clockIn}
+                        disabled={isWorkTimeDisabled}
+                        onChange={(e) => setClockIn(e.target.value)}
+                        className="w-full bg-transparent text-xs font-bold text-gray-900 focus:outline-none tabular-nums"
+                      />
+                    </div>
+                  </div>
+                  <span className="block text-[10px] text-gray-400 mt-1 px-1 tabular-nums">
+                    Format: {formatReadableDateTime(clockIn)}
+                  </span>
+                </div>
+
+                {/* Jam Keluar */}
+                <div className={isWorkTimeDisabled ? 'opacity-50' : ''}>
+                  <label className="block text-xs font-semibold text-gray-700 mb-1.5 px-1">
+                    Jam Keluar
+                  </label>
+                  <div className="bg-[#F9FAFB] focus-within:bg-white border border-gray-200/80 focus-within:border-[#18181B] rounded-2xl px-3.5 py-2.5 transition-all">
+                    <div className="flex items-center gap-2">
+                      <Clock className="w-4 h-4 text-[#F15A29] shrink-0" />
+                      <input
+                        type="datetime-local"
+                        value={clockOut}
+                        disabled={isWorkTimeDisabled}
+                        onChange={(e) => setClockOut(e.target.value)}
+                        className="w-full bg-transparent text-xs font-bold text-gray-900 focus:outline-none tabular-nums"
+                      />
+                    </div>
+                  </div>
+                  <span className="block text-[10px] text-gray-400 mt-1 px-1 tabular-nums">
+                    Format: {formatReadableDateTime(clockOut)}
+                  </span>
+                </div>
+              </div>
+
+              {/* Shortcut Jam Shift Pegawai */}
+              {!isWorkTimeDisabled && (
+                <div className="pt-1 flex items-center justify-between text-[11px] bg-[#F9FAFB] px-3.5 py-2 rounded-xl border border-gray-100">
+                  <span className="text-gray-500 flex items-center gap-1.5">
+                    <Briefcase className="w-3.5 h-3.5 text-gray-400" />
+                    Jam Shift Standar ({selectedEmployee.shiftStart} – {selectedEmployee.shiftEnd})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const d = attendanceDate || '2026-12-12';
+                      setClockIn(`${d}T${selectedEmployee.shiftStart}`);
+                      setClockOut(`${d}T${selectedEmployee.shiftEnd}`);
+                      setLateMinutes(0);
+                      setPunctuality('Tepat waktu');
+                    }}
+                    className="font-semibold text-[#F15A29] hover:underline cursor-pointer"
+                  >
+                    Isi sesuai shift
+                  </button>
+                </div>
+              )}
+            </section>
+
+            {/* SECTION 4: Kalkulasi Tambahan & Keterlambatan (5 cols) */}
+            <section className="lg:col-span-5 bg-white rounded-3xl p-5 sm:p-6 border border-gray-200/70 shadow-2xs flex flex-col justify-between space-y-4">
+              <div className="flex items-center gap-2.5">
+                <span className="w-6 h-6 rounded-full bg-[#18181B] text-white text-xs font-bold flex items-center justify-center">
+                  4
+                </span>
+                <div>
+                  <h2 className="text-sm font-bold text-gray-900">Lembur & Keterlambatan</h2>
+                  <p className="text-[11px] text-gray-400">Durasi tambahan & penalti telat</p>
+                </div>
+              </div>
+
+              <div className="space-y-3.5">
+                {/* Jam Lembur */}
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 mb-1.5 px-1">
+                    Jam Lembur
+                  </label>
+                  <div className="flex items-center justify-between bg-[#F9FAFB] focus-within:bg-white border border-gray-200/80 focus-within:border-[#18181B] rounded-2xl px-3.5 py-2 transition-all">
+                    <div className="flex items-center gap-2 flex-1">
+                      <Timer className="w-4 h-4 text-[#F15A29] shrink-0" />
+                      <input
+                        type="number"
+                        min={0}
+                        step={0.5}
+                        value={overtimeHours}
+                        disabled={isWorkTimeDisabled}
+                        onChange={(e) =>
+                          setOvertimeHours(Math.max(0, parseFloat(e.target.value) || 0))
+                        }
+                        className="w-full bg-transparent text-sm font-bold text-gray-900 focus:outline-none tabular-nums"
+                      />
+                    </div>
+                    <span className="text-[11px] font-semibold text-gray-500 bg-white px-2.5 py-1 rounded-full border border-gray-200/70 shrink-0">
+                      Jam
+                    </span>
+                  </div>
+                </div>
+
+                {/* Menit Telat */}
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 mb-1.5 px-1">
+                    Menit Telat
+                  </label>
+                  <div className="flex items-center justify-between bg-[#F9FAFB] focus-within:bg-white border border-gray-200/80 focus-within:border-[#18181B] rounded-2xl px-3.5 py-2 transition-all">
+                    <div className="flex items-center gap-2 flex-1">
+                      <AlertCircle className="w-4 h-4 text-amber-500 shrink-0" />
+                      <input
+                        type="number"
+                        min={0}
+                        step={1}
+                        value={lateMinutes}
+                        disabled={isWorkTimeDisabled}
+                        onChange={(e) => {
+                          const mins = Math.max(0, parseInt(e.target.value, 10) || 0);
+                          setLateMinutes(mins);
+                          if (mins > 0 && attendanceStatus === 'Hadir') {
+                            setPunctuality('Terlambat');
+                          }
+                        }}
+                        className="w-full bg-transparent text-sm font-bold text-gray-900 focus:outline-none tabular-nums"
+                      />
+                    </div>
+                    <span className="text-[11px] font-semibold text-gray-500 bg-white px-2.5 py-1 rounded-full border border-gray-200/70 shrink-0">
+                      Menit
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </section>
+          </div>
+
+          {/* ------------------------------------------------------------------
+              SECTION 5: PENYESUAIAN MANUAL (OVERRIDE)
+             ------------------------------------------------------------------ */}
+          <section className="bg-white rounded-3xl p-5 sm:p-6 border border-gray-200/70 shadow-2xs space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <span className="w-6 h-6 rounded-full bg-gradient-to-br from-[#FF784E] to-[#F15A29] text-white text-xs font-bold flex items-center justify-center">
+                  5
+                </span>
+                <div>
+                  <h2 className="text-sm font-bold text-gray-900">
+                    Penyesuaian Manual (Override)
+                  </h2>
+                  <p className="text-[11px] text-gray-400">
+                    Gunakan bagian ini hanya jika diperlukan koreksi poin di luar aturan otomatis
+                  </p>
+                </div>
+              </div>
+
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-gray-500 bg-[#F4F5F7] px-3 py-1 rounded-full">
+                <Sparkles className="w-3 h-3 text-[#F15A29]" />
+                Opsional
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-4 pt-1">
+              {/* Custom Point */}
+              <div className="md:col-span-4">
+                <label className="block text-xs font-semibold text-gray-700 mb-1.5 px-1">
+                  Custom Point <span className="text-gray-400 font-normal">(opsional)</span>
+                </label>
+                <div className="flex items-center justify-between bg-[#F9FAFB] focus-within:bg-white border border-gray-200/80 focus-within:border-[#F15A29] rounded-2xl px-3.5 py-2.5 transition-all">
+                  <input
+                    type="number"
+                    value={customPoint}
+                    onChange={(e) => setCustomPoint(e.target.value)}
+                    placeholder={`Default: ${computedDefaultPoint}`}
+                    className="w-full bg-transparent text-xs sm:text-sm font-bold text-gray-900 placeholder-gray-400 focus:outline-none tabular-nums"
+                  />
+                  <span className="text-[11px] font-semibold text-[#F15A29] bg-orange-50 px-2.5 py-0.5 rounded-full shrink-0">
+                    Poin
+                  </span>
+                </div>
+                <p className="text-[10px] text-gray-400 mt-1 px-1">
+                  Kosongkan untuk memakai poin otomatis sistem.
+                </p>
+              </div>
+
+              {/* Catatan Override */}
+              <div className="md:col-span-8">
+                <label className="block text-xs font-semibold text-gray-700 mb-1.5 px-1">
+                  Catatan Override{' '}
+                  {customPoint.trim() !== '' ? (
+                    <span className="text-[#F15A29]">*</span>
+                  ) : (
+                    <span className="text-gray-400 font-normal">(opsional)</span>
+                  )}
+                </label>
+                <div className="relative bg-[#F9FAFB] focus-within:bg-white border border-gray-200/80 focus-within:border-[#18181B] rounded-2xl p-3 transition-all">
+                  <div className="flex items-start gap-2.5">
+                    <FileText className="w-4 h-4 text-gray-400 mt-0.5 shrink-0" />
+                    <textarea
+                      rows={2}
+                      value={overrideNote}
+                      onChange={(e) => setOverrideNote(e.target.value)}
+                      placeholder="Tuliskan alasan penyesuaian presensi atau perubahan poin secara manual (misal: Dinas luar kota, kendala mesin absensi)..."
+                      className="w-full bg-transparent text-xs text-gray-900 placeholder-gray-400 focus:outline-none resize-none leading-relaxed"
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        {/* ==================== FORM ACTION FOOTER ==================== */}
+        <div className="px-5 py-4 sm:px-8 sm:py-5 bg-white border-t border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          {/* Status Toast / Info */}
+          <div className="min-h-[28px] flex items-center">
+            {savedToast ? (
+              <div className="inline-flex items-center gap-2 bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-xs font-semibold px-3.5 py-1.5 rounded-full">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                <span>
+                  Data presensi {selectedEmployee.name} ({formatReadableDate(attendanceDate)}) berhasil
+                  disimpan!
+                </span>
+              </div>
+            ) : (
+              <span className="text-xs text-gray-400 flex items-center gap-1.5">
+                <User className="w-3.5 h-3.5" />
+                <span>
+                  Pegawai aktif: <strong className="text-gray-700">{selectedEmployee.name}</strong> (
+                  {selectedEmployee.code})
+                </span>
+              </span>
+            )}
+          </div>
+
+          {/* Tombol Reset & Simpan */}
+          <div className="flex items-center justify-end gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={handleReset}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-600 hover:text-gray-900 bg-[#F4F5F7] hover:bg-gray-200/70 px-4 py-2.5 rounded-full transition-colors cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Reset</span>
+            </button>
+            <button
+              type="submit"
+              className="inline-flex items-center gap-2 text-xs font-semibold text-white bg-[#18181B] hover:bg-gray-800 px-6 py-2.5 rounded-full shadow-xs transition-all active:scale-95 cursor-pointer"
+            >
+              <Save className="w-3.5 h-3.5 text-[#FF784E]" />
+              <span>Simpan Presensi</span>
+            </button>
+          </div>
+        </div>
+      </form>
+
+      {/* ==================== EMPLOYEE PICKER MODAL (ADAPTED FROM CUSTOMER PICKER) ==================== */}
+      {isEmpModalOpen && (
+        <div
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsEmpModalOpen(false);
+          }}
+          className="fixed inset-0 bg-[#18181B]/35 backdrop-blur-[6px] z-50 flex items-center justify-center p-3 sm:p-5"
+        >
+          <div className="w-full max-w-[680px] bg-white rounded-[28px] sm:rounded-[32px] shadow-[0_32px_64px_-16px_rgba(24,24,27,0.22),0_0_0_1px_rgba(24,24,27,0.05)] border border-gray-200/70 overflow-hidden flex flex-col max-h-[88vh]">
+            {/* 1. MODAL HEADER */}
+            <div className="px-5 pt-5 pb-4 sm:px-6 sm:pt-6 border-b border-gray-100 bg-white space-y-4">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[#FF784E] to-[#F15A29] text-white flex items-center justify-center shrink-0 shadow-xs">
+                    <Users className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h2 className="text-base sm:text-lg font-bold text-gray-900 leading-tight">
+                      Pilih Data Pegawai
+                    </h2>
+                    <p className="text-xs text-gray-400 mt-0.5">
+                      Cari berdasarkan nama, kode EMP, jabatan, atau filter departemen
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setIsEmpModalOpen(false)}
+                  className="w-8 h-8 rounded-full bg-[#F4F5F7] hover:bg-gray-200/80 text-gray-500 hover:text-gray-900 flex items-center justify-center transition-colors cursor-pointer"
+                  title="Tutup (Esc)"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Search Bar + Filter Toggle Button */}
+              <div className="flex items-center gap-2">
+                <div className="flex-1 flex items-center gap-2.5 bg-[#F4F5F7] focus-within:bg-white focus-within:ring-2 focus-within:ring-[#18181B]/10 focus-within:border-gray-300 border border-transparent rounded-full px-4 py-2.5 transition-all">
+                  <Search className="w-4 h-4 text-[#F15A29] shrink-0" />
+                  <input
+                    ref={empSearchInputRef}
+                    type="text"
+                    value={empSearch}
+                    onChange={(e) => setEmpSearch(e.target.value)}
+                    placeholder="Cari nama pegawai, kode EMP047, atau jabatan..."
+                    className="flex-1 bg-transparent text-xs sm:text-sm font-medium text-gray-900 placeholder-gray-400 focus:outline-none"
+                  />
+                  {empSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setEmpSearch('')}
+                      className="text-gray-400 hover:text-gray-700 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setShowEmpFilter((prev) => !prev)}
+                  className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-xs font-semibold border transition-all cursor-pointer shrink-0 ${
+                    showEmpFilter || activeEmpFilterCount > 0
+                      ? 'bg-[#18181B] text-white border-[#18181B]'
+                      : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'
+                  }`}
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5 text-[#FF784E]" />
+                  <span>Filter</span>
+                  {activeEmpFilterCount > 0 && (
+                    <span className="w-4 h-4 rounded-full bg-[#F15A29] text-white text-[10px] font-bold flex items-center justify-center">
+                      {activeEmpFilterCount}
+                    </span>
+                  )}
+                </button>
+              </div>
+
+              {/* 2. COLLAPSIBLE FILTER PANEL DI DALAM MODAL */}
+              {showEmpFilter && (
+                <div className="bg-[#F9FAFB] rounded-2xl p-3 sm:p-3.5 border border-gray-200/70 space-y-2.5">
+                  {/* Filter Departemen */}
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="text-[11px] font-semibold text-gray-400 mr-1">
+                      Divisi:
+                    </span>
+                    {(
+                      [
+                        'All',
+                        'Product Engineering',
+                        'Design & Creative',
+                        'Operations',
+                        'Finance & Tax',
+                        'Customer Success',
+                      ] as DepartmentFilter[]
+                    ).map((dept) => {
+                      const active = selectedDept === dept;
+                      return (
+                        <button
+                          key={dept}
+                          type="button"
+                          onClick={() => setSelectedDept(dept)}
+                          className={`text-[11px] px-3 py-1 rounded-full transition-all cursor-pointer ${
+                            active
+                              ? 'bg-[#18181B] text-white font-semibold shadow-2xs'
+                              : 'bg-white text-gray-600 hover:text-gray-900 border border-gray-200/70 font-medium'
+                          }`}
+                        >
+                          {dept === 'All' ? 'Semua Divisi' : dept}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Filter Status Kerja + Reset */}
+                  <div className="flex items-center justify-between gap-2 pt-1 border-t border-gray-200/50">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[11px] font-semibold text-gray-400">
+                        Status Kerja:
+                      </span>
+                      <select
+                        value={selectedEmpStatus}
+                        onChange={(e) =>
+                          setSelectedEmpStatus(e.target.value as EmploymentStatusFilter)
+                        }
+                        className="bg-white border border-gray-200/80 rounded-full px-3 py-1 text-[11px] font-semibold text-gray-700 focus:outline-none focus:border-[#F15A29] cursor-pointer"
+                      >
+                        <option value="All">Semua Status</option>
+                        <option value="Tetap">Pegawai Tetap</option>
+                        <option value="Kontrak">Kontrak</option>
+                        <option value="Probation">Probation</option>
+                      </select>
+                    </div>
+
+                    {(activeEmpFilterCount > 0 || empSearch) && (
+                      <button
+                        type="button"
+                        onClick={resetEmpModalFilters}
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#F15A29] hover:underline px-1.5 py-1 cursor-pointer"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        <span>Reset</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* 3. EMPLOYEE LIST BODY */}
+            <div className="flex-1 overflow-y-auto p-3 sm:p-5 bg-[#F9FAFB]/70 space-y-2">
+              {filteredEmployees.length > 0 ? (
+                filteredEmployees.map((emp) => {
+                  const isSelected = emp.id === draftEmployeeId;
+
+                  const statusBadgeStyle =
+                    emp.employmentStatus === 'Tetap'
+                      ? 'bg-emerald-50 text-emerald-700'
+                      : emp.employmentStatus === 'Kontrak'
+                      ? 'bg-blue-50 text-blue-700'
+                      : 'bg-amber-50 text-amber-700';
+
+                  return (
+                    <div
+                      key={emp.id}
+                      onClick={() => setDraftEmployeeId(emp.id)}
+                      onDoubleClick={() => {
+                        setSelectedEmployee(emp);
+                        setIsEmpModalOpen(false);
+                      }}
+                      className={`p-3.5 sm:px-4 sm:py-3.5 rounded-2xl border transition-all cursor-pointer flex items-center justify-between gap-3 ${
+                        isSelected
+                          ? 'bg-white border-[#F15A29] ring-4 ring-orange-500/10 shadow-xs'
+                          : 'bg-white hover:bg-gray-50/90 border-gray-200/70'
+                      }`}
+                    >
+                      <div className="flex items-center gap-3.5 min-w-0">
+                        <div
+                          className={`w-10 h-10 rounded-full font-bold text-xs flex items-center justify-center shrink-0 transition-all ${
+                            isSelected
+                              ? 'bg-gradient-to-br from-[#FF784E] to-[#F15A29] text-white shadow-xs'
+                              : 'bg-[#F4F5F7] text-gray-700'
+                          }`}
+                        >
+                          {emp.initials}
+                        </div>
+
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <p className="text-xs sm:text-sm font-bold text-gray-900 truncate">
+                              {emp.name}
+                            </p>
+                            <span className="text-[10px] font-semibold text-gray-500 bg-[#F4F5F7] px-2 py-0.5 rounded-full">
+                              {emp.code}
+                            </span>
+                            <span
+                              className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${statusBadgeStyle}`}
+                            >
+                              {emp.employmentStatus}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center gap-1.5 text-xs text-gray-600 font-medium mt-0.5 truncate">
+                            <Briefcase className="w-3 h-3 text-gray-400 shrink-0" />
+                            <span className="truncate">
+                              {emp.role} • {emp.department}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center gap-3 text-[11px] text-gray-400 mt-1">
+                            <span>{emp.email}</span>
+                            <span>•</span>
+                            <span className="font-medium text-gray-500">
+                              Shift {emp.shiftStart}–{emp.shiftEnd}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div
+                        className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 transition-all ${
+                          isSelected
+                            ? 'bg-[#18181B] text-white'
+                            : 'border border-gray-300 bg-white text-transparent'
+                        }`}
+                      >
+                        <Check className="w-3.5 h-3.5 text-[#FF784E]" />
+                      </div>
+                    </div>
+                  );
+                })
+              ) : (
+                <div className="bg-white rounded-2xl border border-gray-200/70 py-10 px-4 text-center">
+                  <p className="text-xs sm:text-sm font-bold text-gray-800">
+                    Data pegawai tidak ditemukan
+                  </p>
+                  <p className="text-xs text-gray-400 mt-1">
+                    Tidak ada pegawai yang sesuai dengan pencarian atau filter divisi yang dipilih.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={resetEmpModalFilters}
+                    className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-white bg-[#18181B] hover:bg-gray-800 px-4 py-2 rounded-full transition-colors cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Reset Pencarian & Filter</span>
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* 4. MODAL FOOTER */}
+            <div className="px-5 py-3.5 sm:px-6 bg-white border-t border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="text-xs text-gray-500 flex items-center gap-2 min-w-0">
+                <span className="bg-[#F4F5F7] text-gray-600 font-semibold px-2.5 py-1 rounded-full shrink-0">
+                  {filteredEmployees.length} pegawai
+                </span>
+                {draftEmployee && (
+                  <span className="truncate">
+                    Dipilih:{' '}
+                    <strong className="text-gray-900">
+                      {draftEmployee.name} ({draftEmployee.code})
+                    </strong>
+                  </span>
+                )}
+              </div>
+
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsEmpModalOpen(false)}
+                  className="text-xs font-semibold text-gray-600 hover:text-gray-900 bg-[#F4F5F7] hover:bg-gray-200/70 px-4 py-2.5 rounded-full transition-colors cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  disabled={!draftEmployeeId}
+                  onClick={handleConfirmEmployee}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-white bg-[#18181B] hover:bg-gray-800 disabled:opacity-40 disabled:pointer-events-none px-5 py-2.5 rounded-full shadow-xs transition-all active:scale-95 cursor-pointer"
+                >
+                  <UserCheck className="w-3.5 h-3.5 text-[#FF784E]" />
+                  <span>Gunakan Pegawai</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

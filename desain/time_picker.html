@@ -1,0 +1,641 @@
+import React, { useState, useRef, useEffect, useMemo } from 'react';
+import {
+  Clock,
+  ChevronDown,
+  Check,
+  RotateCcw,
+  ArrowRight,
+  Sparkles,
+} from 'lucide-react';
+
+// ==================== TYPES & CONSTANTS ====================
+type TimePickerMode = 'range' | 'single';
+
+interface TimeValue {
+  hour: number;   // 0 - 23
+  minute: number; // 0 - 59
+}
+
+interface TimePreset {
+  label: string;
+  start: TimeValue;
+  end: TimeValue;
+}
+
+const TIME_PRESETS: TimePreset[] = [
+  { label: 'Shift Pagi (08:00–17:00)', start: { hour: 8, minute: 0 }, end: { hour: 17, minute: 0 } },
+  { label: 'Shift Siang (09:00–18:00)', start: { hour: 9, minute: 0 }, end: { hour: 18, minute: 0 } },
+  { label: 'Istirahat (12:00–13:00)', start: { hour: 12, minute: 0 }, end: { hour: 13, minute: 0 } },
+  { label: 'Lembur Malam (18:00–21:00)', start: { hour: 18, minute: 0 }, end: { hour: 21, minute: 0 } },
+];
+
+const HOURS_LIST = Array.from({ length: 24 }, (_, i) => i);
+const MINUTES_LIST = Array.from({ length: 60 }, (_, i) => i);
+
+// ==================== HELPER FUNCTIONS ====================
+function pad2(num: number): string {
+  return String(num).padStart(2, '0');
+}
+
+function formatTime(t: TimeValue): string {
+  return `${pad2(t.hour)}:${pad2(t.minute)}`;
+}
+
+function toTotalMinutes(t: TimeValue): number {
+  return t.hour * 60 + t.minute;
+}
+
+function formatDuration(start: TimeValue, end: TimeValue): string {
+  const sMins = toTotalMinutes(start);
+  const eMins = toTotalMinutes(end);
+  const diff = Math.max(0, eMins - sMins);
+
+  const hrs = Math.floor(diff / 60);
+  const mins = diff % 60;
+
+  if (hrs === 0 && mins === 0) return '0 menit';
+  if (hrs === 0) return `${mins} menit`;
+  if (mins === 0) return `${hrs} jam`;
+  return `${hrs} jam ${mins} mnt`;
+}
+
+// ==================== SUB-COMPONENT: SINGLE TIME COLUMN SELECTOR ====================
+interface SingleTimeWheelProps {
+  title: string;
+  accentColor: 'orange' | 'dark';
+  value: TimeValue;
+  onChange: (next: TimeValue) => void;
+  minuteStep?: number;
+  minTime?: TimeValue; // Batas minimum waktu (Waktu Akhir tidak boleh lebih kecil dari Waktu Awal)
+}
+
+function SingleTimeSelectorCard({
+  title,
+  accentColor,
+  value,
+  onChange,
+  minuteStep = 1,
+  minTime,
+}: SingleTimeWheelProps) {
+  const [hourText, setHourText] = useState<string>(pad2(value.hour));
+  const [minText, setMinText] = useState<string>(pad2(value.minute));
+
+  const hourListRef = useRef<HTMLDivElement>(null);
+  const minListRef = useRef<HTMLDivElement>(null);
+
+  // Sinkronkan input teks saat nilai berubah dari klik daftar atau preset
+  useEffect(() => {
+    setHourText(pad2(value.hour));
+  }, [value.hour]);
+
+  useEffect(() => {
+    setMinText(pad2(value.minute));
+  }, [value.minute]);
+
+  // Auto-scroll lembut ke jam & menit terpilih
+  useEffect(() => {
+    const hEl = hourListRef.current?.querySelector(`[data-hour="${value.hour}"]`) as HTMLElement | null;
+    if (hEl && hourListRef.current) {
+      hourListRef.current.scrollTo({
+        top: hEl.offsetTop - hourListRef.current.offsetTop - 56,
+        behavior: 'smooth',
+      });
+    }
+  }, [value.hour]);
+
+  useEffect(() => {
+    const mEl = minListRef.current?.querySelector(`[data-minute="${value.minute}"]`) as HTMLElement | null;
+    if (mEl && minListRef.current) {
+      minListRef.current.scrollTo({
+        top: mEl.offsetTop - minListRef.current.offsetTop - 56,
+        behavior: 'smooth',
+      });
+    }
+  }, [value.minute]);
+
+  // Helper mengapit (clamp) waktu agar tidak pernah lebih kecil dari minTime
+  const clampToMinTime = (candidate: TimeValue): TimeValue => {
+    if (!minTime) return candidate;
+    if (toTotalMinutes(candidate) < toTotalMinutes(minTime)) {
+      return { hour: minTime.hour, minute: minTime.minute };
+    }
+    return candidate;
+  };
+
+  const handleSelectHour = (h: number) => {
+    if (minTime && h < minTime.hour) return;
+    const nextMinute =
+      minTime && h === minTime.hour && value.minute < minTime.minute
+        ? minTime.minute
+        : value.minute;
+    onChange({ hour: h, minute: nextMinute });
+  };
+
+  const handleSelectMinute = (m: number) => {
+    if (minTime && value.hour < minTime.hour) return;
+    if (minTime && value.hour === minTime.hour && m < minTime.minute) return;
+    onChange({ ...value, minute: m });
+  };
+
+  const handleHourTyping = (raw: string) => {
+    const digits = raw.replace(/\D/g, '').slice(0, 2);
+    setHourText(digits);
+    if (digits.length === 2) {
+      const parsed = Math.min(23, Math.max(0, parseInt(digits, 10)));
+      const clamped = clampToMinTime({ hour: parsed, minute: value.minute });
+      onChange(clamped);
+      setHourText(pad2(clamped.hour));
+      setMinText(pad2(clamped.minute));
+    }
+  };
+
+  const handleHourBlur = () => {
+    const parsed = parseInt(hourText, 10);
+    if (!Number.isNaN(parsed)) {
+      const rawClamped = Math.min(23, Math.max(0, parsed));
+      const finalVal = clampToMinTime({ hour: rawClamped, minute: value.minute });
+      onChange(finalVal);
+      setHourText(pad2(finalVal.hour));
+      setMinText(pad2(finalVal.minute));
+    } else {
+      setHourText(pad2(value.hour));
+    }
+  };
+
+  const handleMinuteTyping = (raw: string) => {
+    const digits = raw.replace(/\D/g, '').slice(0, 2);
+    setMinText(digits);
+    if (digits.length === 2) {
+      const parsed = Math.min(59, Math.max(0, parseInt(digits, 10)));
+      const clamped = clampToMinTime({ hour: value.hour, minute: parsed });
+      onChange(clamped);
+      setHourText(pad2(clamped.hour));
+      setMinText(pad2(clamped.minute));
+    }
+  };
+
+  const handleMinuteBlur = () => {
+    const parsed = parseInt(minText, 10);
+    if (!Number.isNaN(parsed)) {
+      const rawClamped = Math.min(59, Math.max(0, parsed));
+      const finalVal = clampToMinTime({ hour: value.hour, minute: rawClamped });
+      onChange(finalVal);
+      setHourText(pad2(finalVal.hour));
+      setMinText(pad2(finalVal.minute));
+    } else {
+      setMinText(pad2(value.minute));
+    }
+  };
+
+  const displayedMinutes = useMemo(
+    () => MINUTES_LIST.filter((m) => m % minuteStep === 0 || m === value.minute),
+    [minuteStep, value.minute]
+  );
+
+  const badgeGradient =
+    accentColor === 'orange'
+      ? 'bg-gradient-to-br from-[#FF784E] to-[#F15A29] text-white'
+      : 'bg-[#18181B] text-white';
+
+  const activePillClass =
+    accentColor === 'orange'
+      ? 'bg-gradient-to-r from-[#FF784E] to-[#F15A29] text-white font-bold shadow-xs'
+      : 'bg-[#18181B] text-white font-bold shadow-xs';
+
+  return (
+    <div className="bg-[#F9FAFB] rounded-[24px] p-3.5 sm:p-4 border border-gray-200/70 flex flex-col gap-3">
+      {/* Card Header + Direct Input Box (HH : MM) */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <span className={`w-6 h-6 rounded-full flex items-center justify-center ${badgeGradient}`}>
+            <Clock className="w-3.5 h-3.5" />
+          </span>
+          <span className="text-xs font-bold text-gray-900">{title}</span>
+        </div>
+
+        {/* Input Ketik Langsung Jam : Menit */}
+        <div className="inline-flex items-center bg-white border border-gray-200/80 focus-within:border-[#F15A29] rounded-xl px-2 py-1 shadow-2xs tabular-nums">
+          <input
+            type="text"
+            inputMode="numeric"
+            maxLength={2}
+            value={hourText}
+            onChange={(e) => handleHourTyping(e.target.value)}
+            onBlur={handleHourBlur}
+            aria-label={`${title} Jam`}
+            className="w-6 text-center text-xs font-bold text-gray-900 bg-transparent focus:outline-none"
+          />
+          <span className="text-xs font-bold text-gray-400 px-0.5">:</span>
+          <input
+            type="text"
+            inputMode="numeric"
+            maxLength={2}
+            value={minText}
+            onChange={(e) => handleMinuteTyping(e.target.value)}
+            onBlur={handleMinuteBlur}
+            aria-label={`${title} Menit`}
+            className="w-6 text-center text-xs font-bold text-gray-900 bg-transparent focus:outline-none"
+          />
+        </div>
+      </div>
+
+      {/* Dual Scroll Columns: Jam (00-23) & Menit (00-59) */}
+      <div className="grid grid-cols-2 gap-2 bg-white rounded-2xl p-2 border border-gray-200/60">
+        {/* Kolom Jam */}
+        <div className="flex flex-col">
+          <span className="text-[10px] font-semibold text-gray-400 text-center pb-1.5 border-b border-gray-100">
+            Jam
+          </span>
+          <div
+            ref={hourListRef}
+            className="h-44 overflow-y-auto pt-1.5 space-y-1 pr-0.5 tabular-nums"
+          >
+            {HOURS_LIST.map((h) => {
+              const isSelected = h === value.hour;
+              const isDisabled = minTime ? h < minTime.hour : false;
+              return (
+                <button
+                  key={h}
+                  type="button"
+                  data-hour={h}
+                  disabled={isDisabled}
+                  onClick={() => handleSelectHour(h)}
+                  className={`w-full py-1.5 rounded-xl text-xs transition-all ${
+                    isDisabled
+                      ? 'text-gray-300 opacity-45 cursor-not-allowed line-through'
+                      : isSelected
+                      ? `${activePillClass} cursor-pointer`
+                      : 'text-gray-600 hover:bg-[#F4F5F7] hover:text-gray-900 font-medium cursor-pointer'
+                  }`}
+                >
+                  {pad2(h)}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Kolom Menit */}
+        <div className="flex flex-col border-l border-gray-100 pl-2">
+          <span className="text-[10px] font-semibold text-gray-400 text-center pb-1.5 border-b border-gray-100">
+            Menit
+          </span>
+          <div
+            ref={minListRef}
+            className="h-44 overflow-y-auto pt-1.5 space-y-1 pr-0.5 tabular-nums"
+          >
+            {displayedMinutes.map((m) => {
+              const isSelected = m === value.minute;
+              const isDisabled = minTime
+                ? value.hour < minTime.hour || (value.hour === minTime.hour && m < minTime.minute)
+                : false;
+              return (
+                <button
+                  key={m}
+                  type="button"
+                  data-minute={m}
+                  disabled={isDisabled}
+                  onClick={() => handleSelectMinute(m)}
+                  className={`w-full py-1.5 rounded-xl text-xs transition-all ${
+                    isDisabled
+                      ? 'text-gray-300 opacity-45 cursor-not-allowed line-through'
+                      : isSelected
+                      ? `${activePillClass} cursor-pointer`
+                      : 'text-gray-600 hover:bg-[#F4F5F7] hover:text-gray-900 font-medium cursor-pointer'
+                  }`}
+                >
+                  {pad2(m)}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* Quick Minute Jump Buttons (00, 15, 30, 45) */}
+      <div className="grid grid-cols-4 gap-1">
+        {[0, 15, 30, 45].map((qMin) => {
+          const active = value.minute === qMin;
+          const isDisabled = minTime
+            ? value.hour < minTime.hour || (value.hour === minTime.hour && qMin < minTime.minute)
+            : false;
+          return (
+            <button
+              key={qMin}
+              type="button"
+              disabled={isDisabled}
+              onClick={() => handleSelectMinute(qMin)}
+              className={`py-1 rounded-lg text-[10px] font-semibold transition-colors tabular-nums ${
+                isDisabled
+                  ? 'bg-gray-50 text-gray-300 border border-gray-100 opacity-50 cursor-not-allowed'
+                  : active
+                  ? 'bg-orange-50 text-[#F15A29] border border-orange-200/80 cursor-pointer'
+                  : 'bg-white text-gray-500 hover:text-gray-900 border border-gray-200/60 cursor-pointer'
+              }`}
+            >
+              :{pad2(qMin)}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// ==================== MAIN COMPONENT ====================
+export default function App() {
+  // Mode Picker: 'range' (Jam & Menit Awal + Akhir) atau 'single' (Satu Waktu)
+  const [pickerMode, setPickerMode] = useState<TimePickerMode>('range');
+  const [isPopoverOpen, setIsPopoverOpen] = useState<boolean>(true);
+  const [minuteInterval, setMinuteInterval] = useState<number>(1); // 1 menit atau 5 menit
+
+  // State Waktu Awal & Waktu Akhir (Waktu Awal selalu <= Waktu Akhir)
+  const [startTime, setStartTime] = useState<TimeValue>({ hour: 10, minute: 0 });
+  const [endTime, setEndTime] = useState<TimeValue>({ hour: 14, minute: 0 });
+
+  // State Terapan pada Trigger Bar
+  const [appliedText, setAppliedText] = useState<string>('10:00 — 14:00');
+  const [appliedBadge, setAppliedBadge] = useState<string>('4 jam');
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  // Kalkulasi selisih durasi antara waktu awal dan akhir
+  const durationText = useMemo(() => formatDuration(startTime, endTime), [startTime, endTime]);
+
+  // Saat Waktu Mulai diubah, pastikan Waktu Selesai tidak pernah lebih kecil dari Waktu Mulai
+  const handleStartTimeChange = (nextStart: TimeValue) => {
+    setStartTime(nextStart);
+    if (toTotalMinutes(endTime) < toTotalMinutes(nextStart)) {
+      setEndTime({ hour: nextStart.hour, minute: nextStart.minute });
+    }
+  };
+
+  // Saat Waktu Selesai diubah, jaga agar tetap >= Waktu Mulai
+  const handleEndTimeChange = (nextEnd: TimeValue) => {
+    if (toTotalMinutes(nextEnd) < toTotalMinutes(startTime)) {
+      setEndTime({ hour: startTime.hour, minute: startTime.minute });
+    } else {
+      setEndTime(nextEnd);
+    }
+  };
+
+  const handleModeChange = (nextMode: TimePickerMode) => {
+    setPickerMode(nextMode);
+    if (nextMode === 'single') {
+      setAppliedText(`${formatTime(startTime)} WIB`);
+      setAppliedBadge('Waktu Tunggal');
+    } else {
+      const safeEnd =
+        toTotalMinutes(endTime) < toTotalMinutes(startTime) ? startTime : endTime;
+      setEndTime(safeEnd);
+      setAppliedText(`${formatTime(startTime)} — ${formatTime(safeEnd)}`);
+      setAppliedBadge(formatDuration(startTime, safeEnd));
+    }
+  };
+
+  const handleApplyPreset = (preset: TimePreset) => {
+    const low =
+      toTotalMinutes(preset.start) <= toTotalMinutes(preset.end) ? preset.start : preset.end;
+    const high =
+      toTotalMinutes(preset.start) <= toTotalMinutes(preset.end) ? preset.end : preset.start;
+    setStartTime({ ...low });
+    setEndTime({ ...high });
+  };
+
+  const handleReset = () => {
+    setStartTime({ hour: 10, minute: 0 });
+    setEndTime({ hour: 14, minute: 0 });
+  };
+
+  const handleApply = () => {
+    if (pickerMode === 'single') {
+      const label = `${formatTime(startTime)} WIB`;
+      setAppliedText(label);
+      setAppliedBadge('Waktu Tunggal');
+      showToast(`Waktu dipilih: ${label}`);
+    } else {
+      const label = `${formatTime(startTime)} — ${formatTime(endTime)}`;
+      setAppliedText(label);
+      setAppliedBadge(durationText);
+      showToast(`Rentang waktu diterapkan: ${label} (${durationText})`);
+    }
+  };
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(null), 3000);
+  };
+
+  return (
+    <div className="min-h-screen bg-[#F4F5F7] text-[#18181B] font-sans antialiased flex flex-col items-center justify-center p-3 sm:p-6 selection:bg-orange-500 selection:text-white">
+      <div
+        className={`w-full transition-all duration-200 space-y-4 ${
+          pickerMode === 'range' ? 'max-w-[660px]' : 'max-w-[420px]'
+        }`}
+      >
+        {/* ==================== 1. TRIGGER BAR (VERTIX PILL STYLE) ==================== */}
+        <div className="bg-white rounded-[28px] sm:rounded-full p-2.5 sm:px-4 sm:py-2.5 shadow-[0_4px_20px_-2px_rgba(24,24,27,0.04)] border border-gray-200/70 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
+          {/* Trigger Button */}
+          <button
+            type="button"
+            onClick={() => setIsPopoverOpen((prev) => !prev)}
+            className="flex items-center justify-between sm:justify-start gap-3 bg-[#F4F5F7] hover:bg-gray-200/70 px-4 py-2.5 rounded-full transition-all cursor-pointer text-left flex-1 min-w-0"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-7 h-7 rounded-full bg-gradient-to-br from-[#FF784E] to-[#F15A29] text-white flex items-center justify-center shrink-0 shadow-xs">
+                <Clock className="w-3.5 h-3.5" />
+              </div>
+              <div className="min-w-0">
+                <span className="block text-[10px] font-medium text-gray-400 leading-none">
+                  {pickerMode === 'range' ? 'Rentang Jam Kerja' : 'Waktu Terpilih'}
+                </span>
+                <span className="block font-bold text-xs sm:text-sm text-gray-900 truncate mt-0.5 tabular-nums">
+                  {appliedText}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <span className="text-[11px] font-semibold bg-white text-gray-700 px-2.5 py-0.5 rounded-full border border-gray-200/70">
+                {appliedBadge}
+              </span>
+              <ChevronDown
+                className={`w-4 h-4 text-gray-400 transition-transform duration-200 ${
+                  isPopoverOpen ? 'rotate-180' : ''
+                }`}
+              />
+            </div>
+          </button>
+
+          {/* Mode Switcher: Rentang Waktu vs Satu Waktu */}
+          <div className="grid grid-cols-2 sm:inline-flex bg-[#F4F5F7] p-1 rounded-full shrink-0">
+            <button
+              type="button"
+              onClick={() => handleModeChange('range')}
+              className={`text-xs px-3.5 py-1.5 rounded-full transition-all cursor-pointer ${
+                pickerMode === 'range'
+                  ? 'bg-[#18181B] text-white font-semibold'
+                  : 'text-gray-500 hover:text-gray-900 font-medium'
+              }`}
+            >
+              Rentang Waktu
+            </button>
+            <button
+              type="button"
+              onClick={() => handleModeChange('single')}
+              className={`text-xs px-3.5 py-1.5 rounded-full transition-all cursor-pointer ${
+                pickerMode === 'single'
+                  ? 'bg-[#18181B] text-white font-semibold'
+                  : 'text-gray-500 hover:text-gray-900 font-medium'
+              }`}
+            >
+              Satu Waktu
+            </button>
+          </div>
+        </div>
+
+        {/* ==================== 2. TIME PICKER POPOVER CARD ==================== */}
+        {isPopoverOpen && (
+          <div className="bg-white rounded-[28px] sm:rounded-[32px] p-4 sm:p-6 shadow-[0_24px_48px_-12px_rgba(24,24,27,0.14),0_0_0_1px_rgba(24,24,27,0.04)] border border-gray-200/70 space-y-4">
+            {/* Top Bar: Pintasan Cepat (Range) & Interval Menit */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              {pickerMode === 'range' ? (
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                  {TIME_PRESETS.map((preset) => (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      onClick={() => handleApplyPreset(preset)}
+                      className="text-[11px] font-medium text-gray-600 hover:text-white bg-[#F4F5F7] hover:bg-[#18181B] px-3 py-1.5 rounded-full transition-colors whitespace-nowrap cursor-pointer"
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-500">
+                  <Sparkles className="w-3.5 h-3.5 text-[#F15A29]" />
+                  <span>Pilih jam & menit atau ketik langsung</span>
+                </span>
+              )}
+
+              {/* Toggle Step Menit (1 mnt / 5 mnt) */}
+              <div className="inline-flex items-center gap-1 bg-[#F4F5F7] p-1 rounded-full ml-auto shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setMinuteInterval(1)}
+                  className={`text-[10px] px-2.5 py-1 rounded-full transition-all cursor-pointer ${
+                    minuteInterval === 1
+                      ? 'bg-white text-gray-900 font-bold shadow-2xs'
+                      : 'text-gray-500 font-medium'
+                  }`}
+                >
+                  Per 1 mnt
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMinuteInterval(5)}
+                  className={`text-[10px] px-2.5 py-1 rounded-full transition-all cursor-pointer ${
+                    minuteInterval === 5
+                      ? 'bg-white text-gray-900 font-bold shadow-2xs'
+                      : 'text-gray-500 font-medium'
+                  }`}
+                >
+                  Per 5 mnt
+                </button>
+              </div>
+            </div>
+
+            {/* BODY SELECTORS: Dua Pemilih Waktu untuk Range, Satu Pemilih untuk Single */}
+            {pickerMode === 'range' ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-stretch relative">
+                {/* PEMILIH WAKTU 1: JAM & MENIT AWAL */}
+                <SingleTimeSelectorCard
+                  title="Waktu Mulai (Awal)"
+                  accentColor="orange"
+                  value={startTime}
+                  onChange={handleStartTimeChange}
+                  minuteStep={minuteInterval}
+                />
+
+                {/* Badge Panah Penghubung di Tengah (Desktop) */}
+                <div className="hidden sm:flex absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full bg-white border border-gray-200 shadow-xs items-center justify-center text-gray-500 pointer-events-none">
+                  <ArrowRight className="w-3.5 h-3.5 text-[#F15A29]" />
+                </div>
+
+                {/* PEMILIH WAKTU 2: JAM & MENIT AKHIR (Dibatasi minTime = startTime) */}
+                <SingleTimeSelectorCard
+                  title="Waktu Selesai (Akhir)"
+                  accentColor="dark"
+                  value={endTime}
+                  onChange={handleEndTimeChange}
+                  minuteStep={minuteInterval}
+                  minTime={startTime}
+                />
+              </div>
+            ) : (
+              /* MODE SINGLE: SATU PEMILIH JAM & MENIT */
+              <SingleTimeSelectorCard
+                title="Pilih Jam & Menit"
+                accentColor="orange"
+                value={startTime}
+                onChange={handleStartTimeChange}
+                minuteStep={minuteInterval}
+              />
+            )}
+
+            {/* FOOTER: RINGKASAN DURASI & TOMBOL AKSI */}
+            <div className="pt-3.5 border-t border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              {/* Summary Pill */}
+              <div className="flex items-center gap-2 text-xs">
+                {pickerMode === 'range' ? (
+                  <>
+                    <span className="bg-[#F4F5F7] text-gray-800 font-bold px-3 py-1.5 rounded-full tabular-nums">
+                      {formatTime(startTime)} → {formatTime(endTime)}
+                    </span>
+                    <span className="text-[11px] font-semibold text-[#F15A29] bg-orange-50 px-2.5 py-1 rounded-full">
+                      Durasi: {durationText}
+                    </span>
+                  </>
+                ) : (
+                  <span className="bg-[#F4F5F7] text-gray-800 font-bold px-3 py-1.5 rounded-full tabular-nums">
+                    Terpilih: {formatTime(startTime)} WIB
+                  </span>
+                )}
+              </div>
+
+              {/* Tombol Reset & Terapkan */}
+              <div className="flex items-center justify-end gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleReset}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-500 hover:text-gray-900 bg-[#F4F5F7] hover:bg-gray-200/70 px-4 py-2.5 rounded-full transition-colors cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Reset</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleApply}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-white bg-[#18181B] hover:bg-gray-800 px-5 py-2.5 rounded-full shadow-xs transition-all active:scale-95 cursor-pointer"
+                >
+                  <Check className="w-3.5 h-3.5 text-[#FF784E]" />
+                  <span>Terapkan</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Toast Feedback */}
+        {toastMessage && (
+          <div className="flex items-center justify-center">
+            <div className="inline-flex items-center gap-2 bg-[#18181B] text-white text-xs font-medium px-4 py-2.5 rounded-full shadow-xs">
+              <span className="w-2 h-2 rounded-full bg-[#F15A29]" />
+              <span>{toastMessage}</span>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
