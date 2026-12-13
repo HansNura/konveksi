@@ -1,3 +1,4 @@
+import { Lock } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 export default function Field({
@@ -5,6 +6,9 @@ export default function Field({
     htmlFor,
     error,
     hint,
+    required = false,
+    optional = false,
+    locked = false,
     className,
     children,
 }: {
@@ -12,6 +16,9 @@ export default function Field({
     htmlFor?: string;
     error?: string;
     hint?: ReactNode;
+    required?: boolean;
+    optional?: boolean;
+    locked?: boolean;
     className?: string;
     children: ReactNode;
 }) {
@@ -20,8 +27,30 @@ export default function Field({
     return (
         <div className={className}>
             {label && (
-                <label htmlFor={htmlFor} className="label">
-                    {label}
+                <label
+                    htmlFor={htmlFor}
+                    className="label flex flex-wrap items-center gap-1.5"
+                >
+                    <span>{label}</span>
+                    {required && (
+                        <span
+                            className="text-[var(--brand)]"
+                            aria-hidden="true"
+                        >
+                            *
+                        </span>
+                    )}
+                    {optional && (
+                        <span className="chip chip-neutral text-[9px]">
+                            Opsional
+                        </span>
+                    )}
+                    {locked && (
+                        <span className="chip chip-neutral inline-flex items-center gap-1 text-[9px]">
+                            <Lock className="h-2.5 w-2.5" aria-hidden="true" />
+                            Terkunci
+                        </span>
+                    )}
                 </label>
             )}
             {children}
