@@ -13,6 +13,8 @@ RUN apt-get update \
         libpq-dev libzip-dev libicu-dev libpng-dev libjpeg-dev libfreetype6-dev unzip \
     && docker-php-ext-configure gd --with-freetype --with-jpeg \
     && docker-php-ext-install pdo_pgsql bcmath gd intl zip opcache \
+    && pecl install redis \
+    && docker-php-ext-enable redis \
     && a2enmod rewrite headers \
     && rm -rf /var/lib/apt/lists/*
 
