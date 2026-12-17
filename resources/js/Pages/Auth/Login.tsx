@@ -153,7 +153,7 @@ export default function Login({
                             type={showPassword ? 'text' : 'password'}
                             name="password"
                             value={data.password}
-                            className="input px-11"
+                            className="input pl-11 pr-14"
                             autoComplete="current-password"
                             disabled={processing}
                             placeholder="••••••••"
@@ -168,26 +168,34 @@ export default function Login({
                                 setData('password', e.target.value)
                             }
                         />
-                        <button
-                            type="button"
-                            onClick={() => setShowPassword((value) => !value)}
-                            className="icon-btn absolute right-1.5 top-1/2 -translate-y-1/2"
-                            aria-label={
-                                showPassword
-                                    ? 'Sembunyikan kata sandi'
-                                    : 'Tampilkan kata sandi'
-                            }
-                            aria-pressed={showPassword}
-                        >
-                            {showPassword ? (
-                                <EyeOff
-                                    className="h-4 w-4"
-                                    aria-hidden="true"
-                                />
-                            ) : (
-                                <Eye className="h-4 w-4" aria-hidden="true" />
-                            )}
-                        </button>
+                        <div className="absolute right-1.5 top-1/2 z-10 -translate-y-1/2">
+                            <button
+                                type="button"
+                                onClick={() =>
+                                    setShowPassword((value) => !value)
+                                }
+                                className="icon-btn"
+                                aria-label={
+                                    showPassword
+                                        ? 'Sembunyikan kata sandi'
+                                        : 'Tampilkan kata sandi'
+                                }
+                                aria-pressed={showPassword}
+                                aria-controls="password"
+                            >
+                                {showPassword ? (
+                                    <EyeOff
+                                        className="h-4 w-4"
+                                        aria-hidden="true"
+                                    />
+                                ) : (
+                                    <Eye
+                                        className="h-4 w-4"
+                                        aria-hidden="true"
+                                    />
+                                )}
+                            </button>
+                        </div>
                     </div>
                     <p id="password-help" className="t-muted mt-1 text-[11px]">
                         Sandi peka huruf besar/kecil. Setelah 5 kali gagal, akun
