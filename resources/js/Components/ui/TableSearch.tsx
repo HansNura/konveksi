@@ -25,7 +25,7 @@ export default function TableSearch({
     label?: string;
 }) {
     return (
-        <label className="relative block min-w-0 sm:max-w-xs">
+        <label className="relative block w-full min-w-0">
             <span className="sr-only">{label}</span>
             <Search
                 className="t-muted pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2"

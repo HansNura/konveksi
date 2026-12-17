@@ -3,6 +3,7 @@ import DatePicker from '@/Components/ui/DatePicker';
 import EmptyState from '@/Components/ui/EmptyState';
 import Field from '@/Components/ui/Field';
 import FilterBar, {
+    FilterCheck,
     FilterReset,
     FilterSelect,
 } from '@/Components/ui/FilterBar';
@@ -593,16 +594,11 @@ export default function PayrollConfigIndex({
                                 onChange={setQuery}
                                 placeholder="Cari kode atau nama aturan…"
                             />
-                            <label className="flex items-center gap-2 px-2 text-xs">
-                                <input
-                                    type="checkbox"
-                                    checked={affectsOnly}
-                                    onChange={(event) =>
-                                        setAffectsOnly(event.target.checked)
-                                    }
-                                />
-                                Hanya memengaruhi tunjangan
-                            </label>
+                            <FilterCheck
+                                label="Hanya memengaruhi tunjangan"
+                                checked={affectsOnly}
+                                onChange={setAffectsOnly}
+                            />
                         </FilterBar>
                     </FilterCard>
                 </div>

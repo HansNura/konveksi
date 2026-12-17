@@ -4,6 +4,7 @@ import DatePicker from '@/Components/ui/DatePicker';
 import EmptyState from '@/Components/ui/EmptyState';
 import Field from '@/Components/ui/Field';
 import FilterBar, {
+    FilterCheck,
     FilterReset,
     FilterSelect,
 } from '@/Components/ui/FilterBar';
@@ -561,7 +562,7 @@ export default function ProductionIndex({
                     emptyText="Menampilkan semua surat perintah kerja yang tercatat."
                 >
                     <FilterBar
-                        columns={5}
+                        columns={4}
                         action={
                             <FilterReset
                                 onClick={resetFilters}
@@ -596,16 +597,11 @@ export default function ProductionIndex({
                                 label: employee.full_name,
                             }))}
                         />
-                        <label className="flex items-center gap-2 px-2 text-xs">
-                            <input
-                                type="checkbox"
-                                checked={varianceOnly}
-                                onChange={(event) =>
-                                    setVarianceOnly(event.target.checked)
-                                }
-                            />
-                            Hanya variance
-                        </label>
+                        <FilterCheck
+                            label="Hanya variance"
+                            checked={varianceOnly}
+                            onChange={setVarianceOnly}
+                        />
                     </FilterBar>
                 </FilterCard>
 

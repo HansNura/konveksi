@@ -537,7 +537,7 @@ export default function PartnersIndex({
                 emptyText="Menampilkan semua mitra pada tab ini."
             >
                 <FilterBar
-                    columns={4}
+                    columns={3}
                     action={
                         <FilterReset
                             onClick={resetFilters}

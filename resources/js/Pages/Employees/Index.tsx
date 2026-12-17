@@ -582,7 +582,7 @@ export default function EmployeesIndex({
                     emptyText="Menampilkan seluruh pegawai terdaftar."
                 >
                     <FilterBar
-                        columns={5}
+                        columns={4}
                         action={
                             <FilterReset
                                 onClick={resetFilters}

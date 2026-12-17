@@ -4,6 +4,7 @@ import CountUp from '@/Components/ui/CountUp';
 import EmptyState from '@/Components/ui/EmptyState';
 import Field from '@/Components/ui/Field';
 import FilterBar, {
+    FilterCheck,
     FilterReset,
     FilterSelect,
 } from '@/Components/ui/FilterBar';
@@ -846,26 +847,16 @@ export default function PayrollShow({
                             label: level,
                         }))}
                     />
-                    <label className="flex items-center gap-2 px-2 text-xs">
-                        <input
-                            type="checkbox"
-                            checked={negativeOnly}
-                            onChange={(event) =>
-                                setNegativeOnly(event.target.checked)
-                            }
-                        />
-                        Gaji minus
-                    </label>
-                    <label className="flex items-center gap-2 px-2 text-xs">
-                        <input
-                            type="checkbox"
-                            checked={carryOnly}
-                            onChange={(event) =>
-                                setCarryOnly(event.target.checked)
-                            }
-                        />
-                        Hutang bawa
-                    </label>
+                    <FilterCheck
+                        label="Gaji minus"
+                        checked={negativeOnly}
+                        onChange={setNegativeOnly}
+                    />
+                    <FilterCheck
+                        label="Hutang bawa"
+                        checked={carryOnly}
+                        onChange={setCarryOnly}
+                    />
                 </FilterBar>
             </FilterCard>
 

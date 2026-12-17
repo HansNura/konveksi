@@ -452,26 +452,24 @@ export default function TimeRangePicker({
         >
             <button
                 type="button"
-                className={`pill flex w-full items-center justify-between text-left transition-colors hover:bg-[var(--surface-2)] disabled:cursor-not-allowed disabled:opacity-60 ${
-                    fullWidth
-                        ? 'gap-3 px-3.5 py-3.5'
-                        : 'min-w-[240px] gap-2.5 px-2.5 py-1.5'
-                }`}
+                className={`pill flex items-center justify-between text-left transition-colors hover:bg-[var(--surface-2)] disabled:cursor-not-allowed disabled:opacity-60 ${
+                    fullWidth ? 'w-full' : 'min-w-[240px]'
+                } gap-2.5 px-2.5 py-2 sm:py-1.5`}
                 onClick={openPicker}
                 disabled={disabled}
                 aria-haspopup="dialog"
                 aria-expanded={open}
                 aria-label={`${label}: ${startValue ? formatTime(appliedStart) : '--:--'} sampai ${endValue ? formatTime(appliedEnd) : '--:--'}`}
             >
-                <span className="flex min-w-0 items-center gap-3">
-                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-gradient-to-br from-[var(--brand-2)] to-[var(--brand)] text-white shadow-sm">
-                        <Clock className="h-4 w-4" />
+                <span className="flex min-w-0 flex-1 items-center gap-2.5">
+                    <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-gradient-to-br from-[var(--brand-2)] to-[var(--brand)] text-white shadow-sm">
+                        <Clock className="h-3.5 w-3.5" />
                     </span>
                     <span className="min-w-0">
-                        <span className="t-muted block text-[10px] font-medium leading-none">
+                        <span className="t-muted block truncate text-[10px] font-medium leading-none">
                             {label}
                         </span>
-                        <span className="t-strong num mt-0.5 block truncate text-sm font-bold">
+                        <span className="t-strong num mt-0.5 block truncate text-xs font-bold">
                             {startValue ? formatTime(appliedStart) : '--:--'}
                             <span className="t-muted mx-1.5">—</span>
                             {endValue ? formatTime(appliedEnd) : '--:--'}

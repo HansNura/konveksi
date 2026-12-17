@@ -74,7 +74,8 @@ export default function SearchableSelect({
     const [query, setQuery] = useState('');
     const [activeIndex, setActiveIndex] = useState(0);
     const [position, setPosition] = useState({
-        top: 0,
+        top: 0 as number | null,
+        bottom: null as number | null,
         left: 0,
         width: 0,
         maxHeight: 320,
@@ -120,13 +121,27 @@ export default function SearchableSelect({
         if (!trigger) return;
 
         const rect = trigger.getBoundingClientRect();
-        const spaceBelow = window.innerHeight - rect.bottom;
-        const maxHeight = Math.min(320, Math.max(180, spaceBelow - 24));
+        const margin = 12;
+        const gap = 6;
+        const width = Math.min(
+            Math.max(rect.width, 240),
+            window.innerWidth - margin * 2,
+        );
+        const left = Math.max(
+            margin,
+            Math.min(rect.left, window.innerWidth - width - margin),
+        );
+        const spaceBelow = window.innerHeight - rect.bottom - gap - margin;
+        const spaceAbove = rect.top - gap - margin;
+        const openUp = spaceBelow < 240 && spaceAbove > spaceBelow;
+        const available = openUp ? spaceAbove : spaceBelow;
+        const maxHeight = Math.min(320, Math.max(140, available - 42));
 
         setPosition({
-            top: rect.bottom + 6,
-            left: rect.left,
-            width: rect.width,
+            top: openUp ? null : rect.bottom + gap,
+            bottom: openUp ? window.innerHeight - rect.top + gap : null,
+            left,
+            width,
             maxHeight,
         });
     };
@@ -248,7 +263,7 @@ export default function SearchableSelect({
                 aria-haspopup="listbox"
                 aria-invalid={invalid || undefined}
                 aria-describedby={describedBy}
-                className={`flex min-h-[2.6rem] w-full cursor-text items-center gap-2 rounded-full border bg-[var(--surface-2)] px-4 py-2 text-left transition-colors ${
+                className={`flex min-h-[2.75rem] w-full cursor-text items-center gap-2 rounded-full border bg-[var(--surface-2)] px-4 py-2.5 text-left transition-colors sm:min-h-[2.6rem] sm:py-2 ${
                     invalid
                         ? 'border-[var(--bad)]'
                         : open
@@ -307,13 +322,13 @@ export default function SearchableSelect({
                             if (!open) openPanel();
                         }}
                         onKeyDown={onInputKeyDown}
-                        className="w-full border-0 bg-transparent p-0 text-xs font-semibold text-[var(--text)] outline-none placeholder:text-[var(--text-3)] focus-visible:shadow-none sm:text-sm"
+                        className="w-full border-0 bg-transparent p-0 text-base font-semibold text-[var(--text)] outline-none placeholder:text-[var(--text-3)] focus-visible:shadow-none sm:text-sm"
                         style={{ boxShadow: 'none' }}
                     />
 
                     {selected && query === '' && (
                         <span
-                            className={`pointer-events-none absolute inset-0 flex select-none items-center gap-2 truncate text-xs sm:text-sm ${
+                            className={`pointer-events-none absolute inset-0 flex select-none items-center gap-2 truncate text-base sm:text-sm ${
                                 open
                                     ? 'font-medium text-[var(--text-3)]'
                                     : 'font-semibold text-[var(--text)]'
@@ -364,9 +379,10 @@ export default function SearchableSelect({
                         aria-label={placeholder}
                         className="fixed z-[130] overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-2xl"
                         style={{
-                            top: position.top,
+                            top: position.top ?? undefined,
+                            bottom: position.bottom ?? undefined,
                             left: position.left,
-                            width: Math.max(position.width, 240),
+                            width: position.width,
                         }}
                     >
                         <div className="flex items-center justify-between border-b border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-[10px]">

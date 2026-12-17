@@ -943,11 +943,13 @@ export default function AttendanceImport({
                     chips={mappingChips}
                     emptyText="Menampilkan semua PIN yang menunggu pemetaan."
                 >
-                    <TableSearch
-                        value={unmappedQuery}
-                        onChange={setUnmappedQuery}
-                        placeholder="Cari PIN, status, atau waktu scan…"
-                    />
+                    <div className="max-w-xs">
+                        <TableSearch
+                            value={unmappedQuery}
+                            onChange={setUnmappedQuery}
+                            placeholder="Cari PIN, status, atau waktu scan…"
+                        />
+                    </div>
                 </FilterCard>
             )}
 

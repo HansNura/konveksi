@@ -506,14 +506,14 @@ export default function MonthPicker(props: SingleProps | RangeProps) {
         >
             <button
                 type="button"
-                className="pill flex min-w-[210px] items-center justify-between gap-2.5 px-2.5 py-1.5 text-left transition-colors hover:bg-[var(--surface-2)] disabled:cursor-not-allowed disabled:opacity-60"
+                className="pill flex min-w-[210px] items-center justify-between gap-2.5 px-2.5 py-2 text-left transition-colors hover:bg-[var(--surface-2)] disabled:cursor-not-allowed disabled:opacity-60 sm:py-1.5"
                 onClick={openPicker}
                 disabled={disabled}
                 aria-haspopup="dialog"
                 aria-expanded={open}
                 aria-label={`${label}: ${triggerText}`}
             >
-                <span className="flex min-w-0 items-center gap-2.5">
+                <span className="flex min-w-0 flex-1 items-center gap-2.5">
                     <span
                         className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-white shadow-sm"
                         style={{
@@ -524,10 +524,10 @@ export default function MonthPicker(props: SingleProps | RangeProps) {
                         <CalendarDays className="h-3.5 w-3.5" />
                     </span>
                     <span className="min-w-0">
-                        <span className="t-muted block text-[10px] font-medium leading-none">
+                        <span className="t-muted block truncate text-[10px] font-medium leading-none">
                             {label}
                         </span>
-                        <span className="t-strong num mt-0.5 block truncate text-xs font-bold sm:text-sm">
+                        <span className="t-strong num mt-0.5 block truncate text-xs font-bold">
                             {triggerText}
                         </span>
                     </span>

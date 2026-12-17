@@ -274,7 +274,7 @@ export default function NotificationsIndex({
                         placeholder="Cari judul atau pesan…"
                     />
                     <div
-                        className="pill inline-flex gap-1 p-1.5"
+                        className="pill inline-flex w-fit max-w-full items-center gap-1 justify-self-start p-1"
                         role="tablist"
                         aria-label="Filter notifikasi"
                     >
@@ -282,7 +282,7 @@ export default function NotificationsIndex({
                             type="button"
                             role="tab"
                             aria-selected={filter === 'all'}
-                            className={`tab min-h-[44px] ${filter === 'all' ? 'active' : ''}`}
+                            className={`tab min-h-[2.25rem] px-3.5 py-1.5 sm:min-h-[2rem] ${filter === 'all' ? 'active' : ''}`}
                             onClick={() => setFilter('all')}
                         >
                             Semua
@@ -291,7 +291,7 @@ export default function NotificationsIndex({
                             type="button"
                             role="tab"
                             aria-selected={filter === 'unread'}
-                            className={`tab min-h-[44px] ${filter === 'unread' ? 'active' : ''}`}
+                            className={`tab min-h-[2.25rem] px-3.5 py-1.5 sm:min-h-[2rem] ${filter === 'unread' ? 'active' : ''}`}
                             onClick={() => setFilter('unread')}
                         >
                             Belum dibaca

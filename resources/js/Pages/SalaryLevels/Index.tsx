@@ -3,6 +3,7 @@ import DatePicker from '@/Components/ui/DatePicker';
 import EmptyState from '@/Components/ui/EmptyState';
 import Field from '@/Components/ui/Field';
 import FilterBar, {
+    FilterCheck,
     FilterReset,
     FilterSelect,
 } from '@/Components/ui/FilterBar';
@@ -654,16 +655,11 @@ export default function SalaryLevelsIndex({
                                     onChange={setQuery}
                                     placeholder="Cari kode atau nama divisi…"
                                 />
-                                <label className="flex items-center gap-2 px-2 text-xs">
-                                    <input
-                                        type="checkbox"
-                                        checked={emptyOnly}
-                                        onChange={(event) =>
-                                            setEmptyOnly(event.target.checked)
-                                        }
-                                    />
-                                    Divisi dengan tarif kosong
-                                </label>
+                                <FilterCheck
+                                    label="Divisi dengan tarif kosong"
+                                    checked={emptyOnly}
+                                    onChange={setEmptyOnly}
+                                />
                             </FilterBar>
                         </FilterCard>
                     </div>

@@ -334,44 +334,34 @@ export default function DatePicker({
             <button
                 type="button"
                 className={`pill flex items-center justify-between text-left transition-colors hover:bg-[var(--surface-2)] disabled:cursor-not-allowed disabled:opacity-60 ${
-                    fullWidth
-                        ? 'w-full gap-3 px-3.5 py-3.5'
-                        : 'min-w-[210px] gap-2.5 px-2.5 py-1.5'
-                }`}
+                    fullWidth ? 'w-full' : 'min-w-[210px]'
+                } gap-2.5 px-2.5 py-2 sm:py-1.5`}
                 onClick={openPicker}
                 disabled={disabled}
                 aria-haspopup="dialog"
                 aria-expanded={open}
                 aria-label={`${label}: ${shortDate(selected)}`}
             >
-                <span
-                    className={`flex min-w-0 items-center ${
-                        fullWidth ? 'gap-3' : 'gap-2.5'
-                    }`}
-                >
+                <span className="flex min-w-0 flex-1 items-center gap-2.5">
                     <span
-                        className={`grid shrink-0 place-items-center rounded-full text-white shadow-sm ${
-                            fullWidth ? 'h-10 w-10' : 'h-7 w-7'
-                        }`}
+                        className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-white shadow-sm"
                         style={{
                             background:
                                 'linear-gradient(135deg, var(--brand-2), var(--brand))',
                         }}
                     >
-                        <CalendarDays
-                            className={fullWidth ? 'h-4 w-4' : 'h-3.5 w-3.5'}
-                        />
+                        <CalendarDays className="h-3.5 w-3.5" />
                     </span>
                     <span className="min-w-0">
                         {showLabel && (
-                            <span className="t-muted block text-[10px] font-medium leading-none">
+                            <span className="t-muted block truncate text-[10px] font-medium leading-none">
                                 {label}
                             </span>
                         )}
                         <span
                             className={`t-strong block truncate font-bold ${
                                 showLabel ? 'mt-0.5' : ''
-                            } ${fullWidth ? 'text-sm' : 'text-xs sm:text-sm'}`}
+                            } text-xs`}
                         >
                             {shortDate(selected)}
                         </span>

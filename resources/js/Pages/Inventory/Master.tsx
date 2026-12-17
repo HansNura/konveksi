@@ -3,6 +3,7 @@ import CountUp from '@/Components/ui/CountUp';
 import EmptyState from '@/Components/ui/EmptyState';
 import Field from '@/Components/ui/Field';
 import FilterBar, {
+    FilterCheck,
     FilterReset,
     FilterSelect,
 } from '@/Components/ui/FilterBar';
@@ -823,16 +824,11 @@ export default function InventoryMaster({
                                 { value: '0', label: 'Nonaktif' },
                             ]}
                         />
-                        <label className="flex items-center gap-2 px-2 text-xs">
-                            <input
-                                type="checkbox"
-                                checked={variantOnly}
-                                onChange={(event) =>
-                                    setVariantOnly(event.target.checked)
-                                }
-                            />
-                            Hanya varian
-                        </label>
+                        <FilterCheck
+                            label="Hanya varian"
+                            checked={variantOnly}
+                            onChange={setVariantOnly}
+                        />
                     </FilterBar>
                 </FilterCard>
             </div>

@@ -1,7 +1,7 @@
 import CountUp from '@/Components/ui/CountUp';
 import EmptyState from '@/Components/ui/EmptyState';
 import Field from '@/Components/ui/Field';
-import FilterBar, { FilterReset } from '@/Components/ui/FilterBar';
+import FilterBar, { FilterCheck, FilterReset } from '@/Components/ui/FilterBar';
 import FilterCard, { type FilterChip } from '@/Components/ui/FilterCard';
 import FormDialog from '@/Components/ui/FormDialog';
 import FormErrorSummary from '@/Components/ui/FormErrorSummary';
@@ -373,7 +373,7 @@ export default function InventoryIndex({
                     emptyText="Menampilkan semua barang pada semua gudang."
                 >
                     <FilterBar
-                        columns={4}
+                        columns={3}
                         action={
                             <FilterReset
                                 onClick={resetStockFilters}
@@ -401,16 +401,11 @@ export default function InventoryIndex({
                             emptyMessage="Kategori tidak ditemukan"
                             options={categoryFilterOptions}
                         />
-                        <label className="flex items-center gap-2 px-2 text-xs">
-                            <input
-                                type="checkbox"
-                                checked={lowOnly}
-                                onChange={(event) =>
-                                    setLowOnly(event.target.checked)
-                                }
-                            />
-                            Hanya di bawah reorder
-                        </label>
+                        <FilterCheck
+                            label="Hanya di bawah reorder"
+                            checked={lowOnly}
+                            onChange={setLowOnly}
+                        />
                     </FilterBar>
                 </FilterCard>
 

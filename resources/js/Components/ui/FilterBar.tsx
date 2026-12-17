@@ -2,10 +2,11 @@ import SearchableSelect from '@/Components/ui/SearchableSelect';
 import type { ReactNode } from 'react';
 
 const columnClasses = {
-    2: 'lg:grid-cols-2',
-    3: 'lg:grid-cols-3',
-    4: 'lg:grid-cols-4',
-    5: 'lg:grid-cols-5',
+    1: 'grid-cols-1 sm:grid-cols-1',
+    2: 'grid-cols-1 sm:grid-cols-2',
+    3: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3',
+    4: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4',
+    5: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-5',
 } as const;
 
 export default function FilterBar({
@@ -20,7 +21,7 @@ export default function FilterBar({
     return (
         <div className="mb-3 flex flex-col gap-2">
             <div
-                className={`grid gap-2 sm:grid-cols-2 ${columnClasses[columns]}`}
+                className={`grid items-start gap-2 [&>*]:min-w-0 ${columnClasses[columns]}`}
             >
                 {children}
             </div>
@@ -73,6 +74,28 @@ export function FilterSelect({
                 </option>
             ))}
         </select>
+    );
+}
+
+export function FilterCheck({
+    label,
+    checked,
+    onChange,
+}: {
+    label: string;
+    checked: boolean;
+    onChange: (checked: boolean) => void;
+}) {
+    return (
+        <label className="pill flex min-h-[2.875rem] w-full cursor-pointer items-center gap-2.5 px-4 text-xs font-medium transition-colors hover:border-[var(--border-strong)] has-[:checked]:border-[var(--brand)] has-[:checked]:bg-[var(--brand-soft)] has-[:checked]:text-[var(--brand-dark)] sm:min-h-[2.6rem]">
+            <input
+                type="checkbox"
+                checked={checked}
+                onChange={(event) => onChange(event.target.checked)}
+                className="h-4 w-4 shrink-0 rounded accent-[var(--brand)]"
+            />
+            <span className="min-w-0 truncate">{label}</span>
+        </label>
     );
 }
 

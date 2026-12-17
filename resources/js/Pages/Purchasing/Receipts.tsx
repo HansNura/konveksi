@@ -2,7 +2,7 @@ import ConfirmDialog from '@/Components/ui/ConfirmDialog';
 import DatePicker from '@/Components/ui/DatePicker';
 import EmptyState from '@/Components/ui/EmptyState';
 import Field from '@/Components/ui/Field';
-import FilterBar, { FilterReset } from '@/Components/ui/FilterBar';
+import { FilterReset } from '@/Components/ui/FilterBar';
 import FilterCard, { type FilterChip } from '@/Components/ui/FilterCard';
 import FormDialog from '@/Components/ui/FormDialog';
 import FormErrorSummary from '@/Components/ui/FormErrorSummary';
@@ -410,21 +410,21 @@ export default function PurchasingReceipts({
                     chips={filterChips}
                     emptyText="Menampilkan semua PO siap terima dan riwayat penerimaan."
                 >
-                    <FilterBar
-                        columns={2}
-                        action={
+                    <div className="mb-3 flex flex-col gap-2">
+                        <div className="max-w-xs">
+                            <TableSearch
+                                value={query}
+                                onChange={setQuery}
+                                placeholder="Cari no. PO, GR, vendor, gudang…"
+                            />
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
                             <FilterReset
                                 onClick={resetFilters}
                                 activeCount={filterChips.length}
                             />
-                        }
-                    >
-                        <TableSearch
-                            value={query}
-                            onChange={setQuery}
-                            placeholder="Cari no. PO, GR, vendor, gudang…"
-                        />
-                    </FilterBar>
+                        </div>
+                    </div>
                 </FilterCard>
 
                 {canReceive ? (

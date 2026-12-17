@@ -4,6 +4,7 @@ import CountUp from '@/Components/ui/CountUp';
 import EmptyState from '@/Components/ui/EmptyState';
 import Field from '@/Components/ui/Field';
 import FilterBar, {
+    FilterCheck,
     FilterReset,
     FilterSelect,
 } from '@/Components/ui/FilterBar';
@@ -343,7 +344,7 @@ export default function AttendanceOvertime({
                 emptyText="Menampilkan semua usulan lembur pada periode ini."
             >
                 <FilterBar
-                    columns={4}
+                    columns={3}
                     action={
                         <FilterReset
                             onClick={resetFilters}
@@ -367,16 +368,11 @@ export default function AttendanceOvertime({
                             { value: 'REJECTED', label: 'Ditolak' },
                         ]}
                     />
-                    <label className="flex items-center gap-2 px-2 text-xs">
-                        <input
-                            type="checkbox"
-                            checked={overtimeOnly}
-                            onChange={(event) =>
-                                setOvertimeOnly(event.target.checked)
-                            }
-                        />
-                        Hanya yang ada jam lembur
-                    </label>
+                    <FilterCheck
+                        label="Hanya yang ada jam lembur"
+                        checked={overtimeOnly}
+                        onChange={setOvertimeOnly}
+                    />
                 </FilterBar>
             </FilterCard>
 

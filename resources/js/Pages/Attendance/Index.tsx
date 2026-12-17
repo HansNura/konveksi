@@ -4,6 +4,7 @@ import CountUp from '@/Components/ui/CountUp';
 import DatePicker from '@/Components/ui/DatePicker';
 import EmptyState from '@/Components/ui/EmptyState';
 import FilterBar, {
+    FilterCheck,
     FilterReset,
     FilterSelect,
 } from '@/Components/ui/FilterBar';
@@ -1035,16 +1036,11 @@ export default function AttendanceIndex({
                             label: division,
                         }))}
                     />
-                    <label className="flex items-center gap-2 px-2 text-xs">
-                        <input
-                            type="checkbox"
-                            checked={lateOnly}
-                            onChange={(event) =>
-                                setLateOnly(event.target.checked)
-                            }
-                        />
-                        Hanya yang telat
-                    </label>
+                    <FilterCheck
+                        label="Hanya yang telat"
+                        checked={lateOnly}
+                        onChange={setLateOnly}
+                    />
                 </FilterBar>
             </FilterCard>
 

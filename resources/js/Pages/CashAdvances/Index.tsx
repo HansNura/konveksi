@@ -5,6 +5,7 @@ import DatePicker from '@/Components/ui/DatePicker';
 import EmptyState from '@/Components/ui/EmptyState';
 import Field from '@/Components/ui/Field';
 import FilterBar, {
+    FilterCheck,
     FilterReset,
     FilterSelect,
 } from '@/Components/ui/FilterBar';
@@ -549,16 +550,11 @@ export default function CashAdvancesIndex({
                                 { value: 'LUNAS', label: 'Lunas' },
                             ]}
                         />
-                        <label className="flex items-center gap-2 px-2 text-xs">
-                            <input
-                                type="checkbox"
-                                checked={outstandingOnly}
-                                onChange={(event) =>
-                                    setOutstandingOnly(event.target.checked)
-                                }
-                            />
-                            Hanya yang masih bersisa
-                        </label>
+                        <FilterCheck
+                            label="Hanya yang masih bersisa"
+                            checked={outstandingOnly}
+                            onChange={setOutstandingOnly}
+                        />
                     </FilterBar>
                 </FilterCard>
 
