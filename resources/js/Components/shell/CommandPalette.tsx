@@ -6,7 +6,6 @@ import {
     Clock,
     FileSpreadsheet,
     History,
-    PackageCheck,
     RotateCcw,
     Search,
     SearchX,
@@ -63,7 +62,6 @@ const descriptions: Record<string, string> = {
     opname: 'Sesi stock opname dan koreksi selisih.',
     partners: 'Vendor pengadaan dan pelanggan.',
     purchasing: 'Purchase order, approval, dan penerimaan.',
-    production: 'SPK produksi dan progres jahit.',
     delivery: 'Surat jalan dan status pengiriman.',
     audit: 'Jejak audit aktivitas pengguna.',
     notifications: 'Pusat notifikasi dan pemberitahuan.',
@@ -174,16 +172,6 @@ export default function CommandPalette({
             icon: History,
             routeName: 'inventory.movements',
             tags: ['mutasi', 'ledger', 'stok', 'analitik'],
-        });
-
-        add('purchasing', {
-            key: 'action:purchasing-receipts',
-            title: 'Penerimaan Barang',
-            description: 'Terima PO dan catat lot, defect, serta harga aktual.',
-            category: 'aksi',
-            icon: PackageCheck,
-            routeName: 'purchasing.receipts',
-            tags: ['penerimaan', 'gr', 'po', 'gudang'],
         });
 
         add('attendance-import', {

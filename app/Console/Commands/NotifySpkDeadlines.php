@@ -6,6 +6,7 @@ use App\Models\Notification;
 use App\Models\SpkProduction;
 use App\Services\NotificationService;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Route;
 
 class NotifySpkDeadlines extends Command
 {
@@ -15,6 +16,10 @@ class NotifySpkDeadlines extends Command
 
     public function handle(NotificationService $notifications): int
     {
+        if (! Route::has('spk.show')) {
+            return self::SUCCESS;
+        }
+
         SpkProduction::whereNotNull('deadline_date')
             ->whereDate('deadline_date', '<=', now()->addDays(2)->toDateString())
             ->whereNotIn('status', ['CLOSED', 'CANCELLED'])

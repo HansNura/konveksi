@@ -9,4 +9,3 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::command('notifications:po-due')->dailyAt('08:00');
-Schedule::command('notifications:spk-deadline')->dailyAt('08:05');

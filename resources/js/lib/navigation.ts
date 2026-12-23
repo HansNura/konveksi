@@ -5,12 +5,10 @@ import {
     Building2,
     CalendarCheck,
     ClipboardCheck,
-    Clock,
     Contact,
     CreditCard,
     Handshake,
     LayoutGrid,
-    Scissors,
     Settings,
     ShieldCheck,
     ShoppingCart,
@@ -95,7 +93,7 @@ export function buildNavigation(roles: string[]): Navigation {
                     'attendance.index',
                     CalendarCheck,
                     'attendance.*',
-                    (r) => any(r, ['ADMIN', 'ADMIN_ABSENSI']),
+                    (r) => any(r, ['ADMIN', 'ADMIN_ABSENSI', 'MANDOR']),
                 ),
                 item(
                     'attendance-import',
@@ -104,15 +102,6 @@ export function buildNavigation(roles: string[]): Navigation {
                     Upload,
                     'attendance.import',
                     (r) => any(r, ['ADMIN', 'ADMIN_ABSENSI']),
-                    false,
-                ),
-                item(
-                    'overtime',
-                    'Lembur',
-                    'attendance.overtime.index',
-                    Clock,
-                    'attendance.overtime.*',
-                    (r) => any(r, ['ADMIN', 'ADMIN_ABSENSI', 'MANDOR']),
                     false,
                 ),
                 item(
@@ -133,15 +122,15 @@ export function buildNavigation(roles: string[]): Navigation {
                 item(
                     'employee-master',
                     'Master HR',
-                    'employees.master',
+                    'employees.master.divisions',
                     Contact,
-                    'employees.master',
+                    'employees.master.*',
                     (r) => any(r, ['ADMIN']),
                 ),
                 item(
                     'salary-levels',
                     'Jenjang & Gaji',
-                    'salary-levels.index',
+                    'salary-levels.levels',
                     BadgeDollarSign,
                     'salary-levels.*',
                     (r) => any(r, ['ADMIN', 'MANDOR', 'DIREKSI']),
@@ -206,9 +195,9 @@ export function buildNavigation(roles: string[]): Navigation {
                 item(
                     'inventory-master',
                     'Master Inventori',
-                    'inventory.master',
+                    'inventory.master.items',
                     Building2,
-                    'inventory.master',
+                    'inventory.master.*',
                     (r) => any(r, ['ADMIN', 'ADMIN_GUDANG']),
                 ),
                 item(
@@ -244,22 +233,6 @@ export function buildNavigation(roles: string[]): Navigation {
                     'purchasing.*',
                     (r) =>
                         any(r, ['ADMIN', 'ADMIN_GUDANG', 'GUDANG', 'DIREKSI']),
-                ),
-            ],
-        },
-        {
-            key: 'produksi',
-            label: 'Produksi',
-            icon: Scissors,
-            items: [
-                item(
-                    'production',
-                    'SPK Produksi',
-                    'spk.index',
-                    Scissors,
-                    'spk.*',
-                    (r) =>
-                        any(r, ['ADMIN', 'ADMIN_GUDANG', 'GUDANG', 'MANDOR']),
                 ),
             ],
         },

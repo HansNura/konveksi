@@ -22,7 +22,6 @@ use App\Http\Controllers\PurchaseOrderController;
 use App\Http\Controllers\ReportExportController;
 use App\Http\Controllers\SalaryLevelController;
 use App\Http\Controllers\SettingController;
-use App\Http\Controllers\SpkController;
 use App\Http\Controllers\StockOpnameController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\VoidController;
@@ -42,6 +41,12 @@ Route::middleware(['auth', 'force.password', 'session.timeout'])->group(function
     Route::get('/salary-levels', [SalaryLevelController::class, 'index'])
         ->middleware('role:ADMIN|DIREKSI|MANDOR')
         ->name('salary-levels.index');
+    Route::get('/salary-levels/levels', [SalaryLevelController::class, 'levels'])
+        ->middleware('role:ADMIN|DIREKSI|MANDOR')
+        ->name('salary-levels.levels');
+    Route::get('/salary-levels/allowances', [SalaryLevelController::class, 'allowances'])
+        ->middleware('role:ADMIN|DIREKSI|MANDOR')
+        ->name('salary-levels.allowances');
 
     Route::get('/piece-rates', [PieceRateController::class, 'index'])
         ->middleware('role:ADMIN|MANDOR|DIREKSI')
@@ -55,9 +60,15 @@ Route::middleware(['auth', 'force.password', 'session.timeout'])->group(function
             ->middleware('idempotent')->name('users.store');
         Route::post('/users/{user}/reset-password', [UserController::class, 'resetPassword'])
             ->middleware('idempotent')->name('users.reset-password');
+        Route::post('/users/{user}/activate', [UserController::class, 'activate'])
+            ->middleware('idempotent')->name('users.activate');
         Route::resource('employees', EmployeeController::class)->only(['store', 'update', 'destroy']);
         Route::post('/employees/{employee}/restore', [EmployeeController::class, 'restore'])->name('employees.restore');
         Route::get('/employees/master', [EmployeeMasterController::class, 'index'])->name('employees.master');
+        Route::get('/employees/divisions', [EmployeeMasterController::class, 'divisions'])->name('employees.master.divisions');
+        Route::get('/employees/job-roles', [EmployeeMasterController::class, 'jobRoles'])->name('employees.master.job-roles');
+        Route::get('/employees/work-schedules', [EmployeeMasterController::class, 'workSchedules'])->name('employees.master.work-schedules');
+        Route::get('/employees/work-calendars', [EmployeeMasterController::class, 'workCalendars'])->name('employees.master.work-calendars');
         Route::post('/employees/master/divisions', [EmployeeMasterController::class, 'storeDivision'])->name('employees.master.divisions.store');
         Route::put('/employees/master/divisions/{division}', [EmployeeMasterController::class, 'updateDivision'])->name('employees.master.divisions.update');
         Route::delete('/employees/master/divisions/{division}', [EmployeeMasterController::class, 'destroyDivision'])->name('employees.master.divisions.destroy');
@@ -72,28 +83,43 @@ Route::middleware(['auth', 'force.password', 'session.timeout'])->group(function
         Route::delete('/employees/master/work-calendars/{workCalendar}', [EmployeeMasterController::class, 'destroyWorkCalendar'])->name('employees.master.work-calendars.destroy');
         Route::post('/salary-levels', [SalaryLevelController::class, 'store'])->name('salary-levels.store');
         Route::put('/salary-levels/{salaryLevel}', [SalaryLevelController::class, 'update'])->name('salary-levels.update');
+        Route::put('/salary-levels/{salaryLevel}/details', [SalaryLevelController::class, 'updateDetails'])->name('salary-levels.details.update');
+        Route::delete('/salary-levels/{salaryLevel}', [SalaryLevelController::class, 'destroy'])->name('salary-levels.destroy');
         Route::post('/salary-levels/rates', [SalaryLevelController::class, 'storeRate'])->name('salary-levels.rates');
+        Route::put('/salary-levels/rates/{rate}', [SalaryLevelController::class, 'updateRate'])->name('salary-levels.rates.update');
+        Route::delete('/salary-levels/divisions/{division}/rates', [SalaryLevelController::class, 'destroyRates'])->name('salary-levels.rates.destroy');
 
         Route::post('/payroll/generate', [PayrollController::class, 'generate'])->name('payroll.generate');
         Route::post('/payroll/{payroll}/items/{item}/adjust', [PayrollController::class, 'adjustItem'])->name('payroll.items.adjust');
         Route::post('/payroll/{payroll}/submit', [PayrollController::class, 'submit'])->name('payroll.submit');
-        Route::get('/payroll/config', [PayrollConfigController::class, 'index'])->name('payroll.config');
+        Route::get('/payroll/config', [PayrollConfigController::class, 'parameters'])->name('payroll.config');
+        Route::get('/payroll/config/penalties', [PayrollConfigController::class, 'penalties'])->name('payroll.config.penalties');
         Route::post('/payroll/config', [PayrollConfigController::class, 'storeConfig'])->name('payroll.config.store');
+        Route::put('/payroll/config/{payrollConfig}', [PayrollConfigController::class, 'updateConfig'])->name('payroll.config.update');
+        Route::delete('/payroll/config/{payrollConfig}', [PayrollConfigController::class, 'destroyConfig'])->name('payroll.config.destroy');
         Route::post('/payroll/config/penalty', [PayrollConfigController::class, 'storePenalty'])->name('payroll.config.penalty');
+        Route::put('/payroll/config/penalties/{penaltyRule}', [PayrollConfigController::class, 'updatePenalty'])->name('payroll.config.penalties.update');
+        Route::delete('/payroll/config/penalties/{penaltyRule}', [PayrollConfigController::class, 'destroyPenalty'])->name('payroll.config.penalties.destroy');
 
         Route::get('/cash-advances', [CashAdvanceController::class, 'index'])->name('cash-advances.index');
+        Route::get('/cash-advances/statements-all', [PdfController::class, 'cashAdvanceStatementsAll'])->name('cash-advances.statements.all');
+        Route::get('/cash-advances/{cashAdvance}/statement', [PdfController::class, 'cashAdvanceStatement'])->name('cash-advances.statement');
         Route::post('/cash-advances', [CashAdvanceController::class, 'store'])->middleware('idempotent')->name('cash-advances.store');
-        Route::put('/cash-advances/{cashAdvance}', [CashAdvanceController::class, 'update'])->name('cash-advances.update');
-        Route::post('/cash-advances/{cashAdvance}/cancel', [CashAdvanceController::class, 'cancel'])->name('cash-advances.cancel');
+        Route::post('/cash-advances/{cashAdvance}/adjustments', [CashAdvanceController::class, 'adjust'])->middleware('idempotent')->name('cash-advances.adjust');
+        Route::patch('/cash-advances/{cashAdvance}/installment', [CashAdvanceController::class, 'changeInstallment'])->middleware('idempotent')->name('cash-advances.installment');
+        Route::post('/cash-advances/{cashAdvance}/payments', [CashAdvanceController::class, 'recordPayment'])->middleware('idempotent')->name('cash-advances.payments.store');
+        Route::post('/cash-advances/{cashAdvance}/cancel', [CashAdvanceController::class, 'cancel'])->middleware('idempotent')->name('cash-advances.cancel');
 
         Route::post('/piece-rates', [PieceRateController::class, 'store'])->middleware('idempotent')->name('piece-rates.store');
         Route::put('/piece-rates/{pieceRate}', [PieceRateController::class, 'update'])->name('piece-rates.update');
+        Route::delete('/piece-rates/{pieceRate}', [PieceRateController::class, 'destroy'])->name('piece-rates.destroy');
     });
 
     Route::middleware('role:ADMIN|DIREKSI')->group(function () {
         Route::get('/payroll', [PayrollController::class, 'index'])->name('payroll.index');
         Route::get('/payroll/{payroll}', [PayrollController::class, 'show'])->name('payroll.show');
         Route::get('/payroll/{payroll}/slip/{item}', [PdfController::class, 'payslip'])->middleware('signed')->name('payroll.slip');
+        Route::get('/payroll/{payroll}/slips-all', [PdfController::class, 'payrollSlipsAll'])->name('payroll.slips.all');
         Route::get('/payroll/{payroll}/export', [ReportExportController::class, 'payroll'])->name('payroll.export');
         Route::get('/payroll/{payroll}/export-xlsx', [ReportExportController::class, 'payrollXlsx'])->name('payroll.export.xlsx');
         Route::get('/payroll/{payroll}/slips-zip', [PdfController::class, 'payrollBulk'])->name('payroll.slips.zip');
@@ -110,17 +136,11 @@ Route::middleware(['auth', 'force.password', 'session.timeout'])->group(function
             ->middleware(['password.confirm', 'idempotent'])->name('payroll.reject');
     });
 
-    Route::get('/attendance/overtime', [AttendanceController::class, 'overtimeIndex'])
-        ->middleware('role:ADMIN|ADMIN_ABSENSI|MANDOR')->name('attendance.overtime.index');
-
-    Route::post('/attendance/{attendanceLog}/overtime', [AttendanceController::class, 'proposeOvertime'])
-        ->middleware('role:MANDOR')->name('attendance.overtime.propose');
+    Route::get('/attendance', [AttendanceController::class, 'index'])
+        ->middleware('role:ADMIN|ADMIN_ABSENSI|MANDOR')->name('attendance.index');
 
     Route::middleware('role:ADMIN|ADMIN_ABSENSI')->group(function () {
-        Route::get('/attendance', [AttendanceController::class, 'index'])->name('attendance.index');
         Route::post('/attendance', [AttendanceController::class, 'store'])->name('attendance.store');
-        Route::post('/attendance/{attendanceLog}/overtime/approve', [AttendanceController::class, 'approveOvertime'])
-            ->name('attendance.overtime.approve');
         Route::delete('/attendance/{attendanceLog}', [AttendanceController::class, 'destroy'])->name('attendance.destroy');
         Route::get('/attendance/import', [AttendanceImportController::class, 'index'])->name('attendance.import');
         Route::post('/attendance/import/preview', [AttendanceImportController::class, 'preview'])->name('attendance.import.preview');
@@ -138,25 +158,44 @@ Route::middleware(['auth', 'force.password', 'session.timeout'])->group(function
 
     Route::middleware('role:ADMIN|ADMIN_GUDANG|GUDANG|DIREKSI')->group(function () {
         Route::get('/inventory', [InventoryController::class, 'index'])->name('inventory.index');
+        Route::get('/inventory/gudang/{warehouse:public_token}', [InventoryController::class, 'warehouseStock'])->name('inventory.warehouses.stock');
         Route::get('/inventory/mutasi', [InventoryController::class, 'movements'])->name('inventory.movements');
+        Route::get('/inventory/mutasi/pdf', [PdfController::class, 'inventoryMovements'])->name('inventory.movements.pdf');
         Route::get('/inventory/transfer', [InventoryController::class, 'transfers'])->name('inventory.transfers');
+        Route::get('/inventory/transfer/pdf', [PdfController::class, 'inventoryTransfers'])->name('inventory.transfers.pdf');
         Route::get('/inventory/export', [ReportExportController::class, 'ledger'])->name('inventory.export');
+    });
+
+    Route::middleware('role:ADMIN|ADMIN_GUDANG|DIREKSI')->group(function () {
+        Route::post('/inventory/gudang/{warehouse:public_token}/koreksi', [InventoryController::class, 'correctWarehouseStock'])->name('inventory.warehouses.correct');
     });
 
     Route::middleware('role:ADMIN|ADMIN_GUDANG')->group(function () {
         Route::post('/inventory/items', [InventoryController::class, 'storeItem'])->name('inventory.items.store');
-        Route::get('/inventory/master', [InventoryController::class, 'masterIndex'])->name('inventory.master');
+        Route::redirect('/inventory/master', '/inventory/master/barang')->name('inventory.master');
+        Route::get('/inventory/master/barang', [InventoryController::class, 'catalog'])->name('inventory.master.items');
+        Route::get('/inventory/master/barang/{group}', [InventoryController::class, 'categoryItems'])
+            ->whereIn('group', ['bahan-baku', 'barang-jadi'])
+            ->name('inventory.master.items.group');
+        Route::get('/inventory/master/barang/{group}/{item:public_token}', [InventoryController::class, 'itemShow'])
+            ->whereIn('group', ['bahan-baku', 'barang-jadi'])
+            ->name('inventory.master.items.show');
+        Route::get('/inventory/master/kategori', [InventoryController::class, 'masterCategories'])->name('inventory.master.categories');
+        Route::get('/inventory/master/gudang', [InventoryController::class, 'masterWarehouses'])->name('inventory.master.warehouses');
         Route::post('/inventory/categories', [InventoryController::class, 'storeCategory'])->name('inventory.categories.store');
         Route::put('/inventory/categories/{category}', [InventoryController::class, 'updateCategory'])->name('inventory.categories.update');
         Route::delete('/inventory/categories/{category}', [InventoryController::class, 'destroyCategory'])->name('inventory.categories.destroy');
         Route::post('/inventory/warehouses', [InventoryController::class, 'storeWarehouse'])->name('inventory.warehouses.store');
         Route::put('/inventory/warehouses/{warehouse}', [InventoryController::class, 'updateWarehouse'])->name('inventory.warehouses.update');
         Route::delete('/inventory/warehouses/{warehouse}', [InventoryController::class, 'destroyWarehouse'])->name('inventory.warehouses.destroy');
-        Route::post('/inventory/items/{item}/units', [InventoryController::class, 'storeUnit'])->name('inventory.items.units.store');
-        Route::put('/inventory/items/{item}/units/{unit}', [InventoryController::class, 'updateUnit'])->name('inventory.items.units.update');
-        Route::delete('/inventory/items/{item}/units/{unit}', [InventoryController::class, 'destroyUnit'])->name('inventory.items.units.destroy');
         Route::put('/inventory/items/{item}', [InventoryController::class, 'updateItem'])->name('inventory.items.update');
         Route::delete('/inventory/items/{item}', [InventoryController::class, 'destroyItem'])->name('inventory.items.destroy');
+        Route::post('/inventory/items/{item}/variants', [InventoryController::class, 'storeVariant'])->name('inventory.items.variants.store');
+        Route::put('/inventory/items/{item}/variants/{variant}', [InventoryController::class, 'updateVariant'])->name('inventory.items.variants.update');
+        Route::delete('/inventory/items/{item}/variants/{variant}', [InventoryController::class, 'destroyVariant'])->name('inventory.items.variants.destroy');
+        Route::post('/inventory/items/{item}/materials', [InventoryController::class, 'storeMaterial'])->name('inventory.items.materials.store');
+        Route::put('/inventory/materials/{material}', [InventoryController::class, 'updateMaterial'])->name('inventory.materials.update');
+        Route::delete('/inventory/materials/{material}', [InventoryController::class, 'destroyMaterial'])->name('inventory.materials.destroy');
         Route::post('/inventory/transfer', [InventoryController::class, 'transfer'])
             ->middleware('idempotent')->name('inventory.transfer');
     });
@@ -185,37 +224,10 @@ Route::middleware(['auth', 'force.password', 'session.timeout'])->group(function
         Route::get('/partners', [PartnerController::class, 'index'])->name('partners.index');
         Route::post('/partners/vendors', [PartnerController::class, 'storeVendor'])->name('partners.vendors.store');
         Route::put('/partners/vendors/{vendor}', [PartnerController::class, 'updateVendor'])->name('partners.vendors.update');
+        Route::delete('/partners/vendors/{vendor}', [PartnerController::class, 'destroyVendor'])->name('partners.vendors.destroy');
         Route::post('/partners/customers', [PartnerController::class, 'storeCustomer'])->name('partners.customers.store');
         Route::put('/partners/customers/{customer}', [PartnerController::class, 'updateCustomer'])->name('partners.customers.update');
-    });
-
-    Route::middleware('role:ADMIN|ADMIN_GUDANG|GUDANG|MANDOR|DIREKSI')->group(function () {
-        Route::get('/spk', [SpkController::class, 'index'])->name('spk.index');
-        Route::get('/spk/{spk}', [SpkController::class, 'show'])->name('spk.show');
-        Route::get('/spk/{spk}/pdf', [PdfController::class, 'spk'])->middleware('signed')->name('spk.pdf');
-    });
-
-    Route::middleware('role:ADMIN')->group(function () {
-        Route::post('/spk', [SpkController::class, 'store'])
-            ->middleware('idempotent')->name('spk.store');
-        Route::put('/spk/{spk}', [SpkController::class, 'update'])->name('spk.update');
-        Route::post('/spk/{spk}/close', [SpkController::class, 'close'])->name('spk.close');
-        Route::post('/spk/{spk}/release', [SpkController::class, 'release'])->name('spk.release');
-    });
-
-    Route::post('/spk/{spk}/cancel', [SpkController::class, 'cancel'])
-        ->middleware('role:ADMIN|ADMIN_GUDANG')->name('spk.cancel');
-
-    Route::middleware('role:ADMIN|ADMIN_GUDANG|GUDANG')->group(function () {
-        Route::post('/spk/{spk}/material', [SpkController::class, 'issueMaterial'])->name('spk.material');
-    });
-
-    Route::middleware('role:GUDANG|MANDOR')->group(function () {
-        Route::post('/spk/{spk}/output', [SpkController::class, 'recordOutput'])->name('spk.output');
-    });
-
-    Route::middleware('role:ADMIN_GUDANG|GUDANG|MANDOR')->group(function () {
-        Route::post('/spk/{spk}/return', [SpkController::class, 'returnMaterial'])->name('spk.return');
+        Route::delete('/partners/customers/{customer}', [PartnerController::class, 'destroyCustomer'])->name('partners.customers.destroy');
     });
 
     Route::middleware('role:ADMIN|ADMIN_GUDANG|GUDANG|DIREKSI')->group(function () {
