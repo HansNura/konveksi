@@ -72,7 +72,8 @@
 ├── PIECE_RATE_RATES             (Tarif borongan per operasi × model × ukuran)
 ├── ATTENDANCE_LOGS              (Rekap kehadiran harian: scan, status, poin, lembur, absen)
 ├── UNMAPPED_ATTENDANCE_LOGS     (Scan dari PIN yang belum terpetakan)
-├── CASH_ADVANCES                (Ledger kasbon: plafon, metode cicil/lunas, saldo)
+├── CASH_ADVANCES                (Header kasbon: plafon, metode cicil/lunas/manual, saldo cache)
+├── CASH_ADVANCE_MUTATIONS       (Buku mutasi append-only: koreksi, pembayaran, potongan payroll)
 ├── PAYROLLS                     (Header draf gaji + status otorisasi Direksi)
 └── PAYROLL_ITEMS                (Rincian upah, tunjangan, denda, kasbon, piece-rate)
 
@@ -205,6 +206,7 @@ erDiagram
     EMPLOYEES ||--o{ ATTENDANCE_LOGS : "rekap harian"
     EMPLOYEES ||--o{ PAYROLL_ITEMS : "menerima upah"
     EMPLOYEES ||--o{ CASH_ADVANCES : "mengajukan kasbon"
+    CASH_ADVANCES ||--o{ CASH_ADVANCE_MUTATIONS : "buku mutasi"
     PAYROLLS ||--o{ PAYROLL_ITEMS : "merinci"
     PIECE_RATE_RATES ||--o{ PAYROLL_ITEMS : "menghasilkan upah"
 
@@ -1084,8 +1086,8 @@ agar dapat diubah/ditambah dengan riwayat.
 | `principal_amount` | NUMERIC(15,2) | NO | Pokok pinjaman |
 | `installment_amount` | NUMERIC(15,2) | NO | Cicilan per periode payroll |
 | `outstanding_balance` | NUMERIC(15,2) | NO | Sisa saldo berjalan |
-| `payment_method` | VARCHAR(10) | NO | `CICIL` atau `LUNAS` |
-| `status` | VARCHAR(20) | NO | `ACTIVE`, `PAID`, `WRITTEN_OFF` |
+| `payment_method` | VARCHAR(10) | NO | `CICIL`, `LUNAS`, atau `MANUAL` (di luar payroll) |
+| `status` | VARCHAR(20) | NO | `ACTIVE`, `PAID`, `CANCELLED` |
 | `started_at` | DATE | NO | Tanggal mulai cicilan |
 | `settled_at` | DATE | YES | Tanggal lunas |
 | `note` | TEXT | YES | Alasan pinjaman |
@@ -1097,6 +1099,31 @@ agar dapat diubah/ditambah dengan riwayat.
 > **Baru di v1.1** — menutup review PM A4. Gaji minus **tidak lagi dilarang**; sisa minus dicatat
 > sebagai `carry_forward_debt` pada `payroll_items` dan dibawa ke periode berikutnya, konsisten
 > dengan PRD US-PAY-05.
+
+#### 16a. Tabel `cash_advance_mutations`
+
+Buku besar mutasi kasbon bersifat **append-only** (trigger PostgreSQL menolak UPDATE/DELETE).
+Koreksi, pembayaran di luar payroll, potongan payroll, dan pembatalan tidak menimpa baris lama;
+`cash_advances.principal_amount` / `outstanding_balance` adalah cache yang diperbarui dalam transaksi
+yang sama. `SUM(amount)` mutasi = `outstanding_balance`.
+
+| Kolom | Tipe | Null | Keterangan |
+| :--- | :--- | :---: | :--- |
+| `id` | BIGSERIAL | NO | Primary Key |
+| `cash_advance_id` | BIGINT | NO | FK `cash_advances(id)` ON DELETE RESTRICT |
+| `type` | VARCHAR(30) | NO | `INITIAL`, `PRINCIPAL_ADD`, `PRINCIPAL_SUB`, `PAYMENT`, `PAYROLL_DEDUCTION`, `INSTALLMENT_CHANGE`, `CANCEL`, `BACKFILL` |
+| `amount` | NUMERIC(15,2) | NO | Signed: `+` menambah kewajiban, `−` mengurangi; `0` untuk ubah cicilan |
+| `principal_after` | NUMERIC(15,2) | NO | Snapshot pokok setelah mutasi |
+| `outstanding_after` | NUMERIC(15,2) | NO | Snapshot sisa setelah mutasi |
+| `installment_before` / `installment_after` | NUMERIC(15,2) | YES | Jejak perubahan cicilan |
+| `payment_channel` | VARCHAR(20) | YES | `CASH` / `TRANSFER` untuk `PAYMENT` |
+| `occurred_at` | DATE | NO | Tanggal kejadian |
+| `payroll_id` / `payroll_item_id` | BIGINT | YES | Tautan untuk `PAYROLL_DEDUCTION` |
+| `note` | TEXT | YES | Wajib untuk koreksi & pembatalan (validasi aplikasi) |
+| `created_by` | BIGINT | YES | FK `users(id)` |
+| `created_at` | TIMESTAMP | NO | Waktu input |
+
+**Indexes:** `idx_ca_mut_advance` (`cash_advance_id`, `occurred_at`), `idx_ca_mut_type` (`type`).
 
 #### 17. Tabel `payrolls`
 
@@ -2312,6 +2339,26 @@ CREATE TABLE cash_advances (
     CONSTRAINT chk_cash_advance_positive CHECK (principal_amount > 0 AND installment_amount > 0)
 );
 CREATE INDEX idx_cash_advance_emp ON cash_advances(employee_id, status);
+
+CREATE TABLE cash_advance_mutations (
+    id                  BIGSERIAL PRIMARY KEY,
+    cash_advance_id     BIGINT        NOT NULL REFERENCES cash_advances(id) ON DELETE RESTRICT,
+    type                VARCHAR(30)   NOT NULL,
+    amount              NUMERIC(15,2) NOT NULL DEFAULT 0,
+    principal_after     NUMERIC(15,2) NOT NULL DEFAULT 0,
+    outstanding_after   NUMERIC(15,2) NOT NULL DEFAULT 0,
+    installment_before  NUMERIC(15,2) NULL,
+    installment_after   NUMERIC(15,2) NULL,
+    payment_channel     VARCHAR(20)   NULL,
+    occurred_at         DATE          NOT NULL,
+    payroll_id          BIGINT        NULL REFERENCES payrolls(id) ON DELETE SET NULL,
+    payroll_item_id     BIGINT        NULL REFERENCES payroll_items(id) ON DELETE SET NULL,
+    note                TEXT          NULL,
+    created_by          BIGINT        NULL REFERENCES users(id) ON DELETE SET NULL,
+    created_at          TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX idx_ca_mut_advance ON cash_advance_mutations(cash_advance_id, occurred_at);
+CREATE INDEX idx_ca_mut_type    ON cash_advance_mutations(type);
 
 CREATE TABLE payrolls (
     id                      BIGSERIAL PRIMARY KEY,
