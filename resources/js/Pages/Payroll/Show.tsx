@@ -1,34 +1,37 @@
+import ActionMenu from '@/Components/ui/ActionMenu';
 import ChartBars from '@/Components/ui/ChartBars';
+import ChartCard from '@/Components/ui/ChartCard';
 import ConfirmDialog from '@/Components/ui/ConfirmDialog';
 import CountUp from '@/Components/ui/CountUp';
 import EmptyState from '@/Components/ui/EmptyState';
 import Field from '@/Components/ui/Field';
-import FilterBar, {
-    FilterCheck,
-    FilterReset,
-    FilterSelect,
-} from '@/Components/ui/FilterBar';
+import { FilterCheck, FilterSelect } from '@/Components/ui/FilterBar';
 import FilterCard, { type FilterChip } from '@/Components/ui/FilterCard';
 import FormDialog from '@/Components/ui/FormDialog';
 import FormErrorSummary from '@/Components/ui/FormErrorSummary';
 import FormGuide from '@/Components/ui/FormGuide';
 import FormSection from '@/Components/ui/FormSection';
+import KpiGrid from '@/Components/ui/KpiGrid';
 import PageHeader from '@/Components/ui/PageHeader';
+import PdfPreviewDialog from '@/Components/ui/PdfPreviewDialog';
 import StatCard from '@/Components/ui/StatCard';
+import TableCard from '@/Components/ui/TableCard';
 import TablePagination from '@/Components/ui/TablePagination';
 import TableSearch, { useDebouncedValue } from '@/Components/ui/TableSearch';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { compactRupiah, percent, rupiah, shortDate } from '@/lib/format';
 import { payrollStatus } from '@/lib/payrollStatus';
 import { usePagination } from '@/lib/usePagination';
-import { Head, router, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
 import {
+    ArrowLeft,
     Check,
     Clock,
     Coins,
     Download,
-    FileArchive,
+    Eye,
     FileText,
+    Pencil,
     Send,
     TrendingDown,
     TrendingUp,
@@ -37,32 +40,16 @@ import {
     X,
 } from 'lucide-react';
 import { FormEvent, useMemo, useState } from 'react';
+import PayrollItemDetailDrawer, {
+    type PayrollItemDetail,
+    type PayrollRates,
+} from './Partials/PayrollItemDetailDrawer';
 
-type Item = {
-    id: number;
-    employee: string;
-    nip: string;
-    division?: string;
-    salary_level: string;
-    attendance_days: number;
-    base_salary: number;
-    daily_allowance: number;
-    overtime_amount: number;
-    position_allowance: number;
-    piece_rate_amount: number;
-    absence_deduction: number;
-    penalty_deduction: number;
-    cash_advance_deduction: number;
-    adjustment_amount: number;
-    adjustment_note?: string | null;
-    net_salary: number;
-    take_home_pay: number;
-    carry_forward_debt: number;
-    slip_url: string;
-};
+type Item = PayrollItemDetail;
 
 type Payroll = {
     id: number;
+    public_token: string;
     number: string;
     period_start: string;
     period_end: string;
@@ -71,6 +58,7 @@ type Payroll = {
     deduction: number;
     net: number;
     rejection_notes?: string | null;
+    rates: PayrollRates;
     items: Item[];
 };
 
@@ -125,6 +113,17 @@ export default function PayrollShow({
     const [levelFilter, setLevelFilter] = useState('');
     const [negativeOnly, setNegativeOnly] = useState(false);
     const [carryOnly, setCarryOnly] = useState(false);
+    const [detailItem, setDetailItem] = useState<Item | null>(null);
+    const [slipPreview, setSlipPreview] = useState<{
+        previewUrl: string;
+        downloadUrl: string;
+        title: string;
+        subtitle: string;
+        downloadLabel: string;
+        loadingMessage: string;
+        downloadingMessage: string;
+    } | null>(null);
+    const [openRowId, setOpenRowId] = useState<number | null>(null);
 
     const divisions = useMemo(
         () =>
@@ -201,8 +200,7 @@ export default function PayrollShow({
             },
         ],
     }));
-    const activeFilters = [
-        query.trim(),
+    const activeAdvancedFilters = [
         divisionFilter,
         levelFilter,
         negativeOnly ? 'negative' : '',
@@ -215,6 +213,7 @@ export default function PayrollShow({
         filterChips.push({
             key: 'query',
             label: `Cari: “${query.trim()}”`,
+            tone: 'neutral',
             onClear: () => setQuery(''),
         });
     }
@@ -222,6 +221,7 @@ export default function PayrollShow({
         filterChips.push({
             key: 'division',
             label: `Divisi: ${divisionFilter}`,
+            tone: 'violet',
             onClear: () => setDivisionFilter(''),
         });
     }
@@ -229,6 +229,7 @@ export default function PayrollShow({
         filterChips.push({
             key: 'level',
             label: `Grade: ${levelFilter}`,
+            tone: 'info',
             onClear: () => setLevelFilter(''),
         });
     }
@@ -236,6 +237,7 @@ export default function PayrollShow({
         filterChips.push({
             key: 'negative-only',
             label: 'Gaji minus',
+            tone: 'brand',
             onClear: () => setNegativeOnly(false),
         });
     }
@@ -243,9 +245,17 @@ export default function PayrollShow({
         filterChips.push({
             key: 'carry-only',
             label: 'Hutang bawa',
+            tone: 'info',
             onClear: () => setCarryOnly(false),
         });
     }
+
+    const resetAdvancedFilters = () => {
+        setDivisionFilter('');
+        setLevelFilter('');
+        setNegativeOnly(false);
+        setCarryOnly(false);
+    };
 
     const resetFilters = () => {
         setQuery('');
@@ -264,7 +274,7 @@ export default function PayrollShow({
     const submit = () => {
         setProcessing('submit');
         router.post(
-            route('payroll.submit', payroll.id),
+            route('payroll.submit', payroll.public_token),
             {},
             {
                 onSuccess: () => setConfirmAction(null),
@@ -276,7 +286,7 @@ export default function PayrollShow({
     const approve = () => {
         setProcessing('approve');
         router.post(
-            route('payroll.approve', payroll.id),
+            route('payroll.approve', payroll.public_token),
             {},
             {
                 onSuccess: () => setConfirmAction(null),
@@ -288,7 +298,7 @@ export default function PayrollShow({
     const markPaid = () => {
         setProcessing('paid');
         router.post(
-            route('payroll.paid', payroll.id),
+            route('payroll.paid', payroll.public_token),
             { payment_proof: proof },
             {
                 forceFormData: true,
@@ -322,7 +332,7 @@ export default function PayrollShow({
         }
 
         setRejectError(null);
-        rejectForm.post(route('payroll.reject', payroll.id), {
+        rejectForm.post(route('payroll.reject', payroll.public_token), {
             preserveScroll: true,
             onSuccess: () => {
                 setRejecting(false);
@@ -332,6 +342,7 @@ export default function PayrollShow({
     };
 
     const openAdjust = (item: Item) => {
+        setDetailItem(null);
         setAdjustError(null);
         setAdjustingItem(item);
         adjustForm.setData({
@@ -339,6 +350,42 @@ export default function PayrollShow({
             adjustment_note: item.adjustment_note ?? '',
         });
     };
+
+    const openSlipPreview = (item: Item) => {
+        setSlipPreview({
+            previewUrl: item.slip_preview_url || item.slip_url,
+            downloadUrl: item.slip_url,
+            title: 'Preview Slip Gaji',
+            subtitle: `${item.employee} · ${item.nip} · ${payroll.number}`,
+            downloadLabel: 'Download Slip PDF',
+            loadingMessage: 'Menyiapkan slip gaji pegawai…',
+            downloadingMessage: `Sedang mengunduh slip gaji ${item.employee}…`,
+        });
+    };
+
+    const openAllSlipsPreview = () => {
+        setSlipPreview({
+            previewUrl: route('payroll.slips.all', {
+                payroll: payroll.public_token,
+                preview: 1,
+            }),
+            downloadUrl: route('payroll.slips.all', payroll.public_token),
+            title: 'Preview Semua Slip Gaji',
+            subtitle: `${payroll.number} · ${payroll.items.length} pegawai`,
+            downloadLabel: 'Download Semua Slip',
+            loadingMessage: `Menyusun ${payroll.items.length} slip pegawai…`,
+            downloadingMessage: `Sedang menyusun & mengunduh ${payroll.items.length} slip pegawai…`,
+        });
+    };
+
+    const isRowSelected = (id: number) =>
+        detailItem?.id === id || openRowId === id;
+    const menuOpenChange = (id: number) => (open: boolean) =>
+        setOpenRowId((current) => {
+            if (open) return id;
+
+            return current === id ? null : current;
+        });
 
     const closeAdjust = () => {
         if (adjustForm.processing) return;
@@ -375,7 +422,7 @@ export default function PayrollShow({
 
         setAdjustError(null);
         adjustForm.post(
-            route('payroll.items.adjust', [payroll.id, adjustingItem.id]),
+            route('payroll.items.adjust', [payroll.public_token, adjustingItem.id]),
             {
                 preserveScroll: true,
                 onSuccess: () => {
@@ -427,28 +474,36 @@ export default function PayrollShow({
                 ]}
                 actions={
                     <>
+                        <Link
+                            href={route('payroll.index')}
+                            className="btn btn-soft btn-sm"
+                        >
+                            <ArrowLeft className="h-3.5 w-3.5" />
+                            Kembali
+                        </Link>
                         <a
-                            href={route('payroll.export', payroll.id)}
+                            href={route('payroll.export', payroll.public_token)}
                             className="btn btn-soft btn-sm"
                         >
                             <Download className="h-3.5 w-3.5" />
                             CSV
                         </a>
                         <a
-                            href={route('payroll.export.xlsx', payroll.id)}
+                            href={route('payroll.export.xlsx', payroll.public_token)}
                             className="btn btn-soft btn-sm"
                         >
                             <Download className="h-3.5 w-3.5" />
                             XLSX
                         </a>
                         {canSeeSlips && (
-                            <a
-                                href={route('payroll.slips.zip', payroll.id)}
+                            <button
+                                type="button"
                                 className="btn btn-soft btn-sm"
+                                onClick={openAllSlipsPreview}
                             >
-                                <FileArchive className="h-3.5 w-3.5" />
-                                Slip ZIP
-                            </a>
+                                <FileText className="h-3.5 w-3.5" />
+                                Preview Semua Slip
+                            </button>
                         )}
                         {payroll.status === 'DRAFT' && (
                             <button
@@ -518,7 +573,7 @@ export default function PayrollShow({
 
             {payroll.rejection_notes && (
                 <div
-                    className="subcard p-4 text-xs"
+                    className="card mt-4 p-4 text-xs"
                     style={{ color: 'var(--bad)' }}
                     role="alert"
                 >
@@ -528,7 +583,7 @@ export default function PayrollShow({
             )}
 
             {variance.previous_number && (
-                <div className="subcard p-4">
+                <div className="card mt-4 p-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                         <p className="t-strong text-xs font-semibold">
                             Varians vs {variance.previous_number}
@@ -547,8 +602,8 @@ export default function PayrollShow({
                     <p className="t-muted mt-0.5 text-[11px]">
                         {variance.previous_period}
                     </p>
-                    <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-                        <div className="subcard p-3">
+                    <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+                        <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-3">
                             <p className="t-muted text-[10px] uppercase tracking-wide">
                                 Pegawai baru
                             </p>
@@ -556,7 +611,7 @@ export default function PayrollShow({
                                 {variance.new_employees}
                             </p>
                         </div>
-                        <div className="subcard p-3">
+                        <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-3">
                             <p className="t-muted text-[10px] uppercase tracking-wide">
                                 Pegawai keluar
                             </p>
@@ -564,7 +619,7 @@ export default function PayrollShow({
                                 {variance.left_employees}
                             </p>
                         </div>
-                        <div className="subcard p-3">
+                        <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-3">
                             <p className="t-muted text-[10px] uppercase tracking-wide">
                                 Perubahan gaji
                             </p>
@@ -572,7 +627,7 @@ export default function PayrollShow({
                                 {variance.grade_changes}
                             </p>
                         </div>
-                        <div className="subcard p-3">
+                        <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-3">
                             <p className="t-muted text-[10px] uppercase tracking-wide">
                                 Δ Tunjangan jabatan
                             </p>
@@ -580,7 +635,7 @@ export default function PayrollShow({
                                 {rupiah(variance.position_allowance_delta)}
                             </p>
                         </div>
-                        <div className="subcard p-3">
+                        <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-3">
                             <p className="t-muted text-[10px] uppercase tracking-wide">
                                 Δ Potongan absen
                             </p>
@@ -588,7 +643,7 @@ export default function PayrollShow({
                                 {rupiah(variance.absence_deduction_delta)}
                             </p>
                         </div>
-                        <div className="subcard p-3">
+                        <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-3">
                             <p className="t-muted text-[10px] uppercase tracking-wide">
                                 Selisih net
                             </p>
@@ -608,103 +663,449 @@ export default function PayrollShow({
                 </div>
             )}
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <StatCard
-                    label="Bruto"
-                    value={<CountUp value={payroll.gross} format={rupiah} />}
-                    icon={Wallet}
-                    tone="default"
-                    footer={
-                        <span className="chip chip-neutral">
-                            Sebelum potongan
-                        </span>
-                    }
-                />
-                <StatCard
-                    label="Potongan"
-                    value={
-                        <CountUp value={payroll.deduction} format={rupiah} />
-                    }
-                    icon={TrendingDown}
-                    tone="bad"
-                    footer={
-                        <span className="chip chip-bad">Absen &amp; denda</span>
-                    }
-                />
-                <StatCard
-                    label="Net"
-                    value={<CountUp value={payroll.net} format={rupiah} />}
-                    icon={TrendingUp}
-                    tone="ok"
-                    footer={<span className="chip chip-ok">Take home pay</span>}
-                />
-            </div>
-
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <StatCard
-                    label="Total lembur"
-                    value={
-                        <CountUp value={totalOvertime} format={compactRupiah} />
-                    }
-                    icon={Clock}
-                    tone="info"
-                    compact
-                />
-                <StatCard
-                    label="Total borongan"
-                    value={
-                        <CountUp
-                            value={totalPieceRate}
-                            format={compactRupiah}
-                        />
-                    }
-                    icon={Coins}
-                    tone="violet"
-                    compact
-                />
-                <StatCard
-                    label="Kasbon dipotong"
-                    value={
-                        <CountUp
-                            value={totalCashAdvance}
-                            format={compactRupiah}
-                        />
-                    }
-                    icon={Wallet}
-                    tone="warn"
-                    compact
-                />
-                <StatCard
-                    label="Hutang bawa"
-                    value={
-                        <CountUp
-                            value={totalCarryForward}
-                            format={compactRupiah}
-                        />
-                    }
-                    icon={TrendingDown}
-                    tone={totalCarryForward > 0 ? 'bad' : 'ok'}
-                    compact
-                    hint={`${negativeCount} gaji minus`}
-                />
-            </div>
-
-            {divisionChart.length > 0 && (
-                <section className="card p-5 sm:p-6">
-                    <div className="mb-3">
-                        <h2 className="display t-strong text-base font-bold">
-                            Net per Divisi
-                        </h2>
-                        <p className="t-muted mt-0.5 text-xs">
-                            Kontribusi take home pay periode ini.
-                        </p>
-                    </div>
-                    <ChartBars
-                        data={divisionChart}
-                        height={170}
-                        format={compactRupiah}
+            <div className="mt-5 flex flex-col gap-5">
+                <KpiGrid columns={3}>
+                    <StatCard
+                        label="Bruto"
+                        value={
+                            <CountUp value={payroll.gross} format={rupiah} />
+                        }
+                        icon={Wallet}
+                        tone="default"
+                        hint="sebelum potongan"
                     />
-                </section>
+                    <StatCard
+                        label="Potongan"
+                        value={
+                            <CountUp
+                                value={payroll.deduction}
+                                format={rupiah}
+                            />
+                        }
+                        icon={TrendingDown}
+                        tone="bad"
+                        hint="absen, denda & kasbon"
+                    />
+                    <StatCard
+                        label="Net"
+                        value={<CountUp value={payroll.net} format={rupiah} />}
+                        icon={TrendingUp}
+                        tone="ok"
+                        hint="take home pay"
+                    />
+                </KpiGrid>
+
+                <KpiGrid columns={4}>
+                    <StatCard
+                        label="Total lembur"
+                        value={
+                            <CountUp
+                                value={totalOvertime}
+                                format={compactRupiah}
+                            />
+                        }
+                        icon={Clock}
+                        tone="info"
+                        compact
+                        hint="periode ini"
+                    />
+                    <StatCard
+                        label="Total borongan"
+                        value={
+                            <CountUp
+                                value={totalPieceRate}
+                                format={compactRupiah}
+                            />
+                        }
+                        icon={Coins}
+                        tone="violet"
+                        compact
+                        hint="periode ini"
+                    />
+                    <StatCard
+                        label="Kasbon dipotong"
+                        value={
+                            <CountUp
+                                value={totalCashAdvance}
+                                format={compactRupiah}
+                            />
+                        }
+                        icon={Wallet}
+                        tone="warn"
+                        compact
+                        hint="potongan payroll"
+                    />
+                    <StatCard
+                        label="Hutang bawa"
+                        value={
+                            <CountUp
+                                value={totalCarryForward}
+                                format={compactRupiah}
+                            />
+                        }
+                        icon={TrendingDown}
+                        tone={totalCarryForward > 0 ? 'bad' : 'ok'}
+                        compact
+                        hint={`${negativeCount} gaji minus`}
+                    />
+                </KpiGrid>
+
+                {divisionChart.length > 0 && (
+                    <ChartCard
+                        title="Net per Divisi"
+                        description="Kontribusi take home pay periode ini."
+                    >
+                        <ChartBars
+                            data={divisionChart}
+                            height={170}
+                            format={compactRupiah}
+                        />
+                    </ChartCard>
+                )}
+
+                <FilterCard
+                    title="Filter Rincian Gaji"
+                    description="Saring rincian gaji pegawai pada payroll ini."
+                    summary={`${filteredItems.length} dari ${payroll.items.length} pegawai`}
+                    chips={filterChips}
+                    emptyText="Menampilkan seluruh pegawai pada payroll ini."
+                    search={
+                        <TableSearch
+                            value={query}
+                            onChange={setQuery}
+                            placeholder="Cari nama atau NIP…"
+                            label="Cari rincian gaji"
+                        />
+                    }
+                    advancedActiveCount={activeAdvancedFilters}
+                    onClearAdvanced={resetAdvancedFilters}
+                    onReset={resetFilters}
+                    advanced={
+                        <>
+                            <FilterSelect
+                                label="Divisi"
+                                value={divisionFilter}
+                                onChange={setDivisionFilter}
+                                allLabel="Semua divisi"
+                                options={divisions.map((division) => ({
+                                    value: division,
+                                    label: division,
+                                }))}
+                            />
+                            <FilterSelect
+                                label="Grade"
+                                value={levelFilter}
+                                onChange={setLevelFilter}
+                                allLabel="Semua grade"
+                                options={levels.map((level) => ({
+                                    value: level,
+                                    label: level,
+                                }))}
+                            />
+                            <FilterCheck
+                                label="Gaji minus"
+                                checked={negativeOnly}
+                                onChange={setNegativeOnly}
+                                className="self-end"
+                            />
+                            <FilterCheck
+                                label="Hutang bawa"
+                                checked={carryOnly}
+                                onChange={setCarryOnly}
+                                className="self-end"
+                            />
+                        </>
+                    }
+                />
+
+                <TableCard
+                    title="Rincian Gaji per Pegawai"
+                    description={`${filteredItems.length} dari ${payroll.items.length} pegawai · semua nominal dalam rupiah`}
+                    hint="Klik baris atau ikon ⋯ di kolom Aksi untuk membuka drawer detail gaji pegawai."
+                    footer={
+                        <TablePagination
+                            page={pagination.page}
+                            pageCount={pagination.pageCount}
+                            total={pagination.total}
+                            perPage={pagination.perPage}
+                            start={pagination.start}
+                            onPageChange={pagination.setPage}
+                            onPerPageChange={pagination.setPerPage}
+                            label="pegawai"
+                        />
+                    }
+                >
+                    {filteredItems.length === 0 ? (
+                        <EmptyState
+                            icon={Wallet}
+                            title="Belum ada item payroll"
+                            description="Payroll ini belum memiliki rincian gaji pegawai yang cocok dengan filter."
+                        />
+                    ) : (
+                        <div className="table-wrap">
+                            <table className="data table-refined">
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Pegawai</th>
+                                        <th scope="col">Grade</th>
+                                        <th scope="col" className="text-right">
+                                            Hadir
+                                        </th>
+                                        <th scope="col" className="text-right">
+                                            Pokok
+                                        </th>
+                                        <th scope="col" className="text-right">
+                                            Tunjangan
+                                        </th>
+                                        <th scope="col" className="text-right">
+                                            Lembur
+                                        </th>
+                                        <th scope="col" className="text-right">
+                                            Jabatan
+                                        </th>
+                                        <th scope="col" className="text-right">
+                                            Borongan
+                                        </th>
+                                        <th scope="col" className="text-right">
+                                            Absen
+                                        </th>
+                                        <th scope="col" className="text-right">
+                                            Denda
+                                        </th>
+                                        <th scope="col" className="text-right">
+                                            Kasbon
+                                        </th>
+                                        <th scope="col" className="text-right">
+                                            Net
+                                        </th>
+                                        <th scope="col" className="text-right">
+                                            Aksi
+                                        </th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {pagination.paged.map((item) => (
+                                        <tr
+                                            key={item.id}
+                                            onClick={() =>
+                                                setDetailItem(item)
+                                            }
+                                            className={`cursor-pointer ${
+                                                isRowSelected(item.id)
+                                                    ? 'is-selected'
+                                                    : ''
+                                            }`}
+                                        >
+                                            <td className="whitespace-nowrap">
+                                                <div className="flex items-center gap-2.5">
+                                                    <span className="avatar avatar-info h-8 w-8">
+                                                        {initials(
+                                                            item.employee ??
+                                                                '?',
+                                                        )}
+                                                    </span>
+                                                    <span>
+                                                        <span className="t-strong block font-semibold">
+                                                            {item.employee}
+                                                        </span>
+                                                        <span className="t-muted block text-[11px]">
+                                                            {item.nip} ·{' '}
+                                                            {item.division ??
+                                                                '—'}
+                                                        </span>
+                                                    </span>
+                                                </div>
+                                            </td>
+                                            <td>
+                                                <span className="chip chip-neutral">
+                                                    {item.salary_level}
+                                                </span>
+                                            </td>
+                                            <td className="num text-right">
+                                                {item.attendance_days}
+                                            </td>
+                                            <td className="num whitespace-nowrap text-right">
+                                                {rupiah(item.base_salary)}
+                                            </td>
+                                            <td className="num whitespace-nowrap text-right">
+                                                {rupiah(item.daily_allowance)}
+                                            </td>
+                                            <td className="num whitespace-nowrap text-right">
+                                                {rupiah(item.overtime_amount)}
+                                            </td>
+                                            <td className="num whitespace-nowrap text-right">
+                                                {rupiah(
+                                                    item.position_allowance,
+                                                )}
+                                            </td>
+                                            <td className="num whitespace-nowrap text-right">
+                                                {rupiah(
+                                                    item.piece_rate_amount,
+                                                )}
+                                            </td>
+                                            <td
+                                                className="num whitespace-nowrap text-right"
+                                                style={{ color: 'var(--bad)' }}
+                                            >
+                                                {rupiah(
+                                                    item.absence_deduction,
+                                                )}
+                                            </td>
+                                            <td
+                                                className="num whitespace-nowrap text-right"
+                                                style={{ color: 'var(--bad)' }}
+                                            >
+                                                {rupiah(
+                                                    item.penalty_deduction,
+                                                )}
+                                            </td>
+                                            <td
+                                                className="num whitespace-nowrap text-right"
+                                                style={{ color: 'var(--bad)' }}
+                                            >
+                                                {rupiah(
+                                                    item.cash_advance_deduction,
+                                                )}
+                                            </td>
+                                            <td className="whitespace-nowrap text-right">
+                                                <span className="t-strong num block font-bold">
+                                                    {rupiah(item.net_salary)}
+                                                </span>
+                                                {item.net_salary < 0 && (
+                                                    <span
+                                                        className="mt-1 block text-[10px]"
+                                                        style={{
+                                                            color: 'var(--bad)',
+                                                        }}
+                                                    >
+                                                        Gaji bersih minus
+                                                    </span>
+                                                )}
+                                                {item.carry_forward_debt > 0 && (
+                                                    <span
+                                                        className="mt-1 block text-[10px]"
+                                                        style={{
+                                                            color: 'var(--bad)',
+                                                        }}
+                                                    >
+                                                        Hutang bawa{' '}
+                                                        {rupiah(
+                                                            item.carry_forward_debt,
+                                                        )}
+                                                    </span>
+                                                )}
+                                                {item.adjustment_amount !==
+                                                    0 && (
+                                                    <span className="t-muted mt-1 block text-[10px]">
+                                                        Penyesuaian{' '}
+                                                        {rupiah(
+                                                            item.adjustment_amount,
+                                                        )}
+                                                        {item.adjustment_note
+                                                            ? ` · ${item.adjustment_note}`
+                                                            : ''}
+                                                    </span>
+                                                )}
+                                            </td>
+                                            <td
+                                                className="text-right"
+                                                onClick={(event) =>
+                                                    event.stopPropagation()
+                                                }
+                                            >
+                                                <ActionMenu
+                                                    ariaLabel={`Aksi gaji ${item.employee}`}
+                                                    headerMeta={item.nip}
+                                                    onOpenChange={menuOpenChange(
+                                                        item.id,
+                                                    )}
+                                                    items={[
+                                                        {
+                                                            key: 'detail',
+                                                            label: 'Detail',
+                                                            icon: (
+                                                                <Eye className="h-3.5 w-3.5" />
+                                                            ),
+                                                            iconClass:
+                                                                'bg-[var(--info-bg)] text-[var(--info)]',
+                                                            onClick: () =>
+                                                                setDetailItem(
+                                                                    item,
+                                                                ),
+                                                        },
+                                                        ...(payroll.status ===
+                                                        'DRAFT'
+                                                            ? [
+                                                                  {
+                                                                      key: 'adjust',
+                                                                      label: 'Sesuaikan',
+                                                                      icon: (
+                                                                          <Pencil className="h-3.5 w-3.5" />
+                                                                      ),
+                                                                      iconClass:
+                                                                          'bg-[var(--brand-soft)] text-[var(--brand)]',
+                                                                      onClick:
+                                                                          () =>
+                                                                              openAdjust(
+                                                                                  item,
+                                                                              ),
+                                                                  },
+                                                              ]
+                                                            : []),
+                                                        ...(canSeeSlips
+                                                            ? [
+                                                                  {
+                                                                      key: 'slip',
+                                                                      label: 'Preview slip',
+                                                                      icon: (
+                                                                          <FileText className="h-3.5 w-3.5" />
+                                                                      ),
+                                                                      iconClass:
+                                                                          'bg-[var(--violet-bg)] text-[var(--violet)]',
+                                                                      dividerBefore:
+                                                                          payroll.status ===
+                                                                          'DRAFT',
+                                                                      onClick:
+                                                                          () =>
+                                                                              openSlipPreview(
+                                                                                  item,
+                                                                              ),
+                                                                  },
+                                                              ]
+                                                            : []),
+                                                    ]}
+                                                />
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
+                </TableCard>
+            </div>
+
+            {detailItem && (
+                <PayrollItemDetailDrawer
+                    item={detailItem}
+                    rates={payroll.rates}
+                    payrollNumber={payroll.number}
+                    canSeeSlips={canSeeSlips}
+                    canAdjust={payroll.status === 'DRAFT'}
+                    onClose={() => setDetailItem(null)}
+                    onAdjust={(item) => openAdjust(item)}
+                    onPreviewSlip={(item) => {
+                        setDetailItem(null);
+                        openSlipPreview(item);
+                    }}
+                />
+            )}
+
+            {slipPreview && (
+                <PdfPreviewDialog
+                    {...slipPreview}
+                    onClose={() => setSlipPreview(null)}
+                />
             )}
 
             <FormDialog
@@ -806,258 +1207,6 @@ export default function PayrollShow({
                 </div>
             </FormDialog>
 
-            <FilterCard
-                title="Filter Rincian Gaji"
-                description="Saring rincian gaji pegawai pada payroll ini."
-                summary={`${filteredItems.length} dari ${payroll.items.length} pegawai`}
-                chips={filterChips}
-                emptyText="Menampilkan seluruh pegawai pada payroll ini."
-            >
-                <FilterBar
-                    columns={5}
-                    action={
-                        <FilterReset
-                            onClick={resetFilters}
-                            activeCount={activeFilters}
-                        />
-                    }
-                >
-                    <TableSearch
-                        value={query}
-                        onChange={setQuery}
-                        placeholder="Cari nama atau NIP…"
-                    />
-                    <FilterSelect
-                        label="Filter divisi"
-                        value={divisionFilter}
-                        onChange={setDivisionFilter}
-                        allLabel="Semua divisi"
-                        options={divisions.map((division) => ({
-                            value: division,
-                            label: division,
-                        }))}
-                    />
-                    <FilterSelect
-                        label="Filter grade"
-                        value={levelFilter}
-                        onChange={setLevelFilter}
-                        allLabel="Semua grade"
-                        options={levels.map((level) => ({
-                            value: level,
-                            label: level,
-                        }))}
-                    />
-                    <FilterCheck
-                        label="Gaji minus"
-                        checked={negativeOnly}
-                        onChange={setNegativeOnly}
-                    />
-                    <FilterCheck
-                        label="Hutang bawa"
-                        checked={carryOnly}
-                        onChange={setCarryOnly}
-                    />
-                </FilterBar>
-            </FilterCard>
-
-            <section className="card p-5 sm:p-6">
-                <div className="mb-4 flex items-center justify-between">
-                    <div>
-                        <h2 className="display t-strong text-base font-bold">
-                            Rincian Gaji per Pegawai
-                        </h2>
-                        <p className="t-muted mt-0.5 text-xs">
-                            Semua nominal dalam rupiah
-                        </p>
-                    </div>
-                    <span className="chip chip-neutral">
-                        {filteredItems.length} dari {payroll.items.length}{' '}
-                        pegawai
-                    </span>
-                </div>
-
-                <p className="table-hint">
-                    Geser ke samping untuk kolom lain →
-                </p>
-                <div className="table-wrap">
-                    <table className="data">
-                        <thead>
-                            <tr>
-                                <th scope="col">Pegawai</th>
-                                <th scope="col">Grade</th>
-                                <th scope="col">Hadir</th>
-                                <th scope="col" className="text-right">
-                                    Pokok
-                                </th>
-                                <th scope="col" className="text-right">
-                                    Tunjangan
-                                </th>
-                                <th scope="col" className="text-right">
-                                    Lembur
-                                </th>
-                                <th scope="col" className="text-right">
-                                    Jabatan
-                                </th>
-                                <th scope="col" className="text-right">
-                                    Borongan
-                                </th>
-                                <th scope="col" className="text-right">
-                                    Absen
-                                </th>
-                                <th scope="col" className="text-right">
-                                    Denda
-                                </th>
-                                <th scope="col" className="text-right">
-                                    Kasbon
-                                </th>
-                                <th scope="col" className="text-right">
-                                    Net
-                                </th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {pagination.paged.map((item) => (
-                                <tr key={item.id}>
-                                    <td className="whitespace-nowrap">
-                                        <div className="flex items-center gap-2.5">
-                                            <span className="avatar avatar-info h-8 w-8">
-                                                {initials(item.employee ?? '?')}
-                                            </span>
-                                            <span>
-                                                <span className="t-strong block font-semibold">
-                                                    {item.employee}
-                                                </span>
-                                                <span className="t-muted block text-[11px]">
-                                                    {item.nip} ·{' '}
-                                                    {item.division ?? '—'}
-                                                </span>
-                                            </span>
-                                        </div>
-                                    </td>
-                                    <td>
-                                        <span className="chip chip-neutral">
-                                            {item.salary_level}
-                                        </span>
-                                    </td>
-                                    <td className="num">
-                                        {item.attendance_days}
-                                    </td>
-                                    <td className="num whitespace-nowrap text-right">
-                                        {rupiah(item.base_salary)}
-                                    </td>
-                                    <td className="num whitespace-nowrap text-right">
-                                        {rupiah(item.daily_allowance)}
-                                    </td>
-                                    <td className="num whitespace-nowrap text-right">
-                                        {rupiah(item.overtime_amount)}
-                                    </td>
-                                    <td className="num whitespace-nowrap text-right">
-                                        {rupiah(item.position_allowance)}
-                                    </td>
-                                    <td className="num whitespace-nowrap text-right">
-                                        {rupiah(item.piece_rate_amount)}
-                                    </td>
-                                    <td
-                                        className="num whitespace-nowrap text-right"
-                                        style={{ color: 'var(--bad)' }}
-                                    >
-                                        {rupiah(item.absence_deduction)}
-                                    </td>
-                                    <td
-                                        className="num whitespace-nowrap text-right"
-                                        style={{ color: 'var(--bad)' }}
-                                    >
-                                        {rupiah(item.penalty_deduction)}
-                                    </td>
-                                    <td
-                                        className="num whitespace-nowrap text-right"
-                                        style={{ color: 'var(--bad)' }}
-                                    >
-                                        {rupiah(item.cash_advance_deduction)}
-                                    </td>
-                                    <td className="whitespace-nowrap text-right">
-                                        <span className="t-strong num block font-bold">
-                                            {rupiah(item.net_salary)}
-                                        </span>
-                                        {item.net_salary < 0 && (
-                                            <span
-                                                className="mt-1 block text-[10px]"
-                                                style={{ color: 'var(--bad)' }}
-                                            >
-                                                Gaji bersih minus (
-                                                {rupiah(item.net_salary)}).
-                                                Evaluasi plafon kasbon/denda.
-                                            </span>
-                                        )}
-                                        {item.carry_forward_debt > 0 && (
-                                            <span
-                                                className="mt-1 block text-[10px]"
-                                                style={{ color: 'var(--bad)' }}
-                                            >
-                                                Hutang bawa:{' '}
-                                                {rupiah(
-                                                    item.carry_forward_debt,
-                                                )}
-                                            </span>
-                                        )}
-                                        {item.adjustment_amount !== 0 && (
-                                            <span className="t-muted mt-1 block text-[10px]">
-                                                Penyesuaian:{' '}
-                                                {rupiah(item.adjustment_amount)}{' '}
-                                                {item.adjustment_note
-                                                    ? `· ${item.adjustment_note}`
-                                                    : ''}
-                                            </span>
-                                        )}
-                                        {payroll.status === 'DRAFT' && (
-                                            <button
-                                                type="button"
-                                                className="btn btn-ghost btn-xs mt-1"
-                                                onClick={() => openAdjust(item)}
-                                            >
-                                                Sesuaikan
-                                            </button>
-                                        )}
-                                        {canSeeSlips && (
-                                            <a
-                                                href={item.slip_url}
-                                                target="_blank"
-                                                rel="noreferrer"
-                                                aria-label={`Buka slip PDF ${item.employee}`}
-                                                className="btn btn-ghost btn-xs t-brand mt-1"
-                                            >
-                                                <FileText className="h-3 w-3" />
-                                                Slip PDF
-                                            </a>
-                                        )}
-                                    </td>
-                                </tr>
-                            ))}
-                            {filteredItems.length === 0 && (
-                                <tr>
-                                    <td colSpan={12}>
-                                        <EmptyState
-                                            icon={Wallet}
-                                            title="Belum ada item payroll"
-                                            description="Payroll ini belum memiliki rincian gaji pegawai."
-                                        />
-                                    </td>
-                                </tr>
-                            )}
-                        </tbody>
-                    </table>
-                </div>
-                <TablePagination
-                    page={pagination.page}
-                    pageCount={pagination.pageCount}
-                    total={pagination.total}
-                    perPage={pagination.perPage}
-                    start={pagination.start}
-                    onPageChange={pagination.setPage}
-                    onPerPageChange={pagination.setPerPage}
-                    label="pegawai"
-                />
-            </section>
 
             <FormDialog
                 open={!!adjustingItem}

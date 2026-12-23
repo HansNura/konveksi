@@ -2,9 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AttendanceLog;
 use App\Models\AuditTrailLog;
 use App\Models\Payroll;
+use App\Models\PayrollConfig;
 use App\Models\PayrollItem;
+use App\Models\PenaltyRule;
 use App\Services\NotificationService;
 use App\Services\PayrollCalculator;
 use Carbon\Carbon;
@@ -26,6 +29,7 @@ class PayrollController extends Controller
                 ->get()
                 ->map(fn (Payroll $payroll) => [
                     'id' => $payroll->id,
+                    'public_token' => $payroll->public_token,
                     'number' => $payroll->payroll_number,
                     'period_start' => $payroll->period_start,
                     'period_end' => $payroll->period_end,
@@ -84,9 +88,39 @@ class PayrollController extends Controller
                 : 0,
         ];
 
+        $periodStart = Carbon::parse($payroll->period_start)->toDateString();
+        $periodEnd = Carbon::parse($payroll->period_end)->toDateString();
+        $attendanceLogs = AttendanceLog::query()
+            ->whereIn('employee_id', $payroll->items->pluck('employee_id'))
+            ->whereBetween('log_date', [$periodStart, $periodEnd])
+            ->get()
+            ->groupBy('employee_id');
+        $penaltyRules = PenaltyRule::query()
+            ->where('effective_date', '<=', $periodEnd)
+            ->orderByDesc('effective_date')
+            ->get()
+            ->unique('violation_code')
+            ->keyBy('violation_code');
+        $configValue = fn (string $key, float $default): float => (float) (
+            PayrollConfig::query()
+                ->where('config_key', $key)
+                ->where('effective_date', '<=', $periodEnd)
+                ->orderByDesc('effective_date')
+                ->value('config_value') ?? $default
+        );
+        $rates = [
+            'attendance_allowance_daily' => $configValue('attendance_allowance_daily', 10000),
+            'overtime_rate_per_hour' => $configValue('overtime_rate_per_hour', 10000),
+            'absence_divisor_days' => $configValue('absence_divisor_days', 26),
+            'sick_days_per_penalty' => $configValue('sick_days_per_penalty', 3),
+            'penalty_rupiah_per_point' => $configValue('penalty_rupiah_per_point', 10000),
+            'deduction_ceiling_percent' => $configValue('deduction_ceiling_percent', 50),
+        ];
+
         return Inertia::render('Payroll/Show', [
             'payroll' => [
                 'id' => $payroll->id,
+                'public_token' => $payroll->public_token,
                 'number' => $payroll->payroll_number,
                 'period_start' => $payroll->period_start,
                 'period_end' => $payroll->period_end,
@@ -95,30 +129,48 @@ class PayrollController extends Controller
                 'deduction' => (float) $payroll->total_deduction_amount,
                 'net' => (float) $payroll->total_net_amount,
                 'rejection_notes' => $payroll->rejection_notes,
+                'rates' => $rates,
                 'items' => $payroll->items->map(fn ($item) => [
                     'id' => $item->id,
                     'employee' => $item->employee?->full_name,
                     'nip' => $item->employee?->nip,
                     'division' => $item->employee?->jobRole?->division?->name,
                     'salary_level' => $item->salary_level_code_snapshot,
+                    'employment_status' => $item->employment_status_snapshot,
+                    'pay_scheme' => $item->pay_scheme_snapshot,
                     'attendance_days' => $item->attendance_days,
                     'base_salary' => (float) $item->base_salary,
                     'daily_allowance' => (float) $item->daily_allowance_amount,
+                    'overtime_hours' => (float) $item->overtime_hours,
                     'overtime_amount' => (float) $item->overtime_amount,
                     'position_allowance' => (float) $item->position_allowance_amount,
+                    'piece_rate_pcs' => (int) $item->piece_rate_pcs,
                     'piece_rate_amount' => (float) $item->piece_rate_amount,
+                    'absence_days_effective' => (float) $item->absence_days_effective,
                     'absence_deduction' => (float) $item->absence_deduction_amount,
+                    'sick_days_raw' => (float) $item->sick_days_raw,
+                    'total_penalty_points' => (float) $item->total_penalty_points,
                     'penalty_deduction' => (float) $item->penalty_deduction_amount,
                     'cash_advance_deduction' => (float) $item->cash_advance_deduction,
                     'adjustment_amount' => (float) $item->adjustment_amount,
                     'adjustment_note' => $item->adjustment_note,
+                    'notes' => $item->notes,
+                    'attendance' => $this->attendanceSummary(
+                        $attendanceLogs->get($item->employee_id, collect()),
+                        $penaltyRules
+                    ),
                     'net_salary' => (float) $item->net_salary,
                     'take_home_pay' => (float) $item->take_home_pay,
                     'carry_forward_debt' => (float) $item->carry_forward_debt,
                     'slip_url' => URL::temporarySignedRoute(
                         'payroll.slip',
                         now()->addMinutes(60),
-                        ['payroll' => $payroll->id, 'item' => $item->id]
+                        ['payroll' => $payroll->public_token, 'item' => $item->id]
+                    ),
+                    'slip_preview_url' => URL::temporarySignedRoute(
+                        'payroll.slip',
+                        now()->addMinutes(60),
+                        ['payroll' => $payroll->public_token, 'item' => $item->id, 'preview' => 1]
                     ),
                 ]),
             ],
@@ -126,6 +178,83 @@ class PayrollController extends Controller
             'canMarkPaid' => request()->user()?->hasAnyRole(['ADMIN', 'DIREKSI']) ?? false,
             'variance' => $variance,
         ]);
+    }
+
+    private function attendanceSummary($logs, $penaltyRules): array
+    {
+        $presence = $logs->countBy('presence_status');
+        $pointsPerCode = [];
+        $countPerCode = [];
+
+        foreach ($logs as $log) {
+            $codes = [];
+            if ($log->presence_status === 'ALPA') {
+                $codes[] = 'ALPA';
+            }
+            if ($log->presence_status === 'IZIN') {
+                $codes[] = 'IZIN';
+            }
+            if ($log->punctuality_status === 'TERLAMBAT_1') {
+                $codes[] = 'TL1';
+            }
+            if ($log->punctuality_status === 'TERLAMBAT_2') {
+                $codes[] = 'TL2';
+            }
+
+            foreach ($codes as $code) {
+                $countPerCode[$code] = ($countPerCode[$code] ?? 0) + 1;
+                $rule = $penaltyRules->get($code);
+                $fallbackPoint = match ($code) {
+                    'ALPA' => 5,
+                    'IZIN' => 2,
+                    'TL1' => 1,
+                    'TL2' => 2,
+                    default => 0,
+                };
+                if (count($codes) === 1) {
+                    $pointsPerCode[$code] = ($pointsPerCode[$code] ?? 0) + (float) $log->penalty_points;
+                } else {
+                    $pointsPerCode[$code] = ($pointsPerCode[$code] ?? 0)
+                        + (float) ($rule?->point_value ?? $fallbackPoint);
+                }
+            }
+        }
+
+        $penalties = collect($countPerCode)
+            ->map(function (int $count, string $code) use ($penaltyRules, $pointsPerCode) {
+                $rule = $penaltyRules->get($code);
+                $fallbackPoint = match ($code) {
+                    'ALPA' => 5,
+                    'IZIN' => 2,
+                    'TL1' => 1,
+                    'TL2' => 2,
+                    default => 0,
+                };
+
+                return [
+                    'code' => $code,
+                    'label' => $rule?->violation_name ?? $code,
+                    'count' => $count,
+                    'point_value' => (float) ($rule?->point_value ?? $fallbackPoint),
+                    'points' => round((float) ($pointsPerCode[$code] ?? 0), 2),
+                    'blocks_allowance' => (bool) ($rule?->affects_attendance_allowance ?? in_array($code, ['ALPA', 'IZIN'], true)),
+                ];
+            })
+            ->sortBy(fn (array $row) => array_search($row['code'], ['ALPA', 'IZIN', 'TL1', 'TL2'], true))
+            ->values()
+            ->all();
+
+        return [
+            'hadir_days' => (int) ($presence['HADIR'] ?? 0),
+            'dinas_luar_days' => (int) ($presence['DINAS_LUAR'] ?? 0),
+            'alpa_days' => (int) ($presence['ALPA'] ?? 0),
+            'izin_days' => (int) ($presence['IZIN'] ?? 0),
+            'sick_days' => (int) (($presence['SAKIT'] ?? 0) + ($presence['SAKIT_SURAT'] ?? 0) + ($presence['SAKIT_TANPA_SURAT'] ?? 0)),
+            'late_1_count' => (int) $logs->where('punctuality_status', 'TERLAMBAT_1')->count(),
+            'late_2_count' => (int) $logs->where('punctuality_status', 'TERLAMBAT_2')->count(),
+            'overtime_hours' => round((float) $logs->sum('overtime_hours'), 2),
+            'penalties' => $penalties,
+        ];
     }
 
     public function generate(Request $request, PayrollCalculator $calculator): RedirectResponse

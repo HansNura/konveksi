@@ -173,7 +173,7 @@ class PayrollCalculator
                     ->whereBetween('log_date', [$payroll->period_start, $payroll->period_end])
                     ->update(['is_locked' => true]);
 
-                $this->settleCashAdvance($item);
+                $this->settleCashAdvance($item, $payroll, $approver->id);
             }
 
             $payroll->update([
@@ -228,9 +228,7 @@ class PayrollCalculator
             default => $monthlyBase,
         };
 
-        $overtimeHours = (float) $attendance
-            ->where('overtime_status', 'APPROVED')
-            ->sum('overtime_hours');
+        $overtimeHours = (float) $attendance->sum('overtime_hours');
         $penaltyPoints = (float) $attendance->sum('penalty_points');
 
         $positionAllowance = $this->positionAllowance($employee, $start, $end);
@@ -272,7 +270,7 @@ class PayrollCalculator
         $absenceDays = $this->absenceDays($attendance);
         $absenceDeduction = $absenceDays * (($monthlyBase / max(1, $absenceDivisor)) + $allowanceDaily);
         $penaltyDeduction = $penaltyPoints * $penaltyRate;
-        $cashAdvance = $this->cashAdvanceDeduction($employee);
+        $cashAdvance = $this->cashAdvanceDeduction($employee, $end);
 
         $ceiling = $gross * ($ceilingPercent / 100);
         $penaltyDeduction = min($penaltyDeduction, max(0, $ceiling - $absenceDeduction));
@@ -404,11 +402,13 @@ class PayrollCalculator
         return ['amount' => $total, 'pcs' => $pcs];
     }
 
-    private function cashAdvanceDeduction(Employee $employee): float
+    private function cashAdvanceDeduction(Employee $employee, Carbon $end): float
     {
         $total = 0;
         $advances = CashAdvance::where('employee_id', $employee->id)
             ->where('status', 'ACTIVE')
+            ->where('payment_method', '!=', 'MANUAL')
+            ->where('started_at', '<=', $end->toDateString())
             ->get();
 
         foreach ($advances as $advance) {
@@ -420,7 +420,7 @@ class PayrollCalculator
         return $total;
     }
 
-    private function settleCashAdvance(PayrollItem $item): void
+    private function settleCashAdvance(PayrollItem $item, Payroll $payroll, ?int $actorId = null): void
     {
         $remaining = (float) $item->cash_advance_deduction;
         if ($remaining <= 0) {
@@ -429,24 +429,20 @@ class PayrollCalculator
 
         $advances = CashAdvance::where('employee_id', $item->employee_id)
             ->where('status', 'ACTIVE')
+            ->where('payment_method', '!=', 'MANUAL')
+            ->where('started_at', '<=', $payroll->period_end)
             ->orderBy('started_at')
             ->get();
+
+        $service = app(CashAdvanceService::class);
 
         foreach ($advances as $advance) {
             if ($remaining <= 0) {
                 break;
             }
 
-            $amount = min($remaining, (float) $advance->outstanding_balance);
-            $balance = (float) $advance->outstanding_balance - $amount;
-
-            $advance->update([
-                'outstanding_balance' => round($balance, 2),
-                'status' => $balance <= 0 ? 'PAID' : 'ACTIVE',
-                'settled_at' => $balance <= 0 ? now()->toDateString() : null,
-            ]);
-
-            $remaining -= $amount;
+            $applied = $service->applyPayrollDeduction($item, $advance, $remaining, $payroll, $actorId);
+            $remaining -= $applied;
         }
     }
 

@@ -1,31 +1,34 @@
+import ActionMenu from '@/Components/ui/ActionMenu';
+import ChartCard from '@/Components/ui/ChartCard';
 import ChartLine from '@/Components/ui/ChartLine';
 import CountUp from '@/Components/ui/CountUp';
 import DateRangePicker from '@/Components/ui/DateRangePicker';
 import EmptyState from '@/Components/ui/EmptyState';
-import FilterBar, {
-    FilterReset,
-    FilterSelect,
-} from '@/Components/ui/FilterBar';
+import { FilterCheck, FilterSelect } from '@/Components/ui/FilterBar';
 import FilterCard, { type FilterChip } from '@/Components/ui/FilterCard';
 import FormDialog from '@/Components/ui/FormDialog';
 import FormErrorSummary from '@/Components/ui/FormErrorSummary';
 import FormGuide from '@/Components/ui/FormGuide';
 import FormSection from '@/Components/ui/FormSection';
+import KpiGrid from '@/Components/ui/KpiGrid';
 import PageHeader from '@/Components/ui/PageHeader';
-import PageTabs from '@/Components/ui/PageTabs';
 import StatCard from '@/Components/ui/StatCard';
+import TableCard from '@/Components/ui/TableCard';
 import TablePagination from '@/Components/ui/TablePagination';
 import TableSearch, { useDebouncedValue } from '@/Components/ui/TableSearch';
+import YearPicker from '@/Components/ui/YearPicker';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { firstOfMonth, today } from '@/lib/date';
 import { compactRupiah, rupiah, shortDate } from '@/lib/format';
 import { payrollStatus } from '@/lib/payrollStatus';
 import { usePagination } from '@/lib/usePagination';
-import { Head, Link, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
 import {
     AlertTriangle,
     Calculator,
     CalendarDays,
+    Download,
+    Eye,
     FileText,
     Settings,
     ShieldCheck,
@@ -33,9 +36,11 @@ import {
     Wallet,
 } from 'lucide-react';
 import { FormEvent, useMemo, useState } from 'react';
+import PayrollPageTabs from './Partials/PayrollPageTabs';
 
 type Row = {
     id: number;
+    public_token: string;
     number: string;
     period_start: string;
     period_end: string;
@@ -45,6 +50,36 @@ type Row = {
     net: number;
     status: string;
 };
+
+const MONTH_LABELS = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'Mei',
+    'Jun',
+    'Jul',
+    'Agu',
+    'Sep',
+    'Okt',
+    'Nov',
+    'Des',
+];
+
+const MONTH_FULL_LABELS = [
+    'Januari',
+    'Februari',
+    'Maret',
+    'April',
+    'Mei',
+    'Juni',
+    'Juli',
+    'Agustus',
+    'September',
+    'Oktober',
+    'November',
+    'Desember',
+];
 
 const BLOCKING_STATUSES = ['SUBMITTED_FOR_APPROVAL', 'APPROVED', 'PAID'];
 
@@ -74,23 +109,47 @@ export default function PayrollIndex({
     canApprove: boolean;
     canGenerate: boolean;
 }) {
+    const currentYear = new Date().getFullYear();
+    const [selectedYear, setSelectedYear] = useState(currentYear);
     const [generateOpen, setGenerateOpen] = useState(false);
     const [formError, setFormError] = useState<string | null>(null);
     const [query, setQuery] = useState('');
     const [statusFilter, setStatusFilter] = useState('');
     const [dateFrom, setDateFrom] = useState('');
     const [dateTo, setDateTo] = useState('');
+    const [notPaidOnly, setNotPaidOnly] = useState(false);
 
     const form = useForm({
         period_start: firstOfMonth(),
         period_end: today(),
     });
 
-    const latest = payrolls[0];
-    const submitted = payrolls.filter(
+    const availableYears = useMemo(() => {
+        const years = new Set<number>();
+        for (let year = currentYear + 1; year >= currentYear - 5; year--) {
+            years.add(year);
+        }
+        payrolls.forEach((payroll) => {
+            const year = Number(payroll.period_end.slice(0, 4));
+            if (year) years.add(year);
+        });
+
+        return [...years].sort((a, b) => b - a);
+    }, [payrolls, currentYear]);
+    const yearPayrolls = useMemo(
+        () =>
+            payrolls.filter(
+                (payroll) =>
+                    payroll.period_end.slice(0, 4) === String(selectedYear),
+            ),
+        [payrolls, selectedYear],
+    );
+    const latestOverall = payrolls[0];
+    const latest = yearPayrolls[0];
+    const submitted = yearPayrolls.filter(
         (payroll) => payroll.status === 'SUBMITTED_FOR_APPROVAL',
     );
-    const drafts = payrolls.filter(
+    const drafts = yearPayrolls.filter(
         (payroll) => payroll.status === 'DRAFT',
     ).length;
 
@@ -112,10 +171,10 @@ export default function PayrollIndex({
               count: draftOverlap.employees,
               source: `draf ${draftOverlap.number} yang akan dihitung ulang`,
           }
-        : latest
+        : latestOverall
           ? {
-                count: latest.employees,
-                source: `payroll terakhir ${latest.number}`,
+                count: latestOverall.employees,
+                source: `payroll terakhir ${latestOverall.number}`,
             }
           : null;
 
@@ -171,7 +230,7 @@ export default function PayrollIndex({
     const filtered = useMemo(() => {
         const needle = debouncedQuery.trim().toLowerCase();
 
-        return payrolls.filter((payroll) => {
+        return yearPayrolls.filter((payroll) => {
             if (
                 needle &&
                 ![
@@ -183,31 +242,51 @@ export default function PayrollIndex({
                 return false;
             }
             if (statusFilter && payroll.status !== statusFilter) return false;
+            if (notPaidOnly && payroll.status === 'PAID') return false;
             if (dateFrom && payroll.period_end < dateFrom) return false;
             if (dateTo && payroll.period_start > dateTo) return false;
 
             return true;
         });
-    }, [payrolls, debouncedQuery, statusFilter, dateFrom, dateTo]);
+    }, [
+        yearPayrolls,
+        debouncedQuery,
+        statusFilter,
+        dateFrom,
+        dateTo,
+        notPaidOnly,
+    ]);
     const pagination = usePagination(filtered);
-    const totalDeduction = payrolls.reduce(
+    const totalDeduction = yearPayrolls.reduce(
         (total, payroll) => total + payroll.deduction,
         0,
     );
-    const averageNet = payrolls.length
-        ? payrolls.reduce((total, payroll) => total + payroll.net, 0) /
-          payrolls.length
+    const averageNet = yearPayrolls.length
+        ? yearPayrolls.reduce((total, payroll) => total + payroll.net, 0) /
+          yearPayrolls.length
         : 0;
-    const chartData = [...payrolls]
-        .slice(0, 6)
-        .reverse()
-        .map((payroll) => ({
-            label: shortDate(payroll.period_end),
-            values: [{ value: payroll.net, kind: 'brand' as const }],
-        }));
-    const activeFilters = [query.trim(), statusFilter, dateFrom, dateTo].filter(
-        Boolean,
-    ).length;
+    const chartData = MONTH_LABELS.map((label, monthIndex) => {
+        const rows = yearPayrolls.filter(
+            (payroll) =>
+                Number(payroll.period_end.slice(5, 7)) === monthIndex + 1,
+        );
+
+        return {
+            label,
+            fullLabel: `${MONTH_FULL_LABELS[monthIndex]} ${selectedYear}`,
+            values: [
+                {
+                    value: rows.reduce(
+                        (total, payroll) => total + payroll.net,
+                        0,
+                    ),
+                    kind: 'brand' as const,
+                },
+            ],
+        };
+    });
+    const activeAdvancedFilters =
+        (statusFilter ? 1 : 0) + (dateFrom || dateTo ? 1 : 0);
 
     const filterChips: FilterChip[] = [];
 
@@ -215,6 +294,7 @@ export default function PayrollIndex({
         filterChips.push({
             key: 'query',
             label: `Cari: “${query.trim()}”`,
+            tone: 'neutral',
             onClear: () => setQuery(''),
         });
     }
@@ -224,6 +304,7 @@ export default function PayrollIndex({
             label: `Status: ${
                 payrollStatus[statusFilter]?.label ?? statusFilter
             }`,
+            tone: 'info',
             onClear: () => setStatusFilter(''),
         });
     }
@@ -231,6 +312,7 @@ export default function PayrollIndex({
         filterChips.push({
             key: 'date-from',
             label: `Mulai: ${shortDate(dateFrom)}`,
+            tone: 'neutral',
             onClear: () => setDateFrom(''),
         });
     }
@@ -238,15 +320,31 @@ export default function PayrollIndex({
         filterChips.push({
             key: 'date-to',
             label: `Sampai: ${shortDate(dateTo)}`,
+            tone: 'neutral',
             onClear: () => setDateTo(''),
         });
     }
+    if (notPaidOnly) {
+        filterChips.push({
+            key: 'not-paid',
+            label: 'Belum dibayar',
+            tone: 'brand',
+            onClear: () => setNotPaidOnly(false),
+        });
+    }
+
+    const resetAdvancedFilters = () => {
+        setStatusFilter('');
+        setDateFrom('');
+        setDateTo('');
+    };
 
     const resetFilters = () => {
         setQuery('');
         setStatusFilter('');
         setDateFrom('');
         setDateTo('');
+        setNotPaidOnly(false);
     };
 
     return (
@@ -258,51 +356,42 @@ export default function PayrollIndex({
                 subtitle="Draf gaji, approval Direksi, dan slip karyawan."
                 breadcrumb={[{ label: 'SDM' }, { label: 'Payroll' }]}
                 actions={
-                    canGenerate ? (
-                        <>
-                            <button
-                                type="button"
-                                className="btn btn-ink btn-sm"
-                                onClick={openGenerate}
-                            >
-                                <Calculator className="h-3.5 w-3.5" />
-                                Hitung Draf
-                            </button>
-                            <Link
-                                href={route('payroll.config')}
-                                className="btn btn-soft btn-sm"
-                            >
-                                <Settings className="h-3.5 w-3.5" />
-                                Konfigurasi
-                            </Link>
-                        </>
-                    ) : undefined
+                    <>
+                        <YearPicker
+                            value={selectedYear}
+                            onChange={setSelectedYear}
+                            years={availableYears}
+                        />
+                        <span className="chip chip-brand">
+                            {yearPayrolls.length} periode {selectedYear}
+                        </span>
+                        {canGenerate && (
+                            <>
+                                <button
+                                    type="button"
+                                    className="btn btn-ink btn-sm"
+                                    onClick={openGenerate}
+                                >
+                                    <Calculator className="h-3.5 w-3.5" />
+                                    Hitung Draf
+                                </button>
+                                <Link
+                                    href={route('payroll.config')}
+                                    className="btn btn-soft btn-sm"
+                                >
+                                    <Settings className="h-3.5 w-3.5" />
+                                    Konfigurasi
+                                </Link>
+                            </>
+                        )}
+                    </>
                 }
             />
 
-            <PageTabs
-                ariaLabel="Tampilan payroll"
-                tabs={[
-                    {
-                        label: 'Daftar Payroll',
-                        shortLabel: 'Daftar',
-                        href: route('payroll.index'),
-                        active: !!route().current('payroll.index'),
-                    },
-                    ...(canGenerate
-                        ? [
-                              {
-                                  label: 'Konfigurasi',
-                                  href: route('payroll.config'),
-                                  active: !!route().current('payroll.config*'),
-                              },
-                          ]
-                        : []),
-                ]}
-            />
+            <PayrollPageTabs active="index" showConfig={canGenerate} />
 
             {submitted.length > 0 && (
-                <div className="subcard flex flex-col justify-between gap-2 p-3.5 text-xs sm:flex-row sm:items-center">
+                <div className="card mt-4 flex flex-col justify-between gap-2 p-3.5 text-xs sm:flex-row sm:items-center">
                     <span className="t-body flex items-center gap-2">
                         <ShieldCheck className="h-4 w-4" />
                         <span>
@@ -313,7 +402,7 @@ export default function PayrollIndex({
                         </span>
                     </span>
                     <Link
-                        href={route('payroll.show', submitted[0].id)}
+                        href={route('payroll.show', submitted[0].public_token)}
                         className="btn btn-soft btn-sm self-start sm:self-auto"
                     >
                         Tinjau
@@ -321,260 +410,334 @@ export default function PayrollIndex({
                 </div>
             )}
 
-            <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-                <StatCard
-                    brand
-                    label="Net Terbaru"
-                    value={
-                        <CountUp
-                            value={latest?.net ?? 0}
-                            format={compactRupiah}
-                        />
-                    }
-                    icon={Wallet}
-                    footer={
-                        <span className="text-[11px] text-white/80">
-                            {latest
-                                ? `${latest.number} · ${shortDate(latest.period_end)}`
-                                : 'Belum ada payroll'}
-                        </span>
-                    }
-                />
-                <StatCard
-                    label="Menunggu Approval"
-                    value={<CountUp value={submitted.length} />}
-                    icon={ShieldCheck}
-                    tone="warn"
-                    footer={<span className="chip chip-warn">Direksi</span>}
-                />
-                <StatCard
-                    label="Draf Aktif"
-                    value={<CountUp value={drafts} />}
-                    icon={FileText}
-                    tone="info"
-                    footer={
-                        <span className="chip chip-info">Belum diajukan</span>
-                    }
-                />
-                <StatCard
-                    label="Total Payroll"
-                    value={<CountUp value={payrolls.length} />}
-                    icon={Wallet}
-                    tone="default"
-                    footer={
-                        <span className="chip chip-neutral">
-                            {canApprove
-                                ? 'Termasuk approval'
-                                : 'Periode tercatat'}
-                        </span>
-                    }
-                />
-            </div>
+            <div className="mt-5 flex flex-col gap-5">
+                <KpiGrid columns={6}>
+                    <StatCard
+                        brand
+                        label="Net Terbaru"
+                        value={
+                            <CountUp
+                                value={latest?.net ?? 0}
+                                format={compactRupiah}
+                            />
+                        }
+                        icon={Wallet}
+                        footer={
+                            <span className="text-[11px] text-white/80">
+                                {latest
+                                    ? `${latest.number} · ${shortDate(latest.period_end)}`
+                                    : `Belum ada payroll ${selectedYear}`}
+                            </span>
+                        }
+                    />
+                    <StatCard
+                        label="Menunggu Approval"
+                        value={<CountUp value={submitted.length} />}
+                        icon={ShieldCheck}
+                        tone="warn"
+                        hint={`${selectedYear} · menunggu Direksi`}
+                    />
+                    <StatCard
+                        label="Draf Aktif"
+                        value={<CountUp value={drafts} />}
+                        icon={FileText}
+                        tone="info"
+                        hint={`${selectedYear} · belum diajukan`}
+                    />
+                    <StatCard
+                        label="Total Payroll"
+                        value={<CountUp value={yearPayrolls.length} />}
+                        icon={Wallet}
+                        tone="default"
+                        hint={
+                            canApprove
+                                ? `${selectedYear} · termasuk approval`
+                                : `${selectedYear} · periode tercatat`
+                        }
+                    />
+                    <StatCard
+                        label="Total potongan"
+                        value={
+                            <CountUp
+                                value={totalDeduction}
+                                format={compactRupiah}
+                            />
+                        }
+                        icon={FileText}
+                        tone="bad"
+                        compact
+                        hint={`tahun ${selectedYear}`}
+                    />
+                    <StatCard
+                        label="Rata-rata net"
+                        value={
+                            <CountUp
+                                value={averageNet}
+                                format={compactRupiah}
+                            />
+                        }
+                        icon={Wallet}
+                        tone="ok"
+                        compact
+                        hint={`per periode ${selectedYear}`}
+                    />
+                </KpiGrid>
 
-            <div className="grid grid-cols-2 gap-3">
-                <StatCard
-                    label="Total potongan"
-                    value={
-                        <CountUp
-                            value={totalDeduction}
-                            format={compactRupiah}
-                        />
-                    }
-                    icon={FileText}
-                    tone="bad"
-                    compact
-                />
-                <StatCard
-                    label="Rata-rata net per periode"
-                    value={
-                        <CountUp value={averageNet} format={compactRupiah} />
-                    }
-                    icon={Wallet}
-                    tone="ok"
-                    compact
-                />
-            </div>
-
-            {chartData.length > 0 && (
-                <section className="card p-5 sm:p-6">
-                    <div className="mb-3">
-                        <h2 className="display t-strong text-base font-bold">
-                            Net per Periode
-                        </h2>
-                        <p className="t-muted mt-0.5 text-xs">
-                            Enam periode terakhir.
-                        </p>
-                    </div>
+                <ChartCard
+                    title={`Net per Bulan · ${selectedYear}`}
+                    description={`12 bulan penuh Januari–Desember ${selectedYear}.`}
+                >
                     <ChartLine
                         data={chartData}
                         height={180}
                         format={compactRupiah}
                     />
-                </section>
-            )}
+                </ChartCard>
 
-            <FilterCard
-                title="Filter Payroll"
-                description="Saring riwayat payroll berdasarkan status dan rentang periode."
-                summary={`${filtered.length} dari ${payrolls.length} periode`}
-                chips={filterChips}
-                emptyText="Menampilkan seluruh periode payroll."
-            >
-                <FilterBar
-                    columns={3}
-                    action={
-                        <FilterReset
-                            onClick={resetFilters}
-                            activeCount={activeFilters}
+                <FilterCard
+                    title="Filter Payroll"
+                    description={`Saring riwayat payroll tahun ${selectedYear} berdasarkan status, status pembayaran, dan rentang periode.`}
+                    summary={`${filtered.length} dari ${yearPayrolls.length} periode`}
+                    chips={filterChips}
+                    emptyText={`Menampilkan periode payroll tahun ${selectedYear}.`}
+                    search={
+                        <TableSearch
+                            value={query}
+                            onChange={setQuery}
+                            placeholder="Cari nomor atau periode…"
+                            label="Cari payroll"
+                        />
+                    }
+                    quick={
+                        <FilterCheck
+                            label="Belum dibayar"
+                            checked={notPaidOnly}
+                            onChange={setNotPaidOnly}
+                        />
+                    }
+                    advancedActiveCount={activeAdvancedFilters}
+                    onClearAdvanced={resetAdvancedFilters}
+                    onReset={resetFilters}
+                    advanced={
+                        <>
+                            <FilterSelect
+                                label="Status payroll"
+                                value={statusFilter}
+                                onChange={setStatusFilter}
+                                allLabel="Semua status"
+                                options={[
+                                    { value: 'DRAFT', label: 'Draf' },
+                                    {
+                                        value: 'SUBMITTED_FOR_APPROVAL',
+                                        label: 'Menunggu approval',
+                                    },
+                                    { value: 'APPROVED', label: 'Disetujui' },
+                                    { value: 'REJECTED', label: 'Ditolak' },
+                                    { value: 'PAID', label: 'Dibayar' },
+                                ]}
+                            />
+                            <div className="space-y-1.5">
+                                <span className="t-body inline-flex items-center gap-1.5 px-1 text-[11px] font-semibold">
+                                    Rentang periode payroll
+                                </span>
+                                <DateRangePicker
+                                    label="Rentang periode payroll"
+                                    showLabel={false}
+                                    value={{ start: dateFrom, end: dateTo }}
+                                    onChange={({ start, end }) => {
+                                        setDateFrom(start);
+                                        setDateTo(end);
+                                    }}
+                                    fullWidth
+                                />
+                            </div>
+                        </>
+                    }
+                />
+
+                <TableCard
+                    title="Riwayat Payroll"
+                    description={`${filtered.length} dari ${yearPayrolls.length} periode tahun ${selectedYear}`}
+                    hint="Klik baris atau ikon ⋯ di kolom Aksi untuk membuka detail periode payroll."
+                    footer={
+                        <TablePagination
+                            page={pagination.page}
+                            pageCount={pagination.pageCount}
+                            total={pagination.total}
+                            perPage={pagination.perPage}
+                            start={pagination.start}
+                            onPageChange={pagination.setPage}
+                            onPerPageChange={pagination.setPerPage}
+                            label="periode"
                         />
                     }
                 >
-                    <TableSearch
-                        value={query}
-                        onChange={setQuery}
-                        placeholder="Cari nomor atau periode…"
-                    />
-                    <FilterSelect
-                        label="Filter status payroll"
-                        value={statusFilter}
-                        onChange={setStatusFilter}
-                        allLabel="Semua status"
-                        options={[
-                            { value: 'DRAFT', label: 'Draf' },
-                            {
-                                value: 'SUBMITTED_FOR_APPROVAL',
-                                label: 'Menunggu approval',
-                            },
-                            { value: 'APPROVED', label: 'Disetujui' },
-                            { value: 'REJECTED', label: 'Ditolak' },
-                            { value: 'PAID', label: 'Dibayar' },
-                        ]}
-                    />
-                    <DateRangePicker
-                        label="Rentang periode payroll"
-                        value={{ start: dateFrom, end: dateTo }}
-                        onChange={({ start, end }) => {
-                            setDateFrom(start);
-                            setDateTo(end);
-                        }}
-                        fullWidth
-                    />
-                </FilterBar>
-            </FilterCard>
-
-            <section className="card p-5 sm:p-6">
-                <div className="mb-4 flex items-center justify-between">
-                    <div>
-                        <h2 className="display t-strong text-base font-bold">
-                            Riwayat Payroll
-                        </h2>
-                        <p className="t-muted mt-0.5 text-xs">
-                            {filtered.length} dari {payrolls.length} periode
-                        </p>
-                    </div>
-                </div>
-
-                <p className="table-hint">
-                    Geser ke samping untuk kolom lain →
-                </p>
-                <div className="table-wrap">
-                    <table className="data">
-                        <thead>
-                            <tr>
-                                <th scope="col">Nomor</th>
-                                <th scope="col">Periode</th>
-                                <th scope="col">Pegawai</th>
-                                <th scope="col" className="text-right">
-                                    Bruto
-                                </th>
-                                <th scope="col" className="text-right">
-                                    Potongan
-                                </th>
-                                <th scope="col" className="text-right">
-                                    Net
-                                </th>
-                                <th scope="col">Status</th>
-                                <th scope="col" className="text-right">
-                                    Aksi
-                                </th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {pagination.paged.map((payroll) => {
-                                const status = payrollStatus[
-                                    payroll.status
-                                ] ?? {
-                                    label: payroll.status,
-                                    className: 'chip chip-neutral',
-                                };
-                                return (
-                                    <tr key={payroll.id}>
-                                        <td className="num t-strong whitespace-nowrap font-semibold">
-                                            {payroll.number}
-                                        </td>
-                                        <td className="whitespace-nowrap">
-                                            {shortDate(payroll.period_start)} –{' '}
-                                            {shortDate(payroll.period_end)}
-                                        </td>
-                                        <td className="num">
-                                            {payroll.employees}
-                                        </td>
-                                        <td className="num whitespace-nowrap text-right">
-                                            {rupiah(payroll.gross)}
-                                        </td>
-                                        <td
-                                            className="num whitespace-nowrap text-right"
-                                            style={{ color: 'var(--bad)' }}
-                                        >
-                                            {rupiah(payroll.deduction)}
-                                        </td>
-                                        <td className="num t-strong whitespace-nowrap text-right font-bold">
-                                            {rupiah(payroll.net)}
-                                        </td>
-                                        <td>
-                                            <span className={status.className}>
-                                                {status.label}
-                                            </span>
-                                        </td>
-                                        <td className="text-right">
-                                            <Link
-                                                href={route(
-                                                    'payroll.show',
-                                                    payroll.id,
-                                                )}
-                                                className="btn btn-soft btn-xs"
-                                            >
-                                                Detail
-                                            </Link>
-                                        </td>
+                    {filtered.length === 0 ? (
+                        <EmptyState
+                            icon={FileText}
+                            title={`Belum ada payroll tahun ${selectedYear}`}
+                            description="Hitung draf pertama melalui tombol Hitung Draf atau pilih tahun lain."
+                        />
+                    ) : (
+                        <div className="table-wrap">
+                            <table className="data table-refined">
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Payroll</th>
+                                        <th scope="col" className="text-right">
+                                            Pegawai
+                                        </th>
+                                        <th scope="col" className="text-right">
+                                            Bruto
+                                        </th>
+                                        <th scope="col" className="text-right">
+                                            Potongan
+                                        </th>
+                                        <th scope="col" className="text-right">
+                                            Net
+                                        </th>
+                                        <th scope="col">Status</th>
+                                        <th scope="col" className="text-right">
+                                            Aksi
+                                        </th>
                                     </tr>
-                                );
-                            })}
-                            {filtered.length === 0 && (
-                                <tr>
-                                    <td colSpan={8}>
-                                        <EmptyState
-                                            icon={FileText}
-                                            title="Belum ada payroll"
-                                            description="Hitung draf pertama melalui tombol Hitung Draf."
-                                        />
-                                    </td>
-                                </tr>
-                            )}
-                        </tbody>
-                    </table>
-                </div>
-                <TablePagination
-                    page={pagination.page}
-                    pageCount={pagination.pageCount}
-                    total={pagination.total}
-                    perPage={pagination.perPage}
-                    start={pagination.start}
-                    onPageChange={pagination.setPage}
-                    onPerPageChange={pagination.setPerPage}
-                    label="periode"
-                />
-            </section>
+                                </thead>
+                                <tbody>
+                                    {pagination.paged.map((payroll) => {
+                                        const status = payrollStatus[
+                                            payroll.status
+                                        ] ?? {
+                                            label: payroll.status,
+                                            className: 'chip chip-neutral',
+                                        };
+                                        const openDetail = () =>
+                                            router.visit(
+                                                route(
+                                                    'payroll.show',
+                                                    payroll.public_token,
+                                                ),
+                                            );
+
+                                        return (
+                                            <tr
+                                                key={payroll.id}
+                                                onClick={openDetail}
+                                                className="cursor-pointer"
+                                            >
+                                                <td className="whitespace-nowrap">
+                                                    <div className="flex items-center gap-2.5">
+                                                        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[var(--surface-2)] text-[var(--text-2)]">
+                                                            <FileText className="h-3.5 w-3.5" />
+                                                        </span>
+                                                        <span>
+                                                            <span className="num t-strong block font-semibold">
+                                                                {
+                                                                    payroll.number
+                                                                }
+                                                            </span>
+                                                            <span className="t-muted block text-[11px]">
+                                                                {shortDate(
+                                                                    payroll.period_start,
+                                                                )}{' '}
+                                                                –{' '}
+                                                                {shortDate(
+                                                                    payroll.period_end,
+                                                                )}
+                                                            </span>
+                                                        </span>
+                                                    </div>
+                                                </td>
+                                                <td className="num whitespace-nowrap text-right">
+                                                    {payroll.employees}
+                                                </td>
+                                                <td className="num whitespace-nowrap text-right">
+                                                    {rupiah(payroll.gross)}
+                                                </td>
+                                                <td
+                                                    className="num whitespace-nowrap text-right"
+                                                    style={{
+                                                        color: 'var(--bad)',
+                                                    }}
+                                                >
+                                                    {rupiah(payroll.deduction)}
+                                                </td>
+                                                <td className="num t-strong whitespace-nowrap text-right font-bold">
+                                                    {rupiah(payroll.net)}
+                                                </td>
+                                                <td>
+                                                    <span
+                                                        className={
+                                                            status.className
+                                                        }
+                                                    >
+                                                        {status.label}
+                                                    </span>
+                                                </td>
+                                                <td
+                                                    className="text-right"
+                                                    onClick={(event) =>
+                                                        event.stopPropagation()
+                                                    }
+                                                >
+                                                    <ActionMenu
+                                                        ariaLabel={`Aksi payroll ${payroll.number}`}
+                                                        headerMeta={status.label}
+                                                        items={[
+                                                            {
+                                                                key: 'detail',
+                                                                label: 'Detail payroll',
+                                                                icon: (
+                                                                    <Eye className="h-3.5 w-3.5" />
+                                                                ),
+                                                                iconClass:
+                                                                    'bg-[var(--info-bg)] text-[var(--info)]',
+                                                                onClick:
+                                                                    openDetail,
+                                                            },
+                                                            {
+                                                                key: 'csv',
+                                                                label: 'Export CSV',
+                                                                icon: (
+                                                                    <Download className="h-3.5 w-3.5" />
+                                                                ),
+                                                                iconClass:
+                                                                    'bg-[var(--brand-soft)] text-[var(--brand)]',
+                                                                onClick: () => {
+                                                                    window.location.href =
+                                                                        route(
+                                                                            'payroll.export',
+                                                                            payroll.public_token,
+                                                                        );
+                                                                },
+                                                            },
+                                                            {
+                                                                key: 'xlsx',
+                                                                label: 'Export XLSX',
+                                                                icon: (
+                                                                    <Download className="h-3.5 w-3.5" />
+                                                                ),
+                                                                iconClass:
+                                                                    'bg-[var(--ok-bg)] text-[var(--ok)]',
+                                                                onClick: () => {
+                                                                    window.location.href =
+                                                                        route(
+                                                                            'payroll.export.xlsx',
+                                                                            payroll.public_token,
+                                                                        );
+                                                                },
+                                                            },
+                                                        ]}
+                                                    />
+                                                </td>
+                                            </tr>
+                                        );
+                                    })}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
+                </TableCard>
+            </div>
 
             {canGenerate && (
                 <FormDialog
