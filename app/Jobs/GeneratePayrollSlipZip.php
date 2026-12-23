@@ -27,7 +27,7 @@ class GeneratePayrollSlipZip implements ShouldQueue
         $link = URL::temporarySignedRoute(
             'payroll.slips.download',
             now()->addHours(24),
-            ['payroll' => $payroll->id, 'file' => basename($file)]
+            ['payroll' => $payroll->public_token, 'file' => basename($file)]
         );
 
         $notifications->sendToUser(

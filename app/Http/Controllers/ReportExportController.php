@@ -7,15 +7,34 @@ use App\Models\Payroll;
 use App\Models\PurchaseOrder;
 use App\Services\AuditLogger;
 use App\Services\XlsxExportService;
+use Carbon\Carbon;
+use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ReportExportController extends Controller
 {
-    public function ledger(AuditLogger $audit, XlsxExportService $xlsx): BinaryFileResponse
+    public function ledger(Request $request, AuditLogger $audit, XlsxExportService $xlsx): BinaryFileResponse
     {
-        $audit->log('EXPORT', 'INVENTORY', null, ['type' => 'ledger_xlsx']);
-        $rows = InventoryLedger::with(['item', 'warehouse'])->latest('id')->take(5000)->get()
+        $month = $request->string('month')->toString();
+        if (! preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $month)) {
+            $month = '';
+        }
+
+        $query = InventoryLedger::with(['item', 'warehouse']);
+        if ($month !== '') {
+            $start = Carbon::createFromFormat('Y-m', $month)->startOfMonth();
+            $end = $start->copy()->endOfMonth();
+            $query->whereBetween('created_at', [$start, $end]);
+            $rows = $query->orderBy('created_at')->orderBy('id')->get();
+        } else {
+            $rows = $query->latest('id')->take(5000)->get();
+        }
+
+        $audit->log('EXPORT', 'INVENTORY', $month !== '' ? 'ledger_'.$month : null, [
+            'type' => 'ledger_xlsx',
+        ]);
+        $rows = $rows
             ->map(fn (InventoryLedger $row) => [
                 $row->created_at,
                 $row->item?->sku,
@@ -28,25 +47,74 @@ class ReportExportController extends Controller
                 (float) $row->balance_after,
             ]);
 
-        return $xlsx->download('ledger-inventori.xlsx', [
-            'waktu', 'sku', 'barang', 'gudang', 'tipe', 'referensi', 'masuk', 'keluar', 'saldo',
-        ], $rows);
+        return $xlsx->download(
+            $month !== '' ? 'ledger-inventori-'.$month.'.xlsx' : 'ledger-inventori.xlsx',
+            ['waktu', 'sku', 'barang', 'gudang', 'tipe', 'referensi', 'masuk', 'keluar', 'saldo'],
+            $rows
+        );
     }
 
     public function purchaseOrders(AuditLogger $audit, XlsxExportService $xlsx): BinaryFileResponse
     {
         $audit->log('EXPORT', 'PURCHASING', null, ['type' => 'po_xlsx']);
-        $rows = PurchaseOrder::with('vendor')->latest()->take(5000)->get()
-            ->map(fn (PurchaseOrder $order) => [
-                $order->po_number,
-                $order->vendor?->name,
-                $order->order_date,
-                $order->status,
-                (float) $order->total_amount,
-            ]);
+        $statusLabels = [
+            'PENDING_APPROVAL' => 'Menunggu Approval',
+            'ORDERED' => 'Dipesan',
+            'APPROVED' => 'Disetujui',
+            'PARTIALLY_RECEIVED' => 'Diterima Sebagian',
+            'COMPLETED' => 'Selesai',
+            'REJECTED' => 'Ditolak',
+            'CANCELLED' => 'Dibatalkan',
+        ];
+
+        $rows = PurchaseOrder::with(['vendor', 'warehouse', 'approver', 'items', 'receipts'])
+            ->latest('id')
+            ->take(5000)
+            ->get()
+            ->map(function (PurchaseOrder $order) use ($statusLabels) {
+                $progress = $order->items->isEmpty()
+                    ? 0
+                    : round((float) $order->items->avg(
+                        fn ($item) => (float) $item->ordered_qty > 0
+                            ? min(100, ((float) $item->received_qty / (float) $item->ordered_qty) * 100)
+                            : 0
+                    ), 1);
+                $receipts = $order->receipts->sortByDesc('receipt_date');
+                $lastReceipt = $receipts->first();
+
+                return [
+                    $order->po_number,
+                    $order->vendor?->name,
+                    $order->warehouse?->name,
+                    $order->order_date,
+                    $order->expected_delivery_date,
+                    $statusLabels[$order->status] ?? $order->status,
+                    $order->requires_approval ? 'Ya' : 'Tidak',
+                    $order->approver?->name ?? '—',
+                    (float) $order->total_amount,
+                    $order->items->count(),
+                    $progress,
+                    $receipts->count(),
+                    $receipts->pluck('gr_number')->implode(', '),
+                    $lastReceipt?->receipt_date,
+                ];
+            });
 
         return $xlsx->download('purchase-orders.xlsx', [
-            'nomor', 'vendor', 'tanggal', 'status', 'total',
+            'nomor_po',
+            'vendor',
+            'gudang_tujuan',
+            'tanggal_po',
+            'perkiraan_datang',
+            'status',
+            'perlu_approval',
+            'disetujui_oleh',
+            'total',
+            'jumlah_baris_barang',
+            'progres_persen',
+            'jumlah_penerimaan',
+            'nomor_penerimaan',
+            'tanggal_terima_terakhir',
         ], $rows);
     }
 
