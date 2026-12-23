@@ -15,8 +15,8 @@ class PartnerController extends Controller
     public function index(): Response
     {
         return Inertia::render('Partners/Index', [
-            'vendors' => Vendor::orderBy('name')->get(),
-            'customers' => Customer::orderBy('name')->get(),
+            'vendors' => Vendor::withCount('purchaseOrders')->orderBy('name')->get(),
+            'customers' => Customer::withCount('deliveryOrders')->orderBy('name')->get(),
             'canManage' => request()->user()?->hasAnyRole(['ADMIN', 'ADMIN_GUDANG']) ?? false,
         ]);
     }
@@ -30,6 +30,7 @@ class PartnerController extends Controller
             'phone' => ['nullable', 'string', 'max:30'],
             'address' => ['nullable', 'string'],
             'term_of_payment' => ['nullable', 'string', 'max:50'],
+            'is_active' => ['boolean'],
         ]);
         Vendor::create($data + ['is_active' => true]);
 
@@ -52,6 +53,19 @@ class PartnerController extends Controller
         return back()->with('success', 'Vendor diperbarui.');
     }
 
+    public function destroyVendor(Vendor $vendor): RedirectResponse
+    {
+        if ($vendor->purchaseOrders()->exists()) {
+            return back()->withErrors([
+                'vendor' => 'Vendor sudah dipakai di Purchase Order; nonaktifkan saja agar riwayat tetap aman.',
+            ]);
+        }
+
+        $vendor->delete();
+
+        return back()->with('success', 'Vendor dihapus.');
+    }
+
     public function storeCustomer(Request $request): RedirectResponse
     {
         $data = $request->validate([
@@ -61,6 +75,7 @@ class PartnerController extends Controller
             'phone' => ['nullable', 'string', 'max:30'],
             'shipping_address' => ['nullable', 'string'],
             'email' => ['nullable', 'email', 'max:150'],
+            'is_active' => ['boolean'],
         ]);
         Customer::create($data + ['is_active' => true]);
 
@@ -81,5 +96,18 @@ class PartnerController extends Controller
         $customer->update($data);
 
         return back()->with('success', 'Pelanggan diperbarui.');
+    }
+
+    public function destroyCustomer(Customer $customer): RedirectResponse
+    {
+        if ($customer->deliveryOrders()->exists()) {
+            return back()->withErrors([
+                'customer' => 'Pelanggan sudah dipakai di Surat Jalan; nonaktifkan saja agar riwayat tetap aman.',
+            ]);
+        }
+
+        $customer->delete();
+
+        return back()->with('success', 'Pelanggan dihapus.');
     }
 }
