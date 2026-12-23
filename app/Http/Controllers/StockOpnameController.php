@@ -6,6 +6,7 @@ use App\Models\InventoryItem;
 use App\Models\InventoryLedger;
 use App\Models\InventoryStock;
 use App\Models\StockOpname;
+use App\Models\StockOpnameItem;
 use App\Models\Warehouse;
 use App\Services\DocumentNumberService;
 use App\Services\NotificationService;
@@ -31,6 +32,8 @@ class StockOpnameController extends Controller
                 'name' => $item->name,
                 'sku' => $item->sku,
                 'base_unit' => $item->base_unit,
+                'color' => $item->color,
+                'size' => $item->size,
                 'warehouse_ids' => $item->stocks->pluck('warehouse_id')->all(),
                 'stocks' => $blindCount ? [] : $item->stocks->map(fn ($stock) => [
                     'warehouse_id' => $stock->warehouse_id,
@@ -38,8 +41,9 @@ class StockOpnameController extends Controller
                 ]),
                 'reorder_point' => (float) $item->reorder_point,
             ]),
-            'opnames' => StockOpname::with(['warehouse', 'items.item'])
-                ->latest()
+            'opnames' => StockOpname::with(['warehouse', 'items.item', 'conductedBy', 'approvedBy'])
+                ->orderByDesc('opname_date')
+                ->orderByDesc('id')
                 ->get()
                 ->map(fn (StockOpname $opname) => [
                     'id' => $opname->id,
@@ -48,13 +52,29 @@ class StockOpnameController extends Controller
                     'date' => $opname->opname_date,
                     'status' => $opname->status,
                     'valuation' => (float) $opname->total_discrepancy_valuation,
-                    'items' => $opname->items->map(fn ($item) => [
+                    'conducted_by' => $opname->conductedBy?->name,
+                    'approved_by' => $opname->approvedBy?->name,
+                    'approved_at' => $opname->approved_at?->format('Y-m-d H:i'),
+                    'rejection_notes' => $opname->rejection_notes,
+                    'created_at' => $opname->created_at?->format('Y-m-d H:i'),
+                    'items_count' => $opname->items->count(),
+                    'total_difference' => (float) $opname->items->sum(
+                        fn (StockOpnameItem $item) => abs((float) $item->discrepancy_qty)
+                    ),
+                    'items' => $opname->items->map(fn (StockOpnameItem $item) => [
+                        'id' => $item->id,
+                        'item_id' => $item->item_id,
                         'name' => $item->item?->name,
                         'sku' => $item->item?->sku,
+                        'base_unit' => $item->item?->base_unit,
+                        'color' => $item->item?->color,
+                        'size' => $item->item?->size,
                         'system' => (float) $item->system_stock_qty,
                         'physical' => (float) $item->physical_stock_qty,
                         'difference' => (float) $item->discrepancy_qty,
                         'reason' => $item->reason,
+                        'unit_cost' => (float) $item->unit_cost,
+                        'valuation' => (float) $item->discrepancy_valuation,
                     ]),
                 ]),
             'canApprove' => request()->user()?->hasRole('DIREKSI') ?? false,

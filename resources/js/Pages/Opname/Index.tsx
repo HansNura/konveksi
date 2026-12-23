@@ -1,24 +1,22 @@
+import ActionMenu from '@/Components/ui/ActionMenu';
 import ChartBars from '@/Components/ui/ChartBars';
+import ChartCard from '@/Components/ui/ChartCard';
 import ConfirmDialog from '@/Components/ui/ConfirmDialog';
 import CountUp from '@/Components/ui/CountUp';
 import DatePicker from '@/Components/ui/DatePicker';
 import DateRangePicker from '@/Components/ui/DateRangePicker';
 import EmptyState from '@/Components/ui/EmptyState';
 import Field from '@/Components/ui/Field';
-import FilterBar, {
-    FilterReset,
-    FilterSelect,
-} from '@/Components/ui/FilterBar';
+import { FilterSelect } from '@/Components/ui/FilterBar';
 import FilterCard, { type FilterChip } from '@/Components/ui/FilterCard';
 import FormDialog from '@/Components/ui/FormDialog';
 import FormErrorSummary from '@/Components/ui/FormErrorSummary';
-import FormGuide from '@/Components/ui/FormGuide';
 import FormSection from '@/Components/ui/FormSection';
 import KpiGrid from '@/Components/ui/KpiGrid';
 import PageHeader from '@/Components/ui/PageHeader';
 import SearchableSelect from '@/Components/ui/SearchableSelect';
-import SectionHeader from '@/Components/ui/SectionHeader';
 import StatCard from '@/Components/ui/StatCard';
+import TableCard from '@/Components/ui/TableCard';
 import TablePagination from '@/Components/ui/TablePagination';
 import TableSearch, { useDebouncedValue } from '@/Components/ui/TableSearch';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
@@ -29,14 +27,21 @@ import { Head, router } from '@inertiajs/react';
 import {
     AlertCircle,
     Check,
+    CheckCircle2,
     ClipboardList,
     ClipboardX,
+    Eye,
     Lock,
     Plus,
     Scale,
     ShieldCheck,
+    XCircle,
 } from 'lucide-react';
 import { FormEvent, useMemo, useState } from 'react';
+import OpnameDetailDrawer, {
+    opnameStatusMeta as opnameStatus,
+    type OpnameDetail,
+} from './Partials/OpnameDetailDrawer';
 
 type Warehouse = { id: number; name: string };
 type Item = {
@@ -44,35 +49,13 @@ type Item = {
     name: string;
     sku: string;
     base_unit: string;
+    color?: string | null;
+    size?: string | null;
     warehouse_ids: number[];
     stocks: { warehouse_id: number; qty: number }[];
     reorder_point: number;
 };
-type Opname = {
-    id: number;
-    number: string;
-    warehouse?: string;
-    date: string;
-    status: string;
-    valuation: number;
-    items: {
-        name?: string;
-        sku?: string;
-        system: number;
-        physical: number;
-        difference: number;
-        reason: string;
-    }[];
-};
-
-const opnameStatus: Record<string, { label: string; className: string }> = {
-    WAITING_APPROVAL: {
-        label: 'Menunggu persetujuan',
-        className: 'chip chip-warn',
-    },
-    APPROVED: { label: 'Disetujui', className: 'chip chip-ok' },
-    REJECTED: { label: 'Ditolak', className: 'chip chip-bad' },
-};
+type Opname = OpnameDetail;
 
 const reasonOptions = [
     { value: 'KOREKSI', label: 'Koreksi hitung' },
@@ -87,6 +70,12 @@ const qtyFormat = new Intl.NumberFormat('id-ID', {
 });
 
 const qty = (value: number): string => qtyFormat.format(Number(value) || 0);
+
+const dateLabel = (value: string): string => {
+    const [year, month, day] = value.slice(0, 10).split('-');
+
+    return year && month && day ? `${day}/${month}/${year}` : value;
+};
 
 export default function OpnameIndex({
     warehouses,
@@ -119,6 +108,8 @@ export default function OpnameIndex({
     const [approveTarget, setApproveTarget] = useState<Opname | null>(null);
     const [approveError, setApproveError] = useState<string | null>(null);
     const [approveProcessing, setApproveProcessing] = useState(false);
+    const [detail, setDetail] = useState<Opname | null>(null);
+    const [openRowId, setOpenRowId] = useState<number | null>(null);
     const [query, setQuery] = useState('');
     const [statusFilter, setStatusFilter] = useState('');
     const [warehouseFilter, setWarehouseFilter] = useState('');
@@ -151,7 +142,14 @@ export default function OpnameIndex({
         return opnames.filter((opname) => {
             if (
                 needle &&
-                ![opname.number, opname.warehouse]
+                ![
+                    opname.number,
+                    opname.warehouse ?? '',
+                    ...opname.items.flatMap((item) => [
+                        item.sku ?? '',
+                        item.name ?? '',
+                    ]),
+                ]
                     .filter(Boolean)
                     .some((value) =>
                         String(value).toLowerCase().includes(needle),
@@ -201,10 +199,16 @@ export default function OpnameIndex({
         .reverse()
         .map((opname) => ({
             label: opname.number.split('/').pop() ?? opname.date,
-            values: [{ value: opname.valuation, kind: 'brand' as const }],
+            fullLabel: `${opname.number} · ${opname.warehouse ?? ''}`,
+            values: [
+                {
+                    value: opname.valuation,
+                    kind: 'brand' as const,
+                    name: 'Valuasi selisih',
+                },
+            ],
         }));
-    const activeFilters = [
-        query.trim(),
+    const activeAdvancedFilters = [
         statusFilter,
         warehouseFilter,
         dateFrom,
@@ -219,12 +223,20 @@ export default function OpnameIndex({
         setDateTo('');
     };
 
+    const resetAdvancedFilters = () => {
+        setStatusFilter('');
+        setWarehouseFilter('');
+        setDateFrom('');
+        setDateTo('');
+    };
+
     const opnameChips: FilterChip[] = [];
 
     if (query.trim()) {
         opnameChips.push({
             key: 'query',
             label: `Cari: “${query.trim()}”`,
+            tone: 'neutral',
             onClear: () => setQuery(''),
         });
     }
@@ -234,6 +246,7 @@ export default function OpnameIndex({
             label: `Status: ${
                 opnameStatus[statusFilter]?.label ?? statusFilter
             }`,
+            tone: 'info',
             onClear: () => setStatusFilter(''),
         });
     }
@@ -241,6 +254,7 @@ export default function OpnameIndex({
         opnameChips.push({
             key: 'warehouse',
             label: `Gudang: ${warehouseFilter}`,
+            tone: 'violet',
             onClear: () => setWarehouseFilter(''),
         });
     }
@@ -248,6 +262,7 @@ export default function OpnameIndex({
         opnameChips.push({
             key: 'date-from',
             label: `Dari: ${dateFrom}`,
+            tone: 'neutral',
             onClear: () => setDateFrom(''),
         });
     }
@@ -255,6 +270,7 @@ export default function OpnameIndex({
         opnameChips.push({
             key: 'date-to',
             label: `Sampai: ${dateTo}`,
+            tone: 'neutral',
             onClear: () => setDateTo(''),
         });
     }
@@ -494,7 +510,7 @@ export default function OpnameIndex({
 
             <PageHeader
                 title="Stock Opname"
-                subtitle="Blind count per gudang; approval Direksi menerapkan delta."
+                subtitle="Hitung fisik stok per gudang; selisih diterapkan setelah approval Direksi."
                 breadcrumb={[{ label: 'Inventori' }, { label: 'Stock Opname' }]}
                 actions={
                     canCreate && (
@@ -516,13 +532,14 @@ export default function OpnameIndex({
                     value={<CountUp value={opnames.length} />}
                     icon={ClipboardList}
                     tone="brand"
+                    hint={`${approvedCount} disetujui`}
                 />
                 <StatCard
                     label="Menunggu approval"
                     value={<CountUp value={waitingCount} />}
                     icon={ShieldCheck}
                     tone="warn"
-                    hint={`${approvedCount} disetujui`}
+                    hint="perlu keputusan Direksi"
                 />
                 <StatCard
                     label="Total valuasi selisih"
@@ -534,27 +551,28 @@ export default function OpnameIndex({
                     }
                     icon={Scale}
                     tone="bad"
+                    hint="akumulasi nilai selisih"
                 />
                 <StatCard
                     label="Total qty selisih"
                     value={<CountUp value={totalDifference} />}
                     icon={ClipboardX}
                     tone="info"
+                    hint="akumulasi selisih fisik"
                 />
             </KpiGrid>
 
             {chartData.length > 0 && (
-                <section className="card p-5 sm:p-6">
-                    <SectionHeader
-                        title="Valuasi Selisih per Sesi"
-                        description="Delapan sesi terbaru."
-                    />
+                <ChartCard
+                    title="Valuasi Selisih per Sesi"
+                    description="Delapan sesi terbaru, diurutkan dari yang paling lama."
+                >
                     <ChartBars
                         data={chartData}
                         height={170}
                         format={compactRupiah}
                     />
-                </section>
+                </ChartCard>
             )}
 
             <FilterCard
@@ -563,66 +581,76 @@ export default function OpnameIndex({
                 summary={`${filteredOpnames.length} dari ${opnames.length} opname`}
                 chips={opnameChips}
                 emptyText="Menampilkan semua sesi opname yang tercatat."
-            >
-                <FilterBar
-                    columns={4}
-                    action={
-                        <FilterReset
-                            onClick={resetFilters}
-                            activeCount={activeFilters}
-                        />
-                    }
-                >
+                search={
                     <TableSearch
                         value={query}
                         onChange={setQuery}
-                        placeholder="Cari nomor atau gudang…"
+                        placeholder="Cari nomor, gudang, SKU, atau barang…"
+                        label="Cari opname"
                     />
-                    <FilterSelect
-                        label="Filter status opname"
-                        value={statusFilter}
-                        onChange={setStatusFilter}
-                        allLabel="Semua status"
-                        options={Object.entries(opnameStatus).map(
-                            ([value, meta]) => ({
-                                value,
-                                label: meta.label,
-                            }),
-                        )}
-                    />
-                    <label
-                        className="sr-only"
-                        htmlFor="opname-warehouse-filter"
-                    >
-                        Filter gudang
-                    </label>
-                    <SearchableSelect
-                        id="opname-warehouse-filter"
-                        value={warehouseFilter}
-                        onChange={setWarehouseFilter}
-                        placeholder="Semua gudang"
-                        searchPlaceholder="Cari gudang…"
-                        emptyMessage="Gudang tidak ditemukan"
-                        options={warehouseFilterOptions}
-                    />
-                    <DateRangePicker
-                        label="Rentang tanggal opname"
-                        value={{ start: dateFrom, end: dateTo }}
-                        onChange={({ start, end }) => {
-                            setDateFrom(start);
-                            setDateTo(end);
-                        }}
-                        fullWidth
-                    />
-                </FilterBar>
-            </FilterCard>
+                }
+                advancedActiveCount={activeAdvancedFilters}
+                onClearAdvanced={resetAdvancedFilters}
+                onReset={resetFilters}
+                advanced={
+                    <>
+                        <FilterSelect
+                            label="Filter status opname"
+                            value={statusFilter}
+                            onChange={setStatusFilter}
+                            allLabel="Semua status"
+                            options={Object.entries(opnameStatus).map(
+                                ([value, meta]) => ({
+                                    value,
+                                    label: meta.label,
+                                }),
+                            )}
+                        />
+                        <label
+                            className="sr-only"
+                            htmlFor="opname-warehouse-filter"
+                        >
+                            Filter gudang
+                        </label>
+                        <SearchableSelect
+                            id="opname-warehouse-filter"
+                            value={warehouseFilter}
+                            onChange={setWarehouseFilter}
+                            placeholder="Semua gudang"
+                            searchPlaceholder="Cari gudang…"
+                            emptyMessage="Gudang tidak ditemukan"
+                            options={warehouseFilterOptions}
+                        />
+                        <DateRangePicker
+                            label="Rentang tanggal opname"
+                            value={{ start: dateFrom, end: dateTo }}
+                            onChange={({ start, end }) => {
+                                setDateFrom(start);
+                                setDateTo(end);
+                            }}
+                            fullWidth
+                        />
+                    </>
+                }
+            />
 
-            <section className="card p-5 sm:p-6">
-                <SectionHeader
-                    title="Sesi Opname"
-                    description={`${filteredOpnames.length} dari ${opnames.length} sesi tercatat · approval Direksi menerapkan selisih`}
-                />
-
+            <TableCard
+                title="Sesi Opname"
+                description={`${filteredOpnames.length} dari ${opnames.length} sesi tercatat · approval Direksi menerapkan selisih`}
+                hint="Klik baris atau ikon ⋯ di kolom Aksi untuk melihat rincian hitung fisik."
+                footer={
+                    <TablePagination
+                        page={pagination.page}
+                        pageCount={pagination.pageCount}
+                        total={pagination.total}
+                        perPage={pagination.perPage}
+                        start={pagination.start}
+                        onPageChange={pagination.setPage}
+                        onPerPageChange={pagination.setPerPage}
+                        label="sesi"
+                    />
+                }
+            >
                 {filteredOpnames.length === 0 ? (
                     <EmptyState
                         icon={ClipboardList}
@@ -634,109 +662,204 @@ export default function OpnameIndex({
                         }
                     />
                 ) : (
-                    <div className="space-y-3">
-                        {pagination.paged.map((opname) => {
-                            const status = opnameStatus[opname.status] ?? {
-                                label: opname.status,
-                                className: 'chip chip-neutral',
-                            };
+                    <div className="table-wrap">
+                        <table
+                            className="data table-refined"
+                            style={{ minWidth: 1020 }}
+                        >
+                            <thead>
+                                <tr>
+                                    <th scope="col">No. Opname</th>
+                                    <th scope="col">Tanggal</th>
+                                    <th scope="col">Gudang</th>
+                                    <th scope="col">Barang</th>
+                                    <th scope="col" className="text-right">
+                                        Selisih
+                                    </th>
+                                    <th scope="col" className="text-right">
+                                        Valuasi
+                                    </th>
+                                    <th scope="col">Status</th>
+                                    <th scope="col" className="text-right">
+                                        Aksi
+                                    </th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {pagination.paged.map((opname) => {
+                                    const status = opnameStatus[
+                                        opname.status
+                                    ] ?? {
+                                        label: opname.status,
+                                        className: 'chip chip-neutral',
+                                    };
 
-                            return (
-                                <div key={opname.id} className="subcard p-4">
-                                    <div className="flex flex-wrap items-center justify-between gap-2">
-                                        <div className="min-w-0">
-                                            <p className="num t-muted font-mono text-xs">
-                                                {opname.number}
-                                            </p>
-                                            <p className="t-strong font-semibold">
-                                                {opname.warehouse} ·{' '}
-                                                <span className="num">
-                                                    {opname.date}
-                                                </span>
-                                            </p>
-                                        </div>
-                                        <div className="flex flex-wrap items-center justify-end gap-2">
-                                            <span className={status.className}>
-                                                {status.label}
-                                            </span>
-                                            {canApprove &&
-                                                opname.status ===
-                                                    'WAITING_APPROVAL' && (
-                                                    <>
-                                                        <button
-                                                            type="button"
-                                                            className="btn btn-ink btn-xs"
-                                                            aria-label={`Setujui opname ${opname.number}`}
-                                                            disabled={
-                                                                approveProcessing ||
-                                                                rejectProcessing
-                                                            }
-                                                            onClick={() =>
-                                                                openApprove(
-                                                                    opname,
-                                                                )
-                                                            }
-                                                        >
-                                                            Setujui
-                                                        </button>
-                                                        <button
-                                                            type="button"
-                                                            className="btn btn-danger btn-xs"
-                                                            aria-label={`Tolak opname ${opname.number}`}
-                                                            disabled={
-                                                                approveProcessing ||
-                                                                rejectProcessing
-                                                            }
-                                                            onClick={() =>
-                                                                openReject(
-                                                                    opname,
-                                                                )
-                                                            }
-                                                        >
-                                                            Tolak
-                                                        </button>
-                                                    </>
+                                    return (
+                                        <tr
+                                            key={opname.id}
+                                            onClick={() => setDetail(opname)}
+                                            className={`cursor-pointer ${
+                                                detail?.id === opname.id ||
+                                                openRowId === opname.id
+                                                    ? 'is-selected'
+                                                    : ''
+                                            }`}
+                                        >
+                                            <td className="whitespace-nowrap">
+                                                <p className="num t-strong font-mono text-[11px] font-semibold">
+                                                    {opname.number}
+                                                </p>
+                                                <p className="t-muted text-[11px]">
+                                                    {opname.conducted_by ?? '—'}
+                                                </p>
+                                            </td>
+                                            <td className="num t-muted whitespace-nowrap">
+                                                {dateLabel(opname.date)}
+                                            </td>
+                                            <td className="whitespace-nowrap">
+                                                {opname.warehouse ?? '—'}
+                                            </td>
+                                            <td>
+                                                <p className="t-strong font-semibold">
+                                                    {opname.items_count} baris
+                                                </p>
+                                                <p className="t-muted num max-w-[220px] truncate font-mono text-[11px]">
+                                                    {opname.items
+                                                        .slice(0, 2)
+                                                        .map(
+                                                            (item) =>
+                                                                item.sku ?? '',
+                                                        )
+                                                        .filter(Boolean)
+                                                        .join(', ')}
+                                                    {opname.items_count > 2
+                                                        ? ` +${
+                                                              opname.items_count -
+                                                              2
+                                                          }`
+                                                        : ''}
+                                                </p>
+                                            </td>
+                                            <td className="num t-strong whitespace-nowrap text-right font-semibold">
+                                                {opname.total_difference > 0
+                                                    ? qty(
+                                                          opname.total_difference,
+                                                      )
+                                                    : '—'}
+                                            </td>
+                                            <td className="num t-strong whitespace-nowrap text-right font-semibold">
+                                                {compactRupiah(
+                                                    opname.valuation,
                                                 )}
-                                        </div>
-                                    </div>
+                                            </td>
+                                            <td>
+                                                <span
+                                                    className={status.className}
+                                                >
+                                                    {status.label}
+                                                </span>
+                                            </td>
+                                            <td
+                                                className="text-right"
+                                                onClick={(event) =>
+                                                    event.stopPropagation()
+                                                }
+                                            >
+                                                <ActionMenu
+                                                    ariaLabel={`Aksi opname ${opname.number}`}
+                                                    headerMeta={opname.number}
+                                                    onOpenChange={(open) =>
+                                                        setOpenRowId(
+                                                            (current) => {
+                                                                if (open) {
+                                                                    return opname.id;
+                                                                }
 
-                                    <div className="t-muted mt-2 space-y-0.5 text-xs">
-                                        {opname.items.map((item, index) => (
-                                            <div key={index}>
-                                                {item.sku}:{' '}
-                                                <span className="num">
-                                                    {showSystemStock &&
-                                                        `sistem ${item.system} → `}
-                                                    fisik {item.physical} (
-                                                    {item.difference})
-                                                </span>{' '}
-                                                · {item.reason ?? '—'}
-                                            </div>
-                                        ))}
-                                    </div>
-                                </div>
-                            );
-                        })}
+                                                                return current ===
+                                                                    opname.id
+                                                                    ? null
+                                                                    : current;
+                                                            },
+                                                        )
+                                                    }
+                                                    items={[
+                                                        {
+                                                            key: 'detail',
+                                                            label: 'Detail opname',
+                                                            icon: (
+                                                                <Eye className="h-3.5 w-3.5" />
+                                                            ),
+                                                            iconClass:
+                                                                'bg-[var(--info-bg)] text-[var(--info)]',
+                                                            onClick: () =>
+                                                                setDetail(
+                                                                    opname,
+                                                                ),
+                                                        },
+                                                        ...(canApprove &&
+                                                        opname.status ===
+                                                            'WAITING_APPROVAL'
+                                                            ? [
+                                                                  {
+                                                                      key: 'approve',
+                                                                      label: 'Setujui opname',
+                                                                      icon: (
+                                                                          <CheckCircle2 className="h-3.5 w-3.5" />
+                                                                      ),
+                                                                      iconClass:
+                                                                          'bg-[var(--ok-bg)] text-[var(--ok)]',
+                                                                      dividerBefore: true,
+                                                                      onClick:
+                                                                          () =>
+                                                                              openApprove(
+                                                                                  opname,
+                                                                              ),
+                                                                  },
+                                                                  {
+                                                                      key: 'reject',
+                                                                      label: 'Tolak opname',
+                                                                      icon: (
+                                                                          <XCircle className="h-3.5 w-3.5" />
+                                                                      ),
+                                                                      iconClass:
+                                                                          'bg-[var(--bad-bg)] text-[var(--bad)]',
+                                                                      tone: 'danger' as const,
+                                                                      onClick:
+                                                                          () =>
+                                                                              openReject(
+                                                                                  opname,
+                                                                              ),
+                                                                  },
+                                                              ]
+                                                            : []),
+                                                    ]}
+                                                />
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
+                            </tbody>
+                        </table>
                     </div>
                 )}
-                <TablePagination
-                    page={pagination.page}
-                    pageCount={pagination.pageCount}
-                    total={pagination.total}
-                    perPage={pagination.perPage}
-                    start={pagination.start}
-                    onPageChange={pagination.setPage}
-                    onPerPageChange={pagination.setPerPage}
-                    label="sesi"
+            </TableCard>
+
+            {detail && (
+                <OpnameDetailDrawer
+                    opname={detail}
+                    onClose={() => {
+                        setDetail(null);
+                        setOpenRowId(null);
+                    }}
                 />
-            </section>
+            )}
 
             {canCreate && (
                 <FormDialog
                     open={opnameOpen}
-                    size="form"
+                    size="xl"
                     title="Form Hitung Fisik Opname"
-                    description="Hitung stok fisik per barang, lalu ajukan hasilnya ke Direksi untuk disetujui."
+                    description="Hitung stok fisik per varian barang, lalu ajukan hasilnya ke Direksi untuk disetujui."
                     submitLabel="Ajukan Opname"
                     processing={submitting}
                     onClose={closeOpnameForm}
@@ -784,33 +907,22 @@ export default function OpnameIndex({
                             description="Perbaiki isian di bawah, lalu ajukan ulang."
                         />
 
-                        <FormGuide
-                            title="Panduan singkat"
-                            description="Ikuti empat langkah berikut. Bagian bertanda * wajib diisi."
-                            steps={[
-                                {
-                                    title: 'Pilih gudang & tanggal',
-                                    description:
-                                        'Daftar barang mengikuti gudang yang dipilih; tanggal menjadi tanggal sesi opname.',
-                                },
-                                {
-                                    title: 'Isi stok fisik',
-                                    description:
-                                        'Masukkan hasil hitung aktual per barang. Minimal satu baris wajib diisi, nilai 0 tetap dihitung.',
-                                },
-                                {
-                                    title: 'Tandai alasan selisih',
-                                    description:
-                                        'Diminta hanya untuk baris yang berbeda dari stok sistem, agar penyesuaian dapat diaudit.',
-                                },
-                                {
-                                    title: 'Periksa & ajukan',
-                                    description:
-                                        'Sesi masuk antrean approval Direksi; stok baru berubah setelah disetujui.',
-                                },
-                            ]}
-                            note="Saat blind count aktif, stok sistem disembunyikan dari petugas gudang. Penyesuaian stok hanya diposting setelah Direksi menyetujui opname, dan keputusan tercatat di audit trail."
-                        />
+                        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2.5 text-[11px]">
+                            <span className="chip chip-brand text-[10px]">
+                                Alur opname
+                            </span>
+                            <span className="t-muted">
+                                1. Pilih gudang &amp; tanggal
+                            </span>
+                            <span className="t-muted">→</span>
+                            <span className="t-muted">2. Isi stok fisik</span>
+                            <span className="t-muted">→</span>
+                            <span className="t-muted">3. Alasan selisih</span>
+                            <span className="t-muted">→</span>
+                            <span className="t-muted">
+                                4. Ajukan ke Direksi
+                            </span>
+                        </div>
 
                         <FormSection
                             step={1}
@@ -912,7 +1024,10 @@ export default function OpnameIndex({
                                         Geser ke samping untuk kolom lain →
                                     </p>
                                     <div className="table-wrap">
-                                        <table className="data">
+                                        <table
+                                            className="data table-refined"
+                                            style={{ minWidth: 680 }}
+                                        >
                                             <thead>
                                                 <tr>
                                                     <th scope="col">SKU</th>
@@ -947,6 +1062,16 @@ export default function OpnameIndex({
                                                     const hasDifference =
                                                         Math.abs(difference) >
                                                         0.001;
+                                                    const variant = [
+                                                        item.color
+                                                            ? `Warna ${item.color}`
+                                                            : null,
+                                                        item.size
+                                                            ? `Ukuran ${item.size}`
+                                                            : null,
+                                                    ]
+                                                        .filter(Boolean)
+                                                        .join(' · ');
 
                                                     return (
                                                         <tr key={item.id}>
@@ -954,7 +1079,16 @@ export default function OpnameIndex({
                                                                 {item.sku}
                                                             </td>
                                                             <td className="t-strong">
-                                                                {item.name}
+                                                                <p className="font-semibold">
+                                                                    {item.name}
+                                                                </p>
+                                                                {variant && (
+                                                                    <p className="t-muted text-[11px] font-normal">
+                                                                        {
+                                                                            variant
+                                                                        }
+                                                                    </p>
+                                                                )}
                                                             </td>
                                                             {showSystemStock && (
                                                                 <td className="num whitespace-nowrap text-right">

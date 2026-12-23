@@ -1,20 +1,21 @@
+import ActionMenu from '@/Components/ui/ActionMenu';
+import ChartCard from '@/Components/ui/ChartCard';
 import ChartLine from '@/Components/ui/ChartLine';
 import ConfirmDialog from '@/Components/ui/ConfirmDialog';
 import CountUp from '@/Components/ui/CountUp';
 import DateRangePicker from '@/Components/ui/DateRangePicker';
 import EmptyState from '@/Components/ui/EmptyState';
 import Field from '@/Components/ui/Field';
-import FilterBar, {
-    FilterReset,
-    FilterSelect,
-} from '@/Components/ui/FilterBar';
+import { FilterSelect } from '@/Components/ui/FilterBar';
 import FilterCard, { type FilterChip } from '@/Components/ui/FilterCard';
 import KpiGrid from '@/Components/ui/KpiGrid';
+import MonthPicker from '@/Components/ui/MonthPicker';
 import PageHeader from '@/Components/ui/PageHeader';
 import PageTabs from '@/Components/ui/PageTabs';
+import PdfPreviewDialog from '@/Components/ui/PdfPreviewDialog';
 import SearchableSelect from '@/Components/ui/SearchableSelect';
-import SectionHeader from '@/Components/ui/SectionHeader';
 import StatCard from '@/Components/ui/StatCard';
+import TableCard from '@/Components/ui/TableCard';
 import TablePagination from '@/Components/ui/TablePagination';
 import TableSearch, { useDebouncedValue } from '@/Components/ui/TableSearch';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
@@ -23,56 +24,42 @@ import { Head, router } from '@inertiajs/react';
 import {
     BookOpen,
     Download,
+    Eye,
     History,
     Info,
+    Printer,
     TrendingDown,
     TrendingUp,
+    Undo2,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import MutationDetailDrawer, {
+    mutationTypeLabels as ledgerTypeLabels,
+    type MutationDetail,
+} from './Partials/MutationDetailDrawer';
 
 type Category = { id: number; code: string; name: string };
-type LedgerRow = {
-    id: number;
-    item: string;
-    sku?: string | null;
-    category?: string;
-    warehouse: string;
-    type: string;
-    reference: string;
-    qty_in: number;
-    qty_out: number;
-    balance_after?: number | null;
-    notes?: string | null;
-    created_at: string;
-};
+type LedgerRow = MutationDetail;
 
 const number = (value: number) =>
     new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 }).format(
         value || 0,
     );
 
-const ledgerTypeLabels: Record<string, string> = {
-    IN: 'Masuk (IN)',
-    OUT: 'Keluar (OUT)',
-    VOID: 'Void',
-    GOODS_RECEIPT: 'Penerimaan',
-    TRANSFER_IN: 'Transfer masuk',
-    TRANSFER_OUT: 'Transfer keluar',
-    PRODUCTION_IN: 'Produksi masuk',
-    PRODUCTION_OUT: 'Produksi keluar',
-    OPNAME_ADJUSTMENT: 'Opname',
-};
-
 export default function InventoryMovements({
+    month,
     categories,
     canVoid,
     ledger,
 }: {
+    month: string;
     categories: Category[];
     canVoid: boolean;
     ledger: LedgerRow[];
 }) {
     const [voidRow, setVoidRow] = useState<LedgerRow | null>(null);
+    const [detailRow, setDetailRow] = useState<LedgerRow | null>(null);
+    const [openRowId, setOpenRowId] = useState<number | null>(null);
     const [voidReason, setVoidReason] = useState('');
     const [voidAttempted, setVoidAttempted] = useState(false);
     const [voiding, setVoiding] = useState(false);
@@ -81,7 +68,50 @@ export default function InventoryMovements({
     const [ledgerType, setLedgerType] = useState('');
     const [ledgerFrom, setLedgerFrom] = useState('');
     const [ledgerTo, setLedgerTo] = useState('');
+    const [pdfPreview, setPdfPreview] = useState<{
+        previewUrl: string;
+        downloadUrl: string;
+        title: string;
+        subtitle: string;
+        downloadLabel: string;
+        loadingMessage: string;
+        downloadingMessage: string;
+    } | null>(null);
     const debouncedSearch = useDebouncedValue(search);
+    const monthLabel = useMemo(() => {
+        const [year, monthNumber] = month.split('-').map(Number);
+
+        return new Intl.DateTimeFormat('id-ID', {
+            month: 'long',
+            year: 'numeric',
+            timeZone: 'UTC',
+        }).format(new Date(Date.UTC(year, monthNumber - 1, 1)));
+    }, [month]);
+
+    const changeMonth = (value: string) => {
+        setLedgerFrom('');
+        setLedgerTo('');
+        router.get(
+            route('inventory.movements'),
+            { month: value },
+            { preserveState: true, preserveScroll: true },
+        );
+    };
+
+    const openPdfPreview = () => {
+        setPdfPreview({
+            previewUrl: route('inventory.movements.pdf', {
+                month,
+                preview: 1,
+            }),
+            downloadUrl: route('inventory.movements.pdf', { month }),
+            title: 'Preview Laporan Mutasi Stok',
+            subtitle: `Periode ${monthLabel} · ${ledger.length} mutasi`,
+            downloadLabel: 'Download PDF Mutasi',
+            loadingMessage: 'Menyusun laporan mutasi stok…',
+            downloadingMessage: 'Mengunduh laporan mutasi stok…',
+        });
+    };
 
     const categoryFilterOptions = useMemo(
         () => [
@@ -101,7 +131,7 @@ export default function InventoryMovements({
         return ledger.filter((row) => {
             if (
                 needle &&
-                ![row.item, row.reference]
+                ![row.item, row.sku ?? '', row.reference]
                     .filter(Boolean)
                     .some((value) =>
                         String(value).toLowerCase().includes(needle),
@@ -139,30 +169,53 @@ export default function InventoryMovements({
         (total, row) => total + row.qty_out,
         0,
     );
-    const ledgerChart = Object.entries(
-        filteredLedger.reduce<Record<string, { in: number; out: number }>>(
-            (groups, row) => {
-                const day = row.created_at.slice(0, 10);
-                groups[day] ??= { in: 0, out: 0 };
-                groups[day].in += row.qty_in;
-                groups[day].out += row.qty_out;
-                return groups;
-            },
-            {},
-        ),
-    )
-        .sort(([a], [b]) => a.localeCompare(b))
-        .slice(-7)
-        .map(([day, value]) => ({
-            label: day.slice(5),
-            values: [
-                { value: value.in, kind: 'brand' as const, name: 'Masuk' },
-                { value: value.out, kind: 'ink' as const, name: 'Keluar' },
-            ],
-        }));
+    const ledgerChart = useMemo(() => {
+        const groups = filteredLedger.reduce<
+            Record<string, { in: number; out: number }>
+        >((result, row) => {
+            const day = row.created_at.slice(0, 10);
+            result[day] ??= { in: 0, out: 0 };
+            result[day].in += row.qty_in;
+            result[day].out += row.qty_out;
 
-    const activeFilters = [
-        search.trim(),
+            return result;
+        }, {});
+        const [year, monthNumber] = month.split('-').map(Number);
+        const totalDays = new Date(year, monthNumber, 0).getDate();
+        const dayLabel = new Intl.DateTimeFormat('id-ID', {
+            day: 'numeric',
+            month: 'short',
+            year: 'numeric',
+            timeZone: 'UTC',
+        });
+
+        return Array.from({ length: totalDays }, (_, index) => {
+            const dayNumber = index + 1;
+            const key = `${month}-${String(dayNumber).padStart(2, '0')}`;
+            const value = groups[key] ?? { in: 0, out: 0 };
+
+            return {
+                label: String(dayNumber),
+                fullLabel: dayLabel.format(
+                    new Date(Date.UTC(year, monthNumber - 1, dayNumber)),
+                ),
+                values: [
+                    {
+                        value: value.in,
+                        kind: 'brand' as const,
+                        name: 'Masuk',
+                    },
+                    {
+                        value: value.out,
+                        kind: 'ink' as const,
+                        name: 'Keluar',
+                    },
+                ],
+            };
+        });
+    }, [filteredLedger, month]);
+
+    const activeAdvancedFilters = [
         ledgerCategory,
         ledgerType,
         ledgerFrom,
@@ -175,6 +228,7 @@ export default function InventoryMovements({
         ledgerChips.push({
             key: 'search',
             label: `Cari: “${search.trim()}”`,
+            tone: 'neutral',
             onClear: () => setSearch(''),
         });
     }
@@ -182,6 +236,7 @@ export default function InventoryMovements({
         ledgerChips.push({
             key: 'category',
             label: `Kategori: ${ledgerCategory}`,
+            tone: 'violet',
             onClear: () => setLedgerCategory(''),
         });
     }
@@ -189,6 +244,7 @@ export default function InventoryMovements({
         ledgerChips.push({
             key: 'type',
             label: `Jenis: ${ledgerTypeLabels[ledgerType] ?? ledgerType}`,
+            tone: 'info',
             onClear: () => setLedgerType(''),
         });
     }
@@ -196,6 +252,7 @@ export default function InventoryMovements({
         ledgerChips.push({
             key: 'from',
             label: `Dari: ${ledgerFrom}`,
+            tone: 'neutral',
             onClear: () => setLedgerFrom(''),
         });
     }
@@ -203,12 +260,20 @@ export default function InventoryMovements({
         ledgerChips.push({
             key: 'to',
             label: `Sampai: ${ledgerTo}`,
+            tone: 'neutral',
             onClear: () => setLedgerTo(''),
         });
     }
 
     const resetFilters = () => {
         setSearch('');
+        setLedgerCategory('');
+        setLedgerType('');
+        setLedgerFrom('');
+        setLedgerTo('');
+    };
+
+    const resetAdvancedFilters = () => {
         setLedgerCategory('');
         setLedgerType('');
         setLedgerFrom('');
@@ -256,13 +321,34 @@ export default function InventoryMovements({
                 subtitle="Jejak masuk-keluar stok dari penerimaan, transfer, produksi, dan opname."
                 breadcrumb={[{ label: 'Inventori' }, { label: 'Mutasi' }]}
                 actions={
-                    <a
-                        href={route('inventory.export')}
-                        className="btn btn-soft btn-sm"
-                    >
-                        <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                        Ekspor Ledger
-                    </a>
+                    <>
+                        <MonthPicker
+                            label="Periode"
+                            value={month}
+                            onChange={changeMonth}
+                        />
+                        <a
+                            href={route('inventory.export', { month })}
+                            className="btn btn-soft btn-sm"
+                        >
+                            <Download
+                                className="h-3.5 w-3.5"
+                                aria-hidden="true"
+                            />
+                            Ekspor Excel
+                        </a>
+                        <button
+                            type="button"
+                            className="btn btn-ink btn-sm"
+                            onClick={openPdfPreview}
+                        >
+                            <Printer
+                                className="h-3.5 w-3.5"
+                                aria-hidden="true"
+                            />
+                            Cetak PDF
+                        </button>
+                    </>
                 }
             />
 
@@ -296,7 +382,7 @@ export default function InventoryMovements({
                         value={<CountUp value={filteredLedger.length} />}
                         icon={History}
                         tone="brand"
-                        hint={`${ledger.length} mutasi terakhir`}
+                        hint={`${ledger.length} mutasi · ${monthLabel}`}
                     />
                     <StatCard
                         label="Qty masuk"
@@ -313,181 +399,270 @@ export default function InventoryMovements({
                 </KpiGrid>
 
                 {ledgerChart.length > 0 && (
-                    <section className="card p-5 sm:p-6">
-                        <SectionHeader
-                            title="Mutasi 7 Hari"
-                            description="Qty masuk dan keluar pada filter ledger aktif."
-                        />
+                    <ChartCard
+                        title="Mutasi Harian"
+                        description={`Qty masuk dan keluar untuk seluruh tanggal pada ${monthLabel} sesuai filter aktif.`}
+                    >
                         <ChartLine data={ledgerChart} height={170} />
-                    </section>
+                    </ChartCard>
                 )}
 
                 <FilterCard
                     title="Filter Mutasi"
-                    description="Saring ledger mutasi berdasarkan barang, kategori, jenis, dan tanggal."
-                    summary={`${filteredLedger.length} dari ${ledger.length} mutasi`}
+                    description={`Saring riwayat mutasi periode ${monthLabel} berdasarkan barang, kategori, jenis, dan tanggal.`}
+                    summary={`${filteredLedger.length} dari ${ledger.length} mutasi · ${monthLabel}`}
                     chips={ledgerChips}
-                    emptyText="Menampilkan semua mutasi terakhir."
-                >
-                    <FilterBar
-                        columns={4}
-                        action={
-                            <FilterReset
-                                onClick={resetFilters}
-                                activeCount={activeFilters}
-                            />
-                        }
-                    >
+                    emptyText={`Menampilkan semua mutasi pada ${monthLabel}.`}
+                    search={
                         <TableSearch
                             value={search}
                             onChange={setSearch}
-                            placeholder="Cari barang atau referensi…"
+                            placeholder="Cari barang, SKU, atau referensi…"
+                            label="Cari mutasi stok"
                         />
-                        <label
-                            className="sr-only"
-                            htmlFor="ledger-category-filter"
-                        >
-                            Filter kategori barang
-                        </label>
-                        <SearchableSelect
-                            id="ledger-category-filter"
-                            value={ledgerCategory}
-                            onChange={setLedgerCategory}
-                            placeholder="Semua kategori"
-                            searchPlaceholder="Cari kategori barang…"
-                            emptyMessage="Kategori tidak ditemukan"
-                            options={categoryFilterOptions}
-                        />
-                        <FilterSelect
-                            label="Filter jenis mutasi"
-                            value={ledgerType}
-                            onChange={setLedgerType}
-                            allLabel="Semua jenis"
-                            options={Object.entries(ledgerTypeLabels).map(
-                                ([value, label]) => ({ value, label }),
-                            )}
-                        />
-                        <DateRangePicker
-                            label="Rentang tanggal mutasi"
-                            value={{ start: ledgerFrom, end: ledgerTo }}
-                            onChange={({ start, end }) => {
-                                setLedgerFrom(start);
-                                setLedgerTo(end);
-                            }}
-                            fullWidth
-                        />
-                    </FilterBar>
-                </FilterCard>
-
-                <section className="card p-5 sm:p-6">
-                    <SectionHeader
-                        title="Mutasi Stok"
-                        description={`${filteredLedger.length} mutasi · void membuat jurnal koreksi.`}
-                    />
-
-                    <p className="table-hint">
-                        Geser ke samping untuk kolom lain →
-                    </p>
-                    <div className="table-wrap">
-                        <table className="data" style={{ minWidth: 860 }}>
-                            <thead>
-                                <tr>
-                                    <th scope="col">Waktu</th>
-                                    <th scope="col">Item</th>
-                                    <th scope="col">Gudang</th>
-                                    <th scope="col">Tipe</th>
-                                    <th scope="col">Ref</th>
-                                    <th scope="col" className="text-right">
-                                        Masuk
-                                    </th>
-                                    <th scope="col" className="text-right">
-                                        Keluar
-                                    </th>
-                                    <th scope="col" className="text-right">
-                                        Aksi
-                                    </th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {ledgerPagination.paged.map((row) => (
-                                    <tr key={row.id}>
-                                        <td className="num t-muted whitespace-nowrap text-[11px]">
-                                            {row.created_at}
-                                        </td>
-                                        <td className="t-strong whitespace-nowrap font-semibold">
-                                            {row.item}
-                                        </td>
-                                        <td className="whitespace-nowrap">
-                                            {row.warehouse}
-                                        </td>
-                                        <td>
-                                            <span className="chip chip-neutral">
-                                                {row.type}
-                                            </span>
-                                        </td>
-                                        <td className="num t-muted whitespace-nowrap font-mono text-[11px]">
-                                            {row.reference}
-                                        </td>
-                                        <td
-                                            className="num whitespace-nowrap text-right"
-                                            style={{ color: 'var(--ok)' }}
-                                        >
-                                            {row.qty_in > 0
-                                                ? number(row.qty_in)
-                                                : '—'}
-                                        </td>
-                                        <td
-                                            className="num whitespace-nowrap text-right"
-                                            style={{ color: 'var(--bad)' }}
-                                        >
-                                            {row.qty_out > 0
-                                                ? number(row.qty_out)
-                                                : '—'}
-                                        </td>
-                                        <td className="whitespace-nowrap text-right">
-                                            {canVoid &&
-                                                row.type !==
-                                                    'VOID_REVERSAL' && (
-                                                    <button
-                                                        type="button"
-                                                        className="btn btn-danger btn-xs"
-                                                        aria-label={`Void transaksi ${row.reference}`}
-                                                        onClick={() =>
-                                                            openVoid(row)
-                                                        }
-                                                    >
-                                                        Void
-                                                    </button>
-                                                )}
-                                        </td>
-                                    </tr>
-                                ))}
-                                {filteredLedger.length === 0 && (
-                                    <tr>
-                                        <td colSpan={8}>
-                                            <EmptyState
-                                                icon={BookOpen}
-                                                title="Ledger masih kosong"
-                                                description="Mutasi stok dari penerimaan, transfer, dan produksi akan muncul di sini."
-                                            />
-                                        </td>
-                                    </tr>
+                    }
+                    advancedActiveCount={activeAdvancedFilters}
+                    onClearAdvanced={resetAdvancedFilters}
+                    onReset={resetFilters}
+                    advanced={
+                        <>
+                            <label
+                                className="sr-only"
+                                htmlFor="ledger-category-filter"
+                            >
+                                Filter kategori barang
+                            </label>
+                            <SearchableSelect
+                                id="ledger-category-filter"
+                                value={ledgerCategory}
+                                onChange={setLedgerCategory}
+                                placeholder="Semua kategori"
+                                searchPlaceholder="Cari kategori barang…"
+                                emptyMessage="Kategori tidak ditemukan"
+                                options={categoryFilterOptions}
+                            />
+                            <FilterSelect
+                                label="Filter jenis mutasi"
+                                value={ledgerType}
+                                onChange={setLedgerType}
+                                allLabel="Semua jenis"
+                                options={Object.entries(ledgerTypeLabels).map(
+                                    ([value, label]) => ({ value, label }),
                                 )}
-                            </tbody>
-                        </table>
-                    </div>
-                    <TablePagination
-                        page={ledgerPagination.page}
-                        pageCount={ledgerPagination.pageCount}
-                        total={ledgerPagination.total}
-                        perPage={ledgerPagination.perPage}
-                        start={ledgerPagination.start}
-                        onPageChange={ledgerPagination.setPage}
-                        onPerPageChange={ledgerPagination.setPerPage}
-                        label="mutasi"
-                    />
-                </section>
+                            />
+                            <DateRangePicker
+                                label="Rentang tanggal mutasi"
+                                value={{ start: ledgerFrom, end: ledgerTo }}
+                                onChange={({ start, end }) => {
+                                    setLedgerFrom(start);
+                                    setLedgerTo(end);
+                                }}
+                                fullWidth
+                            />
+                        </>
+                    }
+                />
+
+                <TableCard
+                    title="Mutasi Stok"
+                    description={`${filteredLedger.length} dari ${ledger.length} mutasi · ${monthLabel} · void membuat jurnal koreksi.`}
+                    hint="Riwayat ditampilkan per bulan. Pilih periode di atas untuk melihat bulan lain."
+                    footer={
+                        <TablePagination
+                            page={ledgerPagination.page}
+                            pageCount={ledgerPagination.pageCount}
+                            total={ledgerPagination.total}
+                            perPage={ledgerPagination.perPage}
+                            start={ledgerPagination.start}
+                            onPageChange={ledgerPagination.setPage}
+                            onPerPageChange={ledgerPagination.setPerPage}
+                            label="mutasi"
+                        />
+                    }
+                >
+                    {filteredLedger.length === 0 ? (
+                        <EmptyState
+                            icon={BookOpen}
+                            title="Belum ada mutasi"
+                            description={
+                                ledger.length === 0
+                                    ? `Belum ada mutasi stok pada ${monthLabel}. Pilih bulan lain melalui filter periode.`
+                                    : 'Tidak ada mutasi yang cocok dengan filter yang aktif.'
+                            }
+                        />
+                    ) : (
+                        <div className="table-wrap">
+                            <table
+                                className="data table-refined"
+                                style={{ minWidth: 980 }}
+                            >
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Waktu</th>
+                                        <th scope="col">Item</th>
+                                        <th scope="col">Gudang</th>
+                                        <th scope="col">Tipe</th>
+                                        <th scope="col">Ref</th>
+                                        <th scope="col" className="text-right">
+                                            Masuk
+                                        </th>
+                                        <th scope="col" className="text-right">
+                                            Keluar
+                                        </th>
+                                        <th scope="col" className="text-right">
+                                            Saldo
+                                        </th>
+                                        <th scope="col" className="text-right">
+                                            Aksi
+                                        </th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {ledgerPagination.paged.map((row) => (
+                                        <tr
+                                            key={row.id}
+                                            onClick={() => setDetailRow(row)}
+                                            className={`cursor-pointer ${
+                                                detailRow?.id === row.id ||
+                                                openRowId === row.id
+                                                    ? 'is-selected'
+                                                    : ''
+                                            }`}
+                                        >
+                                            <td className="num t-muted whitespace-nowrap text-[11px]">
+                                                {row.created_at}
+                                            </td>
+                                            <td className="t-strong whitespace-nowrap font-semibold">
+                                                <p>{row.item}</p>
+                                                {row.sku && (
+                                                    <p className="t-muted num font-mono text-[11px] font-normal">
+                                                        {row.sku}
+                                                    </p>
+                                                )}
+                                            </td>
+                                            <td className="whitespace-nowrap">
+                                                {row.warehouse}
+                                            </td>
+                                            <td>
+                                                <span className="chip chip-neutral">
+                                                    {ledgerTypeLabels[
+                                                        row.type
+                                                    ] ?? row.type}
+                                                </span>
+                                            </td>
+                                            <td className="num t-muted whitespace-nowrap font-mono text-[11px]">
+                                                {row.reference}
+                                            </td>
+                                            <td
+                                                className="num whitespace-nowrap text-right"
+                                                style={{ color: 'var(--ok)' }}
+                                            >
+                                                {row.qty_in > 0
+                                                    ? number(row.qty_in)
+                                                    : '—'}
+                                            </td>
+                                            <td
+                                                className="num whitespace-nowrap text-right"
+                                                style={{ color: 'var(--bad)' }}
+                                            >
+                                                {row.qty_out > 0
+                                                    ? number(row.qty_out)
+                                                    : '—'}
+                                            </td>
+                                            <td className="num t-strong whitespace-nowrap text-right font-semibold">
+                                                {row.balance_after === null ||
+                                                row.balance_after === undefined
+                                                    ? '—'
+                                                    : `${number(row.balance_after)} ${
+                                                          row.base_unit ?? ''
+                                                      }`}
+                                            </td>
+                                            <td
+                                                className="whitespace-nowrap text-right"
+                                                onClick={(event) =>
+                                                    event.stopPropagation()
+                                                }
+                                            >
+                                                <ActionMenu
+                                                    ariaLabel={`Aksi mutasi ${row.reference}`}
+                                                    headerMeta={row.reference}
+                                                    onOpenChange={(open) =>
+                                                        setOpenRowId(
+                                                            (current) => {
+                                                                if (open) {
+                                                                    return row.id;
+                                                                }
+
+                                                                return current ===
+                                                                    row.id
+                                                                    ? null
+                                                                    : current;
+                                                            },
+                                                        )
+                                                    }
+                                                    items={[
+                                                        {
+                                                            key: 'detail',
+                                                            label: 'Detail mutasi',
+                                                            icon: (
+                                                                <Eye className="h-3.5 w-3.5" />
+                                                            ),
+                                                            iconClass:
+                                                                'bg-[var(--info-bg)] text-[var(--info)]',
+                                                            onClick: () =>
+                                                                setDetailRow(
+                                                                    row,
+                                                                ),
+                                                        },
+                                                        ...(canVoid &&
+                                                        row.can_void
+                                                            ? [
+                                                                  {
+                                                                      key: 'void',
+                                                                      label: 'Void transaksi',
+                                                                      icon: (
+                                                                          <Undo2 className="h-3.5 w-3.5" />
+                                                                      ),
+                                                                      iconClass:
+                                                                          'bg-[var(--bad-bg)] text-[var(--bad)]',
+                                                                      tone: 'danger' as const,
+                                                                      dividerBefore: true,
+                                                                      onClick:
+                                                                          () =>
+                                                                              openVoid(
+                                                                                  row,
+                                                                              ),
+                                                                  },
+                                                              ]
+                                                            : []),
+                                                    ]}
+                                                />
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
+                </TableCard>
             </div>
+
+            {detailRow && (
+                <MutationDetailDrawer
+                    row={detailRow}
+                    onClose={() => {
+                        setDetailRow(null);
+                        setOpenRowId(null);
+                    }}
+                />
+            )}
+
+            {pdfPreview && (
+                <PdfPreviewDialog
+                    {...pdfPreview}
+                    onClose={() => setPdfPreview(null)}
+                />
+            )}
 
             <ConfirmDialog
                 open={voidRow !== null}

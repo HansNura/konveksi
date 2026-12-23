@@ -1,29 +1,75 @@
+import ActionMenu from '@/Components/ui/ActionMenu';
+import ChartBars from '@/Components/ui/ChartBars';
+import ChartCard from '@/Components/ui/ChartCard';
+import CountUp from '@/Components/ui/CountUp';
 import DatePicker from '@/Components/ui/DatePicker';
 import EmptyState from '@/Components/ui/EmptyState';
 import Field from '@/Components/ui/Field';
+import { FilterSelect } from '@/Components/ui/FilterBar';
+import FilterCard, { type FilterChip } from '@/Components/ui/FilterCard';
 import FormDialog from '@/Components/ui/FormDialog';
 import FormErrorSummary from '@/Components/ui/FormErrorSummary';
-import FormGuide from '@/Components/ui/FormGuide';
 import FormSection from '@/Components/ui/FormSection';
+import KpiGrid from '@/Components/ui/KpiGrid';
+import MonthPicker from '@/Components/ui/MonthPicker';
 import PageHeader from '@/Components/ui/PageHeader';
 import PageTabs from '@/Components/ui/PageTabs';
+import PdfPreviewDialog from '@/Components/ui/PdfPreviewDialog';
 import SearchableSelect from '@/Components/ui/SearchableSelect';
-import SectionHeader from '@/Components/ui/SectionHeader';
+import StatCard from '@/Components/ui/StatCard';
+import TableCard from '@/Components/ui/TableCard';
+import TablePagination from '@/Components/ui/TablePagination';
+import TableSearch, { useDebouncedValue } from '@/Components/ui/TableSearch';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { today } from '@/lib/date';
 import { number } from '@/lib/format';
-import { Head, useForm } from '@inertiajs/react';
-import { ArrowLeftRight, Info, Plus, Trash2 } from 'lucide-react';
+import { usePagination } from '@/lib/usePagination';
+import { Head, router, useForm } from '@inertiajs/react';
+import {
+    ArrowLeftRight,
+    Boxes,
+    Eye,
+    History,
+    Info,
+    Plus,
+    Printer,
+    Trash2,
+    TrendingUp,
+    Warehouse,
+} from 'lucide-react';
 import { FormEvent, useMemo, useState } from 'react';
+import TransferDetailDrawer from './Partials/TransferDetailDrawer';
 
 type Warehouse = { id: number; code: string; name: string };
-type Item = { id: number; sku: string; name: string; base_unit?: string };
+type Item = {
+    id: number;
+    sku: string;
+    name: string;
+    base_unit?: string;
+    color?: string | null;
+    size?: string | null;
+};
+type TransferItem = {
+    id: number;
+    item_id: number;
+    sku?: string | null;
+    name?: string | null;
+    color?: string | null;
+    size?: string | null;
+    base_unit?: string | null;
+    qty: number;
+};
 type Transfer = {
     id: number;
     transfer_number: string;
     from_warehouse: string;
     to_warehouse: string;
     transfer_date: string;
+    status: string;
+    notes?: string | null;
+    items_count: number;
+    total_qty: number;
+    items: TransferItem[];
 };
 type Lot = {
     id: number;
@@ -44,6 +90,12 @@ type TransferFormData = {
 };
 
 const emptyLine = (): TransferLine => ({ item_id: '', qty: '', lot_id: '' });
+
+const dateLabel = (value: string): string => {
+    const [year, month, day] = value.slice(0, 10).split('-');
+
+    return year && month && day ? `${day}/${month}/${year}` : value;
+};
 
 /** Normalisasi pesan error server: string, array (mis. `items`), atau bag bersarang. */
 const errorText = (value: unknown): string | undefined => {
@@ -79,6 +131,7 @@ const errorText = (value: unknown): string | undefined => {
 };
 
 export default function InventoryTransfers({
+    month,
     warehouses,
     items,
     transfers,
@@ -86,6 +139,7 @@ export default function InventoryTransfers({
     stocks,
     canManage,
 }: {
+    month: string;
     warehouses: Warehouse[];
     items: Item[];
     transfers: Transfer[];
@@ -94,6 +148,52 @@ export default function InventoryTransfers({
     canManage: boolean;
 }) {
     const [transferOpen, setTransferOpen] = useState(false);
+    const [query, setQuery] = useState('');
+    const [warehouseFilter, setWarehouseFilter] = useState('');
+    const [detail, setDetail] = useState<Transfer | null>(null);
+    const [openRowId, setOpenRowId] = useState<number | null>(null);
+    const [pdfPreview, setPdfPreview] = useState<{
+        previewUrl: string;
+        downloadUrl: string;
+        title: string;
+        subtitle: string;
+        downloadLabel: string;
+        loadingMessage: string;
+        downloadingMessage: string;
+    } | null>(null);
+    const debouncedQuery = useDebouncedValue(query);
+    const monthLabel = useMemo(() => {
+        const [year, monthNumber] = month.split('-').map(Number);
+
+        return new Intl.DateTimeFormat('id-ID', {
+            month: 'long',
+            year: 'numeric',
+            timeZone: 'UTC',
+        }).format(new Date(Date.UTC(year, monthNumber - 1, 1)));
+    }, [month]);
+
+    const changeMonth = (value: string) => {
+        router.get(
+            route('inventory.transfers'),
+            { month: value },
+            { preserveState: true, preserveScroll: true },
+        );
+    };
+
+    const openPdfPreview = () => {
+        setPdfPreview({
+            previewUrl: route('inventory.transfers.pdf', {
+                month,
+                preview: 1,
+            }),
+            downloadUrl: route('inventory.transfers.pdf', { month }),
+            title: 'Preview Laporan Transfer Stok',
+            subtitle: `Periode ${monthLabel} · ${transfers.length} transfer`,
+            downloadLabel: 'Download PDF Transfer',
+            loadingMessage: 'Menyusun laporan transfer stok…',
+            downloadingMessage: 'Mengunduh laporan transfer stok…',
+        });
+    };
 
     const transferForm = useForm<TransferFormData>({
         from_warehouse_id: String(warehouses[0]?.id ?? ''),
@@ -130,8 +230,34 @@ export default function InventoryTransfers({
         return stockIndex.get(`${warehouseId}:${itemId}`) ?? 0;
     };
 
+    const itemById = (itemId: string): Item | undefined =>
+        items.find((item) => String(item.id) === itemId);
+
+    const variantLabel = (item: Item): string =>
+        [
+            item.color ? `Warna ${item.color}` : null,
+            item.size ? `Ukuran ${item.size}` : null,
+        ]
+            .filter(Boolean)
+            .join(' · ') || 'Tanpa varian';
+
     const itemUnit = (itemId: string): string =>
-        items.find((item) => String(item.id) === itemId)?.base_unit ?? 'satuan';
+        itemById(itemId)?.base_unit ?? 'satuan';
+
+    const fromWarehouseName =
+        warehouses.find((warehouse) => String(warehouse.id) === fromWarehouse)
+            ?.name ?? '';
+
+    const sourceItems = useMemo(
+        () =>
+            items.filter((item) => {
+                const available =
+                    stockIndex.get(`${fromWarehouse}:${item.id}`) ?? 0;
+
+                return fromWarehouse !== '' && available > 0;
+            }),
+        [items, fromWarehouse, stockIndex],
+    );
 
     const fromWarehouseOptions = useMemo(
         () => [
@@ -164,22 +290,31 @@ export default function InventoryTransfers({
 
     const itemOptions = useMemo(
         () => [
-            { value: '', label: 'Pilih barang' },
-            ...items.map((item) => {
+            {
+                value: '',
+                label: fromWarehouse
+                    ? sourceItems.length > 0
+                        ? `Pilih barang di ${fromWarehouseName}`
+                        : 'Tidak ada stok di gudang asal'
+                    : 'Pilih gudang asal dulu',
+            },
+            ...sourceItems.map((item) => {
                 const available =
                     stockIndex.get(`${fromWarehouse}:${item.id}`) ?? 0;
 
                 return {
                     value: String(item.id),
                     label: item.name,
-                    description: `Stok gudang asal: ${number(available)} ${
-                        item.base_unit ?? 'satuan'
-                    }`,
+                    group: `Tersedia di ${fromWarehouseName}`,
+                    description: `${variantLabel(item)} · Stok ${number(
+                        available,
+                    )} ${item.base_unit ?? 'satuan'}`,
                     meta: item.sku,
+                    disabled: available <= 0,
                 };
             }),
         ],
-        [items, fromWarehouse, stockIndex],
+        [sourceItems, fromWarehouse, fromWarehouseName, stockIndex],
     );
 
     const lotsForLine = (line: TransferLine): Lot[] =>
@@ -293,10 +428,16 @@ export default function InventoryTransfers({
             ...transferForm.data,
             from_warehouse_id: value,
             to_warehouse_id: nextToWarehouse,
-            items: transferForm.data.items.map((line) => ({
-                ...line,
-                lot_id: '',
-            })),
+            items: transferForm.data.items.map((line) => {
+                if (!line.item_id) {
+                    return { ...line, lot_id: '' };
+                }
+
+                const available =
+                    stockIndex.get(`${value}:${line.item_id}`) ?? 0;
+
+                return available > 0 ? { ...line, lot_id: '' } : emptyLine();
+            }),
         });
     };
 
@@ -370,25 +511,147 @@ export default function InventoryTransfers({
         });
     };
 
+    const filteredTransfers = useMemo(() => {
+        const needle = debouncedQuery.trim().toLowerCase();
+
+        return transfers.filter((transfer) => {
+            if (
+                needle &&
+                ![
+                    transfer.transfer_number,
+                    transfer.from_warehouse,
+                    transfer.to_warehouse,
+                    transfer.notes ?? '',
+                    ...transfer.items.flatMap((line) => [
+                        line.name ?? '',
+                        line.sku ?? '',
+                    ]),
+                ]
+                    .filter(Boolean)
+                    .some((value) =>
+                        String(value).toLowerCase().includes(needle),
+                    )
+            ) {
+                return false;
+            }
+
+            if (
+                warehouseFilter &&
+                transfer.from_warehouse !== warehouseFilter &&
+                transfer.to_warehouse !== warehouseFilter
+            ) {
+                return false;
+            }
+
+            return true;
+        });
+    }, [transfers, debouncedQuery, warehouseFilter]);
+    const transferPagination = usePagination(filteredTransfers);
+    const totalItems = filteredTransfers.reduce(
+        (sum, transfer) => sum + transfer.items_count,
+        0,
+    );
+    const filteredQty = filteredTransfers.reduce(
+        (sum, transfer) => sum + transfer.total_qty,
+        0,
+    );
+    const involvedWarehouses = useMemo(
+        () =>
+            new Set(
+                filteredTransfers.flatMap((transfer) => [
+                    transfer.from_warehouse,
+                    transfer.to_warehouse,
+                ]),
+            ).size,
+        [filteredTransfers],
+    );
+    const transferChart = useMemo(() => {
+        const groups = new Map<string, number>();
+        filteredTransfers.forEach((transfer) => {
+            const day = transfer.transfer_date.slice(0, 10);
+            groups.set(day, (groups.get(day) ?? 0) + transfer.total_qty);
+        });
+
+        return [...groups.entries()]
+            .sort(([a], [b]) => a.localeCompare(b))
+            .map(([day, qty]) => ({
+                label: day.slice(5),
+                fullLabel: dateLabel(day),
+                values: [
+                    {
+                        value: qty,
+                        kind: 'brand' as const,
+                        name: 'Qty transfer',
+                    },
+                ],
+            }));
+    }, [filteredTransfers]);
+    const transferChips: FilterChip[] = [];
+    if (query.trim()) {
+        transferChips.push({
+            key: 'search',
+            label: `Cari: “${query.trim()}”`,
+            tone: 'neutral',
+            onClear: () => setQuery(''),
+        });
+    }
+    if (warehouseFilter) {
+        transferChips.push({
+            key: 'warehouse',
+            label: `Gudang: ${warehouseFilter}`,
+            tone: 'violet',
+            onClear: () => setWarehouseFilter(''),
+        });
+    }
+    const resetTransferFilters = () => {
+        setQuery('');
+        setWarehouseFilter('');
+    };
+    const openDetail = (transfer: Transfer) => {
+        setDetail(transfer);
+        setOpenRowId(transfer.id);
+    };
+
     return (
         <AuthenticatedLayout>
             <Head title="Transfer Stok" />
 
             <PageHeader
                 title="Transfer Stok"
-                subtitle="Pindahkan saldo antar gudang dan tinjau transfer terakhir."
+                subtitle="Pindahkan saldo antar gudang dan tinjau riwayat transfer per periode."
                 breadcrumb={[{ label: 'Inventori' }, { label: 'Transfer' }]}
                 actions={
-                    canManage && (
+                    <>
+                        <MonthPicker
+                            label="Periode"
+                            value={month}
+                            onChange={changeMonth}
+                        />
                         <button
                             type="button"
-                            className="btn btn-ink btn-sm"
-                            onClick={openTransferForm}
+                            className="btn btn-soft btn-sm"
+                            onClick={openPdfPreview}
                         >
-                            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                            Transfer Stok
+                            <Printer
+                                className="h-3.5 w-3.5"
+                                aria-hidden="true"
+                            />
+                            Cetak PDF
                         </button>
-                    )
+                        {canManage && (
+                            <button
+                                type="button"
+                                className="btn btn-ink btn-sm"
+                                onClick={openTransferForm}
+                            >
+                                <Plus
+                                    className="h-3.5 w-3.5"
+                                    aria-hidden="true"
+                                />
+                                Transfer Stok
+                            </button>
+                        )}
+                    </>
                 }
             />
 
@@ -415,50 +678,312 @@ export default function InventoryTransfers({
                 />
             </div>
 
-            <section className="card p-5 sm:p-6">
-                <SectionHeader
-                    title="Transfer Terakhir"
-                    description={`${transfers.length} transfer terbaru antar gudang.`}
+            <div className="flex flex-col gap-5">
+                <KpiGrid columns={4}>
+                    <StatCard
+                        label="Transfer difilter"
+                        value={<CountUp value={filteredTransfers.length} />}
+                        icon={ArrowLeftRight}
+                        tone="brand"
+                        hint={`${transfers.length} transfer · ${monthLabel}`}
+                    />
+                    <StatCard
+                        label="Baris barang"
+                        value={<CountUp value={totalItems} />}
+                        icon={Boxes}
+                        tone="info"
+                        hint="baris dipindahkan"
+                    />
+                    <StatCard
+                        label="Total qty"
+                        value={<CountUp value={filteredQty} />}
+                        icon={TrendingUp}
+                        tone="ok"
+                        hint="qty berpindah antar gudang"
+                    />
+                    <StatCard
+                        label="Gudang terlibat"
+                        value={<CountUp value={involvedWarehouses} />}
+                        icon={Warehouse}
+                        tone="violet"
+                        hint="gudang asal & tujuan"
+                    />
+                </KpiGrid>
+
+                {transferChart.length > 0 && (
+                    <ChartCard
+                        title="Qty Transfer Harian"
+                        description={`Total qty yang dipindahkan pada ${monthLabel} sesuai filter aktif.`}
+                    >
+                        <ChartBars data={transferChart} height={180} />
+                    </ChartCard>
+                )}
+
+                <FilterCard
+                    title="Filter Transfer"
+                    description={`Saring riwayat transfer periode ${monthLabel} berdasarkan nomor, gudang, barang, atau catatan.`}
+                    summary={`${filteredTransfers.length} dari ${transfers.length} transfer · ${monthLabel}`}
+                    chips={transferChips}
+                    emptyText={`Menampilkan semua transfer pada ${monthLabel}.`}
+                    search={
+                        <TableSearch
+                            value={query}
+                            onChange={setQuery}
+                            placeholder="Cari no. transfer, gudang, barang, atau catatan…"
+                            label="Cari transfer stok"
+                        />
+                    }
+                    advancedActiveCount={warehouseFilter ? 1 : 0}
+                    onClearAdvanced={() => setWarehouseFilter('')}
+                    onReset={resetTransferFilters}
+                    advanced={
+                        <FilterSelect
+                            label="Gudang"
+                            value={warehouseFilter}
+                            onChange={setWarehouseFilter}
+                            allLabel="Semua gudang"
+                            icon={
+                                <Warehouse className="h-3.5 w-3.5 text-[var(--violet)]" />
+                            }
+                            options={warehouses.map((warehouse) => ({
+                                value: warehouse.name,
+                                label: warehouse.name,
+                            }))}
+                        />
+                    }
                 />
 
-                {transfers.length === 0 ? (
-                    <EmptyState
-                        icon={ArrowLeftRight}
-                        title="Belum ada transfer"
-                        description="Transfer stok antar gudang akan tercatat di sini."
-                    />
-                ) : (
-                    <ul className="flex flex-col gap-2">
-                        {transfers.map((transfer) => (
-                            <li key={transfer.id} className="subcard p-3">
-                                <div className="flex items-center justify-between gap-2">
-                                    <span className="num t-strong font-mono text-[11px] font-semibold">
-                                        {transfer.transfer_number}
-                                    </span>
-                                    <span className="num t-muted text-[11px]">
-                                        {transfer.transfer_date}
-                                    </span>
-                                </div>
-                                <p className="t-body mt-1 flex flex-wrap items-center gap-1.5 text-xs">
-                                    <span>{transfer.from_warehouse}</span>
-                                    <ArrowLeftRight
-                                        className="h-3 w-3 shrink-0"
-                                        aria-hidden="true"
-                                    />
-                                    <span>{transfer.to_warehouse}</span>
-                                </p>
-                            </li>
-                        ))}
-                    </ul>
-                )}
-            </section>
+                <TableCard
+                    title="Transfer Stok"
+                    description={`${filteredTransfers.length} dari ${transfers.length} transfer · ${monthLabel} · klik baris untuk melihat rincian barang.`}
+                    hint="Riwayat ditampilkan per bulan. Pilih periode di atas untuk melihat bulan lain."
+                    footer={
+                        <TablePagination
+                            page={transferPagination.page}
+                            pageCount={transferPagination.pageCount}
+                            total={transferPagination.total}
+                            perPage={transferPagination.perPage}
+                            start={transferPagination.start}
+                            onPageChange={transferPagination.setPage}
+                            onPerPageChange={transferPagination.setPerPage}
+                            label="transfer"
+                        />
+                    }
+                >
+                    {filteredTransfers.length === 0 ? (
+                        <EmptyState
+                            icon={ArrowLeftRight}
+                            title="Belum ada transfer"
+                            description={
+                                transfers.length === 0
+                                    ? `Belum ada transfer stok pada ${monthLabel}. Pilih bulan lain melalui filter periode.`
+                                    : 'Tidak ada transfer yang cocok dengan filter yang aktif.'
+                            }
+                        />
+                    ) : (
+                        <div className="table-wrap">
+                            <table
+                                className="data table-refined"
+                                style={{ minWidth: 940 }}
+                            >
+                                <thead>
+                                    <tr>
+                                        <th scope="col">No. Transfer</th>
+                                        <th scope="col">Tanggal</th>
+                                        <th scope="col">Rute</th>
+                                        <th scope="col">Barang</th>
+                                        <th scope="col" className="text-right">
+                                            Qty
+                                        </th>
+                                        <th scope="col">Status</th>
+                                        <th scope="col" className="text-right">
+                                            Aksi
+                                        </th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {transferPagination.paged.map(
+                                        (transfer) => (
+                                            <tr
+                                                key={transfer.id}
+                                                onClick={() =>
+                                                    openDetail(transfer)
+                                                }
+                                                className={`cursor-pointer ${
+                                                    detail?.id ===
+                                                        transfer.id ||
+                                                    openRowId === transfer.id
+                                                        ? 'is-selected'
+                                                        : ''
+                                                }`}
+                                            >
+                                                <td className="whitespace-nowrap">
+                                                    <p className="num t-strong font-mono text-[11px] font-semibold">
+                                                        {
+                                                            transfer.transfer_number
+                                                        }
+                                                    </p>
+                                                    {transfer.notes && (
+                                                        <p className="t-muted max-w-[220px] truncate text-[11px]">
+                                                            {transfer.notes}
+                                                        </p>
+                                                    )}
+                                                </td>
+                                                <td className="num t-muted whitespace-nowrap">
+                                                    {dateLabel(
+                                                        transfer.transfer_date,
+                                                    )}
+                                                </td>
+                                                <td className="whitespace-nowrap">
+                                                    <div className="flex items-center gap-1.5">
+                                                        <span className="t-strong font-semibold">
+                                                            {
+                                                                transfer.from_warehouse
+                                                            }
+                                                        </span>
+                                                        <ArrowLeftRight
+                                                            className="h-3 w-3 shrink-0 text-[var(--text-3)]"
+                                                            aria-hidden="true"
+                                                        />
+                                                        <span className="t-strong font-semibold">
+                                                            {
+                                                                transfer.to_warehouse
+                                                            }
+                                                        </span>
+                                                    </div>
+                                                </td>
+                                                <td>
+                                                    <p className="t-strong font-semibold">
+                                                        {transfer.items_count}{' '}
+                                                        baris
+                                                    </p>
+                                                    <p className="t-muted max-w-[240px] truncate text-[11px]">
+                                                        {transfer.items
+                                                            .slice(0, 2)
+                                                            .map(
+                                                                (line) =>
+                                                                    line.name ??
+                                                                    '',
+                                                            )
+                                                            .filter(Boolean)
+                                                            .join(', ')}
+                                                        {transfer.items_count >
+                                                        2
+                                                            ? ` +${
+                                                                  transfer.items_count -
+                                                                  2
+                                                              } lainnya`
+                                                            : ''}
+                                                    </p>
+                                                </td>
+                                                <td className="num t-strong whitespace-nowrap text-right font-semibold">
+                                                    {number(transfer.total_qty)}
+                                                </td>
+                                                <td>
+                                                    <span className="chip chip-ok">
+                                                        {transfer.status ===
+                                                        'COMPLETED'
+                                                            ? 'Selesai'
+                                                            : transfer.status}
+                                                    </span>
+                                                </td>
+                                                <td
+                                                    className="text-right"
+                                                    onClick={(event) =>
+                                                        event.stopPropagation()
+                                                    }
+                                                >
+                                                    <ActionMenu
+                                                        ariaLabel={`Aksi transfer ${transfer.transfer_number}`}
+                                                        headerMeta={
+                                                            transfer.transfer_number
+                                                        }
+                                                        onOpenChange={(open) =>
+                                                            setOpenRowId(
+                                                                (current) => {
+                                                                    if (open) {
+                                                                        return transfer.id;
+                                                                    }
+
+                                                                    return current ===
+                                                                        transfer.id
+                                                                        ? null
+                                                                        : current;
+                                                                },
+                                                            )
+                                                        }
+                                                        items={[
+                                                            {
+                                                                key: 'detail',
+                                                                label: 'Detail transfer',
+                                                                icon: (
+                                                                    <Eye className="h-3.5 w-3.5" />
+                                                                ),
+                                                                iconClass:
+                                                                    'bg-[var(--info-bg)] text-[var(--info)]',
+                                                                onClick: () =>
+                                                                    openDetail(
+                                                                        transfer,
+                                                                    ),
+                                                            },
+                                                            {
+                                                                key: 'movements',
+                                                                label: 'Lihat mutasi',
+                                                                icon: (
+                                                                    <History className="h-3.5 w-3.5" />
+                                                                ),
+                                                                iconClass:
+                                                                    'bg-[var(--brand-soft)] text-[var(--brand)]',
+                                                                dividerBefore: true,
+                                                                onClick: () =>
+                                                                    router.visit(
+                                                                        route(
+                                                                            'inventory.movements',
+                                                                            {
+                                                                                month: transfer.transfer_date.slice(
+                                                                                    0,
+                                                                                    7,
+                                                                                ),
+                                                                            },
+                                                                        ),
+                                                                    ),
+                                                            },
+                                                        ]}
+                                                    />
+                                                </td>
+                                            </tr>
+                                        ),
+                                    )}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
+                </TableCard>
+            </div>
+
+            {detail && (
+                <TransferDetailDrawer
+                    transfer={detail}
+                    onClose={() => {
+                        setDetail(null);
+                        setOpenRowId(null);
+                    }}
+                />
+            )}
+
+            {pdfPreview && (
+                <PdfPreviewDialog
+                    {...pdfPreview}
+                    onClose={() => setPdfPreview(null)}
+                />
+            )}
 
             {canManage && (
                 <FormDialog
                     open={transferOpen}
-                    size="form"
+                    size="xl"
                     title="Form Transfer Stok"
-                    description="Pindahkan satu atau beberapa barang antar gudang dengan lot yang jelas."
+                    description="Pindahkan satu atau beberapa varian barang antar gudang dengan stok yang jelas."
                     submitLabel="Simpan Transfer"
                     processing={transferForm.processing}
                     onClose={closeTransferForm}
@@ -496,9 +1021,13 @@ export default function InventoryTransfers({
                     }
                     footerNote={
                         <span className="flex items-start gap-1.5">
-                            <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                            Stok langsung berpindah dari gudang asal ke gudang
-                            tujuan dan tidak bisa dibatalkan dari form ini.
+                            <Info
+                                className="mt-0.5 h-3.5 w-3.5 shrink-0"
+                                aria-hidden="true"
+                            />
+                            Stok berpindah langsung dari gudang asal ke gudang
+                            tujuan. Koreksi dilakukan lewat transfer balik atau
+                            void di halaman Mutasi.
                         </span>
                     }
                 >
@@ -509,28 +1038,22 @@ export default function InventoryTransfers({
                             description="Periksa gudang, barang, dan qty pada baris yang ditandai."
                         />
 
-                        <FormGuide
-                            title="Panduan singkat"
-                            description="Tiga langkah, selesai. Bagian bertanda * wajib diisi."
-                            steps={[
-                                {
-                                    title: 'Pilih asal & tujuan',
-                                    description:
-                                        'Gudang asal dan tujuan tidak boleh sama, dan stok diambil dari gudang asal.',
-                                },
-                                {
-                                    title: 'Tambahkan barang & qty',
-                                    description:
-                                        'Satu baris untuk satu barang. Qty tidak boleh melebihi stok gudang asal.',
-                                },
-                                {
-                                    title: 'Lengkapi lot & catatan',
-                                    description:
-                                        'Pilih lot bila barang dilacak per roll, lalu tambahkan catatan bila perlu.',
-                                },
-                            ]}
-                            note="Saat disimpan, stok berkurang di gudang asal dan bertambah di gudang tujuan dalam satu transaksi. Transfer yang sudah tersimpan tidak bisa dibatalkan dari form ini; koreksi dilakukan lewat transfer balik atau void di halaman Mutasi."
-                        />
+                        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2.5 text-[11px]">
+                            <span className="chip chip-brand text-[10px]">
+                                Alur transfer
+                            </span>
+                            <span className="t-muted">
+                                1. Pilih gudang &amp; tanggal
+                            </span>
+                            <span className="t-muted">→</span>
+                            <span className="t-muted">
+                                2. Pilih varian &amp; qty
+                            </span>
+                            <span className="t-muted">→</span>
+                            <span className="t-muted">
+                                3. Lot &amp; catatan
+                            </span>
+                        </div>
 
                         <FormSection
                             step={1}
@@ -648,34 +1171,76 @@ export default function InventoryTransfers({
                         <FormSection
                             step={2}
                             title="Barang & Qty"
-                            description="Tambahkan baris barang yang dipindahkan beserta jumlahnya."
+                            description={`Pilih varian yang tersedia di ${
+                                fromWarehouseName || 'gudang asal'
+                            } lalu isi qty yang dipindahkan.`}
                         >
-                            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                                <p className="t-strong text-xs font-semibold">
-                                    {transferForm.data.items.length} baris
-                                </p>
-                                <span className="chip chip-neutral text-[10px]">
-                                    Total {number(totalQty)} qty
-                                </span>
+                            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2">
+                                <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                                    <span className="chip chip-brand text-[10px]">
+                                        {transferForm.data.items.length} baris
+                                    </span>
+                                    <span className="t-muted">
+                                        Total {number(totalQty)} qty
+                                    </span>
+                                </div>
+                                {fromWarehouseName && (
+                                    <span className="t-muted text-[11px]">
+                                        Sumber:{' '}
+                                        <strong className="t-strong font-semibold">
+                                            {fromWarehouseName}
+                                        </strong>
+                                    </span>
+                                )}
                             </div>
 
-                            <div className="flex flex-col gap-2">
+                            {fromWarehouse && sourceItems.length === 0 && (
+                                <p className="t-muted mb-3 flex items-start gap-2 rounded-2xl border border-dashed border-[var(--border-strong)] bg-[var(--surface-2)] p-3 text-[11px]">
+                                    <Info
+                                        className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--warn)]"
+                                        aria-hidden="true"
+                                    />
+                                    Tidak ada varian dengan stok di{' '}
+                                    {fromWarehouseName}. Pilih gudang asal lain.
+                                </p>
+                            )}
+
+                            <div className="flex flex-col gap-3">
                                 {transferForm.data.items.map((line, index) => {
-                                    const available = availableQty(
-                                        line.item_id,
-                                        fromWarehouse,
-                                    );
-                                    const issue = lineIssue(line);
+                                    const selectedItem = itemById(line.item_id);
+                                    const available = selectedItem
+                                        ? availableQty(
+                                              line.item_id,
+                                              fromWarehouse,
+                                          )
+                                        : null;
+                                    const issue =
+                                        selectedItem && line.qty.trim() !== ''
+                                            ? lineIssue(line)
+                                            : undefined;
+                                    const itemDisabled =
+                                        !fromWarehouse ||
+                                        sourceItems.length === 0;
 
                                     return (
                                         <div
                                             key={`transfer-line-${index}`}
-                                            className="subcard p-3"
+                                            className="rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-3 sm:p-4"
                                         >
-                                            <div className="mb-2 flex items-center justify-between gap-2">
-                                                <p className="t-muted text-[11px] font-semibold">
-                                                    Baris {index + 1}
-                                                </p>
+                                            <div className="mb-3 flex items-center justify-between gap-2">
+                                                <div className="flex items-center gap-2">
+                                                    <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-[var(--ink)] text-[10px] font-bold text-[var(--ink-text)]">
+                                                        {index + 1}
+                                                    </span>
+                                                    <p className="t-strong text-xs font-semibold">
+                                                        Baris {index + 1}
+                                                    </p>
+                                                    {selectedItem && (
+                                                        <span className="chip chip-ok text-[10px]">
+                                                            Terisi
+                                                        </span>
+                                                    )}
+                                                </div>
                                                 <button
                                                     type="button"
                                                     className="btn btn-ghost btn-xs"
@@ -695,12 +1260,18 @@ export default function InventoryTransfers({
                                                     Hapus
                                                 </button>
                                             </div>
-                                            <div className="grid gap-2 sm:grid-cols-6">
+
+                                            <div className="grid gap-3 sm:grid-cols-12">
                                                 <Field
                                                     label="Barang"
                                                     htmlFor={`transfer-item-${index}`}
                                                     required
-                                                    className="sm:col-span-4"
+                                                    className="sm:col-span-8"
+                                                    hint={
+                                                        fromWarehouse
+                                                            ? `Hanya menampilkan varian yang berstok di ${fromWarehouseName}.`
+                                                            : 'Pilih gudang asal terlebih dahulu.'
+                                                    }
                                                     error={fieldError(
                                                         `items.${index}.item_id`,
                                                     )}
@@ -715,9 +1286,24 @@ export default function InventoryTransfers({
                                                             })
                                                         }
                                                         options={itemOptions}
-                                                        placeholder="Pilih barang"
-                                                        searchPlaceholder="Cari SKU atau nama barang…"
-                                                        emptyMessage="Barang tidak ditemukan"
+                                                        disabled={itemDisabled}
+                                                        placeholder={
+                                                            itemDisabled
+                                                                ? fromWarehouse
+                                                                    ? 'Tidak ada stok di gudang asal'
+                                                                    : 'Pilih gudang asal dulu'
+                                                                : `Pilih barang di ${fromWarehouseName}`
+                                                        }
+                                                        searchPlaceholder={
+                                                            fromWarehouse
+                                                                ? `Cari barang di ${fromWarehouseName}…`
+                                                                : 'Pilih gudang asal dulu'
+                                                        }
+                                                        emptyMessage={
+                                                            fromWarehouse
+                                                                ? 'Barang tidak ditemukan'
+                                                                : 'Pilih gudang asal terlebih dahulu'
+                                                        }
                                                         invalid={
                                                             !!fieldError(
                                                                 `items.${index}.item_id`,
@@ -736,11 +1322,17 @@ export default function InventoryTransfers({
                                                     label="Qty"
                                                     htmlFor={`transfer-qty-${index}`}
                                                     required
-                                                    className="sm:col-span-2"
+                                                    className="sm:col-span-4"
                                                     hint={
-                                                        available === null
-                                                            ? 'Pilih barang & gudang asal untuk melihat stok.'
-                                                            : `Stok gudang asal: ${number(available)} ${itemUnit(line.item_id)}`
+                                                        selectedItem &&
+                                                        available !== null
+                                                            ? `Tersedia ${number(
+                                                                  available,
+                                                              )} ${
+                                                                  selectedItem.base_unit ??
+                                                                  'satuan'
+                                                              }`
+                                                            : 'Pilih barang terlebih dahulu.'
                                                     }
                                                     error={fieldError(
                                                         `items.${index}.qty`,
@@ -751,8 +1343,9 @@ export default function InventoryTransfers({
                                                         type="number"
                                                         min="0"
                                                         step="0.01"
-                                                        className="input num"
+                                                        className="input num disabled:cursor-not-allowed disabled:opacity-60"
                                                         value={line.qty}
+                                                        disabled={!selectedItem}
                                                         onChange={(e) =>
                                                             updateLine(index, {
                                                                 qty: e.target
@@ -763,6 +1356,59 @@ export default function InventoryTransfers({
                                                     />
                                                 </Field>
                                             </div>
+
+                                            {selectedItem && (
+                                                <div className="mt-3 overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)]">
+                                                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--surface-2)] px-3 py-2">
+                                                        <span className="t-strong flex items-center gap-1.5 text-[11px] font-semibold">
+                                                            <Boxes
+                                                                className="h-3.5 w-3.5 text-[var(--brand)]"
+                                                                aria-hidden="true"
+                                                            />
+                                                            Info barang terpilih
+                                                        </span>
+                                                        <span className="num t-muted font-mono text-[10px]">
+                                                            {selectedItem.sku}
+                                                        </span>
+                                                    </div>
+                                                    <dl className="grid gap-3 px-3 py-2.5 sm:grid-cols-3">
+                                                        <div className="min-w-0">
+                                                            <dt className="t-muted text-[10px] font-semibold uppercase tracking-wide">
+                                                                Barang
+                                                            </dt>
+                                                            <dd className="t-strong mt-0.5 text-xs font-semibold">
+                                                                {
+                                                                    selectedItem.name
+                                                                }
+                                                            </dd>
+                                                        </div>
+                                                        <div className="min-w-0">
+                                                            <dt className="t-muted text-[10px] font-semibold uppercase tracking-wide">
+                                                                Varian
+                                                            </dt>
+                                                            <dd className="t-strong mt-0.5 text-xs font-semibold">
+                                                                {variantLabel(
+                                                                    selectedItem,
+                                                                )}
+                                                            </dd>
+                                                        </div>
+                                                        <div className="min-w-0">
+                                                            <dt className="t-muted text-[10px] font-semibold uppercase tracking-wide">
+                                                                Stok gudang asal
+                                                            </dt>
+                                                            <dd className="num mt-0.5 text-xs font-bold text-[var(--ok)]">
+                                                                {number(
+                                                                    available ??
+                                                                        0,
+                                                                )}{' '}
+                                                                {selectedItem.base_unit ??
+                                                                    'satuan'}
+                                                            </dd>
+                                                        </div>
+                                                    </dl>
+                                                </div>
+                                            )}
+
                                             {issue && (
                                                 <p
                                                     className="mt-2 text-[11px] font-medium"
@@ -795,7 +1441,7 @@ export default function InventoryTransfers({
                         <FormSection
                             step={3}
                             title="Lot & Catatan"
-                            description="Pilih lot bila barang dilacak per roll, lalu tambahkan catatan bila perlu."
+                            description="Opsional — pilih lot bila barang dilacak per roll, lalu tambahkan catatan."
                         >
                             {linesWithItem.length === 0 ? (
                                 <p className="t-muted rounded-2xl border border-dashed border-[var(--border-strong)] bg-[var(--surface-2)] p-3 text-[11px]">

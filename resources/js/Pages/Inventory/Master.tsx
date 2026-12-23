@@ -1,12 +1,11 @@
+import ActionMenu from '@/Components/ui/ActionMenu';
+import ChartBars from '@/Components/ui/ChartBars';
+import ChartCard from '@/Components/ui/ChartCard';
 import ConfirmDialog from '@/Components/ui/ConfirmDialog';
 import CountUp from '@/Components/ui/CountUp';
 import EmptyState from '@/Components/ui/EmptyState';
 import Field from '@/Components/ui/Field';
-import FilterBar, {
-    FilterCheck,
-    FilterReset,
-    FilterSelect,
-} from '@/Components/ui/FilterBar';
+import { FilterCheck, FilterSelect } from '@/Components/ui/FilterBar';
 import FilterCard, { type FilterChip } from '@/Components/ui/FilterCard';
 import FormDialog from '@/Components/ui/FormDialog';
 import FormErrorSummary from '@/Components/ui/FormErrorSummary';
@@ -16,35 +15,48 @@ import KpiGrid from '@/Components/ui/KpiGrid';
 import PageHeader from '@/Components/ui/PageHeader';
 import PageTabs from '@/Components/ui/PageTabs';
 import SearchableSelect from '@/Components/ui/SearchableSelect';
-import SectionHeader from '@/Components/ui/SectionHeader';
 import StatCard from '@/Components/ui/StatCard';
+import TableCard from '@/Components/ui/TableCard';
 import TablePagination from '@/Components/ui/TablePagination';
 import TableSearch, { useDebouncedValue } from '@/Components/ui/TableSearch';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { rupiah } from '@/lib/format';
-import { usePageTab } from '@/lib/usePageTab';
 import { usePagination } from '@/lib/usePagination';
-import { Head, router, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
 import {
     Boxes,
+    CheckCircle2,
+    Coins,
+    Eye,
     Info,
     Layers,
     Lock,
+    Pencil,
     Plus,
     Ruler,
     Tags,
+    Trash2,
+    Wallet,
     Warehouse as WarehouseIcon,
 } from 'lucide-react';
 import { FormEvent, useMemo, useState } from 'react';
+import {
+    CategoryMasterDrawer,
+    ItemMasterDrawer,
+    UnitMasterDrawer,
+    WarehouseMasterDrawer,
+} from './Partials/MasterDetailDrawers';
 
 type Category = {
     id: number;
     code: string;
     name: string;
+    group_type: string;
     description?: string | null;
 };
 type Warehouse = {
     id: number;
+    public_token?: string | null;
     code: string;
     name: string;
     warehouse_type: string;
@@ -59,6 +71,7 @@ type ItemUnit = {
 
 type Item = {
     id: number;
+    public_token?: string | null;
     sku: string;
     name: string;
     category_id: number;
@@ -72,6 +85,11 @@ type Item = {
     size: string | null;
     valuation_method: string;
     is_active: boolean;
+    variants_count?: number;
+    price_min?: number | null;
+    price_max?: number | null;
+    hpp_min?: number | null;
+    hpp_max?: number | null;
     units: {
         id: number;
         unit_name: string;
@@ -88,19 +106,61 @@ const warehouseTypeLabel = (type: string) => {
     return type;
 };
 
+const formatPriceRange = (min?: number | null, max?: number | null) => {
+    if (min == null && max == null) return '—';
+    if (min == null) return rupiah(max ?? 0);
+    if (max == null || min === max) return rupiah(min);
+
+    return `${rupiah(min)} – ${rupiah(max)}`;
+};
+
 export default function InventoryMaster({
     categories,
     warehouses,
     items,
+    section,
+    group,
 }: {
     categories: Category[];
     warehouses: Warehouse[];
     items: Item[];
+    section: 'items' | 'categories' | 'warehouses' | 'units';
+    group?: {
+        key: string;
+        type: string;
+        label: string;
+        description: string;
+    } | null;
 }) {
-    const activeTab = usePageTab(
-        ['items', 'categories', 'warehouses', 'units'] as const,
-        'items',
-    );
+    const activeTab = section;
+    const isFinishedGroup = group?.type === 'BARANG_JADI';
+    const sectionMeta = {
+        items: {
+            label: 'Data Barang',
+            subtitle:
+                'Kelola identitas barang, subkategori, varian, dan status.',
+        },
+        categories: {
+            label: 'Kategori',
+            subtitle:
+                'Kelola pengelompokan barang untuk laporan dan filter stok.',
+        },
+        warehouses: {
+            label: 'Gudang',
+            subtitle: 'Kelola lokasi penyimpanan beserta jenis gudangnya.',
+        },
+        units: {
+            label: 'Satuan',
+            subtitle: 'Kelola satuan tambahan dan rasio konversi tiap barang.',
+        },
+    }[activeTab];
+    const activeMeta =
+        activeTab === 'items' && group
+            ? {
+                  label: group.label,
+                  subtitle: `Data barang kategori ${group.label} · klik barang untuk mengelola varian, harga, dan kebutuhan bahan.`,
+              }
+            : sectionMeta;
     const [editing, setEditing] = useState<Item | null>(null);
     const [editingCategory, setEditingCategory] = useState<Category | null>(
         null,
@@ -137,15 +197,43 @@ export default function InventoryMaster({
     const [categoryFilter, setCategoryFilter] = useState('');
     const [activeFilter, setActiveFilter] = useState('');
     const [variantOnly, setVariantOnly] = useState(false);
+    const [categoryQuery, setCategoryQuery] = useState('');
+    const [categoryUsedOnly, setCategoryUsedOnly] = useState(false);
+    const [categorySort, setCategorySort] = useState('');
+    const [categoryDescriptionFilter, setCategoryDescriptionFilter] =
+        useState('');
+    const [categoryGroupFilter, setCategoryGroupFilter] = useState('');
+    const [warehouseQuery, setWarehouseQuery] = useState('');
+    const [warehouseTypeFilter, setWarehouseTypeFilter] = useState('');
+    const [warehouseSort, setWarehouseSort] = useState('');
+    const [warehouseActiveOnly, setWarehouseActiveOnly] = useState(false);
+    const [unitQuery, setUnitQuery] = useState('');
+    const [unitItemFilter, setUnitItemFilter] = useState('');
+    const [unitNameFilter, setUnitNameFilter] = useState('');
+    const [purchaseUnitOnly, setPurchaseUnitOnly] = useState(false);
+    const [detailItem, setDetailItem] = useState<Item | null>(null);
+    const [detailCategory, setDetailCategory] = useState<Category | null>(null);
+    const [detailWarehouse, setDetailWarehouse] = useState<Warehouse | null>(
+        null,
+    );
+    const [detailUnit, setDetailUnit] = useState<{
+        item: Item;
+        unit: ItemUnit;
+    } | null>(null);
+    const [openRowKey, setOpenRowKey] = useState<string | null>(null);
 
     const debouncedQuery = useDebouncedValue(query);
+    const debouncedCategoryQuery = useDebouncedValue(categoryQuery);
+    const debouncedWarehouseQuery = useDebouncedValue(warehouseQuery);
+    const debouncedUnitQuery = useDebouncedValue(unitQuery);
+
     const filteredItems = useMemo(() => {
         const needle = debouncedQuery.trim().toLowerCase();
 
         return items.filter((item) => {
             if (
                 needle &&
-                ![item.sku, item.name].some((value) =>
+                ![item.name, item.category?.name ?? ''].some((value) =>
                     value.toLowerCase().includes(needle),
                 )
             ) {
@@ -156,31 +244,267 @@ export default function InventoryMaster({
             }
             if (activeFilter === '1' && !item.is_active) return false;
             if (activeFilter === '0' && item.is_active) return false;
-            if (variantOnly && item.parent_item_id === null) return false;
+            if (variantOnly && (item.variants_count ?? 0) === 0) return false;
 
             return true;
         });
     }, [items, debouncedQuery, categoryFilter, activeFilter, variantOnly]);
     const itemPagination = usePagination(filteredItems);
-    const unitRows = filteredItems.flatMap((item) =>
-        item.units.map((unit) => ({ item, unit })),
+
+    const categoryRows = useMemo(
+        () =>
+            categories.map((category) => ({
+                ...category,
+                item_count: items.filter(
+                    (item) => item.category_id === category.id,
+                ).length,
+            })),
+        [categories, items],
     );
-    const unitPagination = usePagination(unitRows);
-    const filteredUnitCount = filteredItems.reduce(
-        (total, item) => total + item.units.length,
+    const filteredCategories = useMemo(() => {
+        const needle = debouncedCategoryQuery.trim().toLowerCase();
+
+        const rows = categoryRows.filter((category) => {
+            if (
+                needle &&
+                ![category.code, category.name].some((value) =>
+                    value.toLowerCase().includes(needle),
+                )
+            ) {
+                return false;
+            }
+            if (
+                categoryGroupFilter &&
+                category.group_type !== categoryGroupFilter
+            ) {
+                return false;
+            }
+            if (categoryUsedOnly && category.item_count <= 0) return false;
+            if (
+                categoryDescriptionFilter === 'with' &&
+                !category.description?.trim()
+            ) {
+                return false;
+            }
+            if (
+                categoryDescriptionFilter === 'without' &&
+                category.description?.trim()
+            ) {
+                return false;
+            }
+
+            return true;
+        });
+
+        return [...rows].sort((a, b) => {
+            if (categorySort === 'code') {
+                return a.code.localeCompare(b.code);
+            }
+            if (categorySort === 'items_desc') {
+                return (
+                    b.item_count - a.item_count || a.name.localeCompare(b.name)
+                );
+            }
+
+            return a.name.localeCompare(b.name);
+        });
+    }, [
+        categoryRows,
+        debouncedCategoryQuery,
+        categoryUsedOnly,
+        categoryDescriptionFilter,
+        categoryGroupFilter,
+        categorySort,
+    ]);
+    const categoryPagination = usePagination(filteredCategories);
+
+    const filteredWarehouses = useMemo(() => {
+        const needle = debouncedWarehouseQuery.trim().toLowerCase();
+
+        const rows = warehouses.filter((warehouse) => {
+            if (
+                needle &&
+                ![
+                    warehouse.code,
+                    warehouse.name,
+                    warehouse.warehouse_type,
+                ].some((value) => value.toLowerCase().includes(needle))
+            ) {
+                return false;
+            }
+            if (
+                warehouseTypeFilter &&
+                warehouse.warehouse_type !== warehouseTypeFilter
+            ) {
+                return false;
+            }
+            if (warehouseActiveOnly && !warehouse.is_active) return false;
+
+            return true;
+        });
+
+        return [...rows].sort((a, b) => {
+            if (warehouseSort === 'name') return a.name.localeCompare(b.name);
+            if (warehouseSort === 'type') {
+                return (
+                    warehouseTypeLabel(a.warehouse_type).localeCompare(
+                        warehouseTypeLabel(b.warehouse_type),
+                    ) || a.code.localeCompare(b.code)
+                );
+            }
+
+            return a.code.localeCompare(b.code);
+        });
+    }, [
+        warehouses,
+        debouncedWarehouseQuery,
+        warehouseTypeFilter,
+        warehouseSort,
+        warehouseActiveOnly,
+    ]);
+    const warehousePagination = usePagination(filteredWarehouses);
+
+    const allUnitRows = useMemo(
+        () =>
+            items.flatMap((item) => item.units.map((unit) => ({ item, unit }))),
+        [items],
+    );
+    const filteredUnitRows = useMemo(() => {
+        const needle = debouncedUnitQuery.trim().toLowerCase();
+
+        return allUnitRows
+            .filter(({ item, unit }) => {
+                if (
+                    needle &&
+                    ![item.sku, item.name, unit.unit_name].some((value) =>
+                        value.toLowerCase().includes(needle),
+                    )
+                ) {
+                    return false;
+                }
+                if (unitItemFilter && String(item.id) !== unitItemFilter) {
+                    return false;
+                }
+                if (unitNameFilter && unit.unit_name !== unitNameFilter) {
+                    return false;
+                }
+                if (purchaseUnitOnly && !unit.is_purchase_unit) return false;
+
+                return true;
+            })
+            .sort(
+                (a, b) =>
+                    a.item.name.localeCompare(b.item.name) ||
+                    a.unit.unit_name.localeCompare(b.unit.unit_name),
+            );
+    }, [
+        allUnitRows,
+        debouncedUnitQuery,
+        unitItemFilter,
+        unitNameFilter,
+        purchaseUnitOnly,
+    ]);
+    const unitPagination = usePagination(filteredUnitRows);
+    const totalUnitCount = allUnitRows.length;
+    const purchaseUnitCount = allUnitRows.filter(
+        ({ unit }) => unit.is_purchase_unit,
+    ).length;
+    const itemsWithUnitCount = items.filter(
+        (item) => item.units.length > 0,
+    ).length;
+    const activeItemCount = items.filter((item) => item.is_active).length;
+    const variantCount = items.reduce(
+        (total, item) => total + (item.variants_count ?? 0),
         0,
     );
-    const activeItemCount = items.filter((item) => item.is_active).length;
-    const variantCount = items.filter(
-        (item) => item.parent_item_id !== null,
-    ).length;
+    const overallPriceMin = items.reduce<number | null>(
+        (min, item) =>
+            item.price_min != null
+                ? min === null
+                    ? item.price_min
+                    : Math.min(min, item.price_min)
+                : min,
+        null,
+    );
+    const overallPriceMax = items.reduce<number | null>(
+        (max, item) =>
+            item.price_max != null
+                ? max === null
+                    ? item.price_max
+                    : Math.max(max, item.price_max)
+                : max,
+        null,
+    );
+    const overallHppMin = items.reduce<number | null>(
+        (min, item) =>
+            item.hpp_min != null
+                ? min === null
+                    ? item.hpp_min
+                    : Math.min(min, item.hpp_min)
+                : min,
+        null,
+    );
+    const overallHppMax = items.reduce<number | null>(
+        (max, item) =>
+            item.hpp_max != null
+                ? max === null
+                    ? item.hpp_max
+                    : Math.max(max, item.hpp_max)
+                : max,
+        null,
+    );
     const noUnitCount = items.filter((item) => item.units.length === 0).length;
-    const activeFilters = [
-        query.trim(),
-        categoryFilter,
-        activeFilter,
-        variantOnly ? 'variant' : '',
+    const activeWarehouseCount = warehouses.filter(
+        (warehouse) => warehouse.is_active,
+    ).length;
+    const inactiveWarehouseCount = warehouses.length - activeWarehouseCount;
+    const usedCategoryCount = categoryRows.filter(
+        (category) => category.item_count > 0,
+    ).length;
+    const emptyCategoryCount = categories.length - usedCategoryCount;
+    const categoryChart = categoryRows
+        .filter((category) => category.item_count > 0)
+        .map((category) => ({
+            label: category.code,
+            fullLabel: category.name,
+            values: [
+                {
+                    value: category.item_count,
+                    kind: 'brand' as const,
+                    name: 'Barang',
+                },
+            ],
+        }));
+    const unitChart = items
+        .filter((item) => item.units.length > 0)
+        .sort((a, b) => b.units.length - a.units.length)
+        .slice(0, 8)
+        .map((item) => ({
+            label: item.sku,
+            fullLabel: item.name,
+            values: [
+                {
+                    value: item.units.length,
+                    kind: 'brand' as const,
+                    name: 'Satuan tambahan',
+                },
+            ],
+        }));
+    const activeAdvancedFilters = [categoryFilter, activeFilter].filter(
+        Boolean,
+    ).length;
+    const activeCategoryAdvancedFilters = [
+        categoryDescriptionFilter,
+        categoryGroupFilter,
+        categorySort,
     ].filter(Boolean).length;
+    const activeWarehouseAdvancedFilters = [
+        warehouseTypeFilter,
+        warehouseSort,
+    ].filter(Boolean).length;
+    const activeUnitAdvancedFilters = [unitItemFilter, unitNameFilter].filter(
+        Boolean,
+    ).length;
 
     const resetFilters = () => {
         setQuery('');
@@ -188,13 +512,49 @@ export default function InventoryMaster({
         setActiveFilter('');
         setVariantOnly(false);
     };
+    const resetAdvancedFilters = () => {
+        setCategoryFilter('');
+        setActiveFilter('');
+    };
+    const resetCategoryFilters = () => {
+        setCategoryQuery('');
+        setCategoryUsedOnly(false);
+        setCategorySort('');
+        setCategoryDescriptionFilter('');
+        setCategoryGroupFilter('');
+    };
+    const resetCategoryAdvancedFilters = () => {
+        setCategorySort('');
+        setCategoryDescriptionFilter('');
+        setCategoryGroupFilter('');
+    };
+    const resetWarehouseFilters = () => {
+        setWarehouseQuery('');
+        setWarehouseTypeFilter('');
+        setWarehouseSort('');
+        setWarehouseActiveOnly(false);
+    };
+    const resetWarehouseAdvancedFilters = () => {
+        setWarehouseTypeFilter('');
+        setWarehouseSort('');
+    };
+    const resetUnitFilters = () => {
+        setUnitQuery('');
+        setUnitItemFilter('');
+        setUnitNameFilter('');
+        setPurchaseUnitOnly(false);
+    };
+    const resetUnitAdvancedFilters = () => {
+        setUnitItemFilter('');
+        setUnitNameFilter('');
+    };
 
     const itemChips: FilterChip[] = [];
-
     if (query.trim()) {
         itemChips.push({
             key: 'item-query',
             label: `Cari: “${query.trim()}”`,
+            tone: 'neutral',
             onClear: () => setQuery(''),
         });
     }
@@ -202,6 +562,7 @@ export default function InventoryMaster({
         itemChips.push({
             key: 'item-category',
             label: `Kategori: ${categoryFilter}`,
+            tone: 'violet',
             onClear: () => setCategoryFilter(''),
         });
     }
@@ -209,18 +570,152 @@ export default function InventoryMaster({
         itemChips.push({
             key: 'item-active',
             label: `Status: ${activeFilter === '1' ? 'Aktif' : 'Nonaktif'}`,
+            tone: 'ok',
             onClear: () => setActiveFilter(''),
         });
     }
     if (variantOnly) {
         itemChips.push({
             key: 'item-variant',
-            label: 'Hanya varian',
+            label: 'Hanya punya varian',
+            tone: 'brand',
             onClear: () => setVariantOnly(false),
         });
     }
 
-    const categoryForm = useForm({ code: '', name: '', description: '' });
+    const categoryChips: FilterChip[] = [];
+    if (categoryQuery.trim()) {
+        categoryChips.push({
+            key: 'category-query',
+            label: `Cari: “${categoryQuery.trim()}”`,
+            tone: 'neutral',
+            onClear: () => setCategoryQuery(''),
+        });
+    }
+    if (categoryUsedOnly) {
+        categoryChips.push({
+            key: 'category-used',
+            label: 'Hanya kategori terpakai',
+            tone: 'brand',
+            onClear: () => setCategoryUsedOnly(false),
+        });
+    }
+    if (categoryDescriptionFilter) {
+        categoryChips.push({
+            key: 'category-description',
+            label:
+                categoryDescriptionFilter === 'with'
+                    ? 'Ada deskripsi'
+                    : 'Tanpa deskripsi',
+            tone: 'info',
+            onClear: () => setCategoryDescriptionFilter(''),
+        });
+    }
+    if (categoryGroupFilter) {
+        categoryChips.push({
+            key: 'category-group',
+            label: `Kategori utama: ${
+                categoryGroupFilter === 'BAHAN_BAKU'
+                    ? 'Bahan Baku'
+                    : 'Barang Jadi'
+            }`,
+            tone: 'violet',
+            onClear: () => setCategoryGroupFilter(''),
+        });
+    }
+    if (categorySort) {
+        categoryChips.push({
+            key: 'category-sort',
+            label:
+                categorySort === 'code'
+                    ? 'Urutan: Kode'
+                    : 'Urutan: Barang terbanyak',
+            tone: 'neutral',
+            onClear: () => setCategorySort(''),
+        });
+    }
+
+    const warehouseChips: FilterChip[] = [];
+    if (warehouseQuery.trim()) {
+        warehouseChips.push({
+            key: 'warehouse-query',
+            label: `Cari: “${warehouseQuery.trim()}”`,
+            tone: 'neutral',
+            onClear: () => setWarehouseQuery(''),
+        });
+    }
+    if (warehouseTypeFilter) {
+        warehouseChips.push({
+            key: 'warehouse-type',
+            label: `Jenis: ${warehouseTypeLabel(warehouseTypeFilter)}`,
+            tone: 'violet',
+            onClear: () => setWarehouseTypeFilter(''),
+        });
+    }
+    if (warehouseActiveOnly) {
+        warehouseChips.push({
+            key: 'warehouse-active',
+            label: 'Hanya gudang aktif',
+            tone: 'ok',
+            onClear: () => setWarehouseActiveOnly(false),
+        });
+    }
+    if (warehouseSort) {
+        warehouseChips.push({
+            key: 'warehouse-sort',
+            label: warehouseSort === 'name' ? 'Urutan: Nama' : 'Urutan: Jenis',
+            tone: 'neutral',
+            onClear: () => setWarehouseSort(''),
+        });
+    }
+
+    const unitChips: FilterChip[] = [];
+    if (unitQuery.trim()) {
+        unitChips.push({
+            key: 'unit-query',
+            label: `Cari: “${unitQuery.trim()}”`,
+            tone: 'neutral',
+            onClear: () => setUnitQuery(''),
+        });
+    }
+    if (unitItemFilter) {
+        const selectedItem = items.find(
+            (item) => String(item.id) === unitItemFilter,
+        );
+        unitChips.push({
+            key: 'unit-item',
+            label: `Barang: ${
+                selectedItem
+                    ? `${selectedItem.sku} · ${selectedItem.name}`
+                    : 'Dipilih'
+            }`,
+            tone: 'info',
+            onClear: () => setUnitItemFilter(''),
+        });
+    }
+    if (unitNameFilter) {
+        unitChips.push({
+            key: 'unit-name',
+            label: `Satuan: ${unitNameFilter}`,
+            tone: 'violet',
+            onClear: () => setUnitNameFilter(''),
+        });
+    }
+    if (purchaseUnitOnly) {
+        unitChips.push({
+            key: 'unit-purchase',
+            label: 'Hanya satuan beli',
+            tone: 'brand',
+            onClear: () => setPurchaseUnitOnly(false),
+        });
+    }
+
+    const categoryForm = useForm({
+        code: '',
+        name: '',
+        group_type: 'BAHAN_BAKU',
+        description: '',
+    });
     const warehouseForm = useForm({
         code: '',
         name: '',
@@ -237,13 +732,7 @@ export default function InventoryMaster({
         name: '',
         category_id: String(categories[0]?.id ?? ''),
         base_unit: 'METER',
-        last_purchase_price: '',
-        sale_price: '',
         reorder_point: '',
-        parent_item_id: '',
-        color: '',
-        size: '',
-        valuation_method: 'MOVING_AVERAGE',
         is_active: true,
     });
 
@@ -290,6 +779,7 @@ export default function InventoryMaster({
         setCategoryClientError(null);
         categoryForm.clearErrors();
         categoryForm.reset();
+        categoryForm.setData('group_type', 'BAHAN_BAKU');
         setCategoryOpen(true);
     };
     const openWarehouseForm = () => {
@@ -306,6 +796,20 @@ export default function InventoryMaster({
         unitForm.reset();
         setUnitOpen(true);
     };
+    const openCreateItemForm = () => {
+        setEditing(null);
+        setItemClientError(null);
+        setDeactivateAcknowledged(false);
+        itemForm.clearErrors();
+        itemForm.setData({
+            name: '',
+            category_id: String(categories[0]?.id ?? ''),
+            base_unit: 'METER',
+            reorder_point: '0',
+            is_active: true,
+        });
+        setItemOpen(true);
+    };
 
     const editCategory = (category: Category) => {
         setEditingCategory(category);
@@ -314,6 +818,7 @@ export default function InventoryMaster({
         categoryForm.setData({
             code: category.code,
             name: category.name,
+            group_type: category.group_type ?? 'BAHAN_BAKU',
             description: category.description ?? '',
         });
         setCategoryOpen(true);
@@ -541,15 +1046,7 @@ export default function InventoryMaster({
             name: item.name,
             category_id: String(item.category_id),
             base_unit: item.base_unit,
-            last_purchase_price: String(item.last_purchase_price),
-            sale_price: item.sale_price ? String(item.sale_price) : '',
             reorder_point: String(item.reorder_point),
-            parent_item_id: item.parent_item_id
-                ? String(item.parent_item_id)
-                : '',
-            color: item.color ?? '',
-            size: item.size ?? '',
-            valuation_method: item.valuation_method ?? 'MOVING_AVERAGE',
             is_active: item.is_active,
         });
         setItemOpen(true);
@@ -560,7 +1057,6 @@ export default function InventoryMaster({
 
     const submitItem = (event: FormEvent) => {
         event.preventDefault();
-        if (!editing) return;
 
         if (!itemForm.data.name.trim()) {
             setItemClientError(
@@ -576,25 +1072,8 @@ export default function InventoryMaster({
             return;
         }
 
-        if (itemForm.data.last_purchase_price.trim() === '') {
-            setItemClientError(
-                'Harga beli terakhir wajib diisi. Isi 0 bila harga belum diketahui.',
-            );
-
-            return;
-        }
-
-        if (Number(itemForm.data.last_purchase_price) < 0) {
-            setItemClientError('Harga beli terakhir tidak boleh negatif.');
-
-            return;
-        }
-
-        if (
-            itemForm.data.sale_price.trim() !== '' &&
-            Number(itemForm.data.sale_price) < 0
-        ) {
-            setItemClientError('Harga jual tidak boleh negatif.');
+        if (!itemForm.data.base_unit) {
+            setItemClientError('Pilih satuan dasar barang terlebih dahulu.');
 
             return;
         }
@@ -608,7 +1087,7 @@ export default function InventoryMaster({
             return;
         }
 
-        if (deactivationBlocked) {
+        if (editing && deactivationBlocked) {
             setItemClientError(
                 'Centang konfirmasi nonaktifkan barang sebelum menyimpan.',
             );
@@ -617,12 +1096,30 @@ export default function InventoryMaster({
         }
 
         setItemClientError(null);
-        itemForm.put(route('inventory.items.update', editing.id), {
+        if (editing) {
+            itemForm.put(route('inventory.items.update', editing.id), {
+                onSuccess: () => {
+                    setEditing(null);
+                    setItemOpen(false);
+                    setDeactivateAcknowledged(false);
+                    itemForm.reset();
+                },
+            });
+
+            return;
+        }
+
+        itemForm.post(route('inventory.items.store'), {
+            preserveScroll: true,
             onSuccess: () => {
                 setEditing(null);
                 setItemOpen(false);
                 setDeactivateAcknowledged(false);
                 itemForm.reset();
+                itemForm.setData(
+                    'category_id',
+                    String(categories[0]?.id ?? ''),
+                );
             },
         });
     };
@@ -657,17 +1154,6 @@ export default function InventoryMaster({
             })),
         [categories],
     );
-    const categoryFilterOptions = useMemo(
-        () => [
-            { value: '', label: 'Semua kategori' },
-            ...categories.map((category) => ({
-                value: category.name,
-                label: category.name,
-                meta: category.code,
-            })),
-        ],
-        [categories],
-    );
     const itemOptions = useMemo(
         () =>
             items.map((item) => ({
@@ -678,353 +1164,934 @@ export default function InventoryMaster({
             })),
         [items],
     );
-    const parentItemOptions = useMemo(
-        () => [
-            { value: '', label: '— bukan varian —' },
-            ...items
-                .filter((item) => item.id !== editing?.id)
-                .map((item) => ({
-                    value: String(item.id),
-                    label: item.name,
-                    description: `Kategori ${item.category?.name ?? 'tanpa kategori'} · satuan dasar ${item.base_unit}`,
-                    meta: item.sku,
-                })),
-        ],
-        [items, editing],
-    );
-
     return (
         <AuthenticatedLayout>
-            <Head title="Master Inventori" />
+            <Head title={`Master Inventori · ${activeMeta.label}`} />
 
             <PageHeader
-                title="Master Inventori"
-                subtitle="Kelola data referensi inventori per tab agar fokus."
+                title={`Master Inventori · ${activeMeta.label}`}
+                subtitle={activeMeta.subtitle}
                 breadcrumb={[
                     { label: 'Inventori' },
-                    { label: 'Master Inventori' },
+                    {
+                        label: 'Master Inventori',
+                        href: route('inventory.master.items'),
+                    },
+                    ...(activeTab === 'items' && !group
+                        ? []
+                        : [{ label: activeMeta.label }]),
                 ]}
                 actions={
-                    <>
-                        <span className="chip chip-brand">
-                            {items.length} barang
-                        </span>
-                        <span className="chip chip-neutral">
-                            {warehouses.length} gudang
-                        </span>
-                    </>
+                    group ? (
+                        <>
+                            <Link
+                                href={route('inventory.master.items')}
+                                className="btn btn-soft btn-sm"
+                            >
+                                Kembali
+                            </Link>
+                            <button
+                                type="button"
+                                onClick={openCreateItemForm}
+                                className="btn btn-ink btn-sm"
+                            >
+                                <Plus className="h-3.5 w-3.5" />
+                                Tambah Barang
+                            </button>
+                        </>
+                    ) : undefined
                 }
             />
 
-            <div className="mb-5">
-                <PageTabs
-                    ariaLabel="Tampilan master inventori"
-                    tabs={[
-                        {
-                            label: 'Data Barang',
-                            href: route('inventory.master', { tab: 'items' }),
-                            active: activeTab === 'items',
-                        },
-                        {
-                            label: 'Kategori',
-                            href: route('inventory.master', {
-                                tab: 'categories',
-                            }),
-                            active: activeTab === 'categories',
-                        },
-                        {
-                            label: 'Gudang',
-                            href: route('inventory.master', {
-                                tab: 'warehouses',
-                            }),
-                            active: activeTab === 'warehouses',
-                        },
-                        {
-                            label: 'Satuan',
-                            href: route('inventory.master', { tab: 'units' }),
-                            active: activeTab === 'units',
-                        },
-                    ]}
-                />
-            </div>
+            {!group && (
+                <div className="mb-5">
+                    <PageTabs
+                        ariaLabel="Tampilan master inventori"
+                        tabs={[
+                            {
+                                label: 'Data Barang',
+                                href: route('inventory.master.items'),
+                                active: activeTab === 'items',
+                            },
+                            {
+                                label: 'Kategori',
+                                href: route('inventory.master.categories'),
+                                active: activeTab === 'categories',
+                            },
+                            {
+                                label: 'Gudang',
+                                href: route('inventory.master.warehouses'),
+                                active: activeTab === 'warehouses',
+                            },
+                        ]}
+                    />
+                </div>
+            )}
 
-            <KpiGrid>
-                <StatCard
-                    label="Total barang"
-                    value={<CountUp value={items.length} />}
-                    icon={Boxes}
-                    tone="brand"
-                    hint={`${activeItemCount} aktif`}
-                />
-                <StatCard
-                    label="Varian"
-                    value={<CountUp value={variantCount} />}
-                    icon={Layers}
-                    tone="info"
-                />
-                <StatCard
-                    label="Tanpa satuan tambahan"
-                    value={<CountUp value={noUnitCount} />}
-                    icon={Ruler}
-                    tone="warn"
-                />
-                <StatCard
-                    label="Kategori"
-                    value={<CountUp value={categories.length} />}
-                    icon={Tags}
-                    tone="violet"
-                    hint={`${warehouses.length} gudang`}
-                />
-            </KpiGrid>
+            <div className="flex flex-col gap-5">
+                <KpiGrid>
+                    {activeTab === 'items' && (
+                        <>
+                            <StatCard
+                                label="Total barang"
+                                value={<CountUp value={items.length} />}
+                                icon={Boxes}
+                                tone="brand"
+                                hint={`${activeItemCount} aktif`}
+                            />
+                            <StatCard
+                                label="Varian"
+                                value={<CountUp value={variantCount} />}
+                                icon={Layers}
+                                tone="info"
+                                hint="total varian barang"
+                            />
+                            <StatCard
+                                label="Subkategori"
+                                value={<CountUp value={categories.length} />}
+                                icon={Tags}
+                                tone="violet"
+                                hint="pengelompokan barang"
+                            />
+                            {isFinishedGroup ? (
+                                <StatCard
+                                    label="Harga jual"
+                                    value={formatPriceRange(
+                                        overallPriceMin,
+                                        overallPriceMax,
+                                    )}
+                                    icon={Wallet}
+                                    tone="ok"
+                                    hint={`Estimasi HPP ${formatPriceRange(overallHppMin, overallHppMax)}`}
+                                />
+                            ) : (
+                                <StatCard
+                                    label="Harga beli"
+                                    value={formatPriceRange(
+                                        overallPriceMin,
+                                        overallPriceMax,
+                                    )}
+                                    icon={Coins}
+                                    tone="warn"
+                                    hint="rentang harga varian bahan baku"
+                                />
+                            )}
+                        </>
+                    )}
+                    {activeTab === 'categories' && (
+                        <>
+                            <StatCard
+                                label="Total kategori"
+                                value={<CountUp value={categories.length} />}
+                                icon={Tags}
+                                tone="brand"
+                                hint="pengelompokan barang"
+                            />
+                            <StatCard
+                                label="Kategori terpakai"
+                                value={<CountUp value={usedCategoryCount} />}
+                                icon={CheckCircle2}
+                                tone="ok"
+                                hint="punya barang terdaftar"
+                            />
+                            <StatCard
+                                label="Kategori kosong"
+                                value={<CountUp value={emptyCategoryCount} />}
+                                icon={Info}
+                                tone="warn"
+                                hint="belum ada barang"
+                            />
+                            <StatCard
+                                label="Total barang"
+                                value={<CountUp value={items.length} />}
+                                icon={Boxes}
+                                tone="info"
+                                hint="di semua kategori"
+                            />
+                        </>
+                    )}
+                    {activeTab === 'warehouses' && (
+                        <>
+                            <StatCard
+                                label="Total gudang"
+                                value={<CountUp value={warehouses.length} />}
+                                icon={WarehouseIcon}
+                                tone="brand"
+                                hint="lokasi penyimpanan"
+                            />
+                            <StatCard
+                                label="Gudang aktif"
+                                value={<CountUp value={activeWarehouseCount} />}
+                                icon={CheckCircle2}
+                                tone="ok"
+                                hint="dapat dipakai transaksi"
+                            />
+                            <StatCard
+                                label="Gudang nonaktif"
+                                value={
+                                    <CountUp value={inactiveWarehouseCount} />
+                                }
+                                icon={Info}
+                                tone="bad"
+                                hint="tidak dipakai transaksi"
+                            />
+                            <StatCard
+                                label="Barang terdaftar"
+                                value={<CountUp value={items.length} />}
+                                icon={Boxes}
+                                tone="info"
+                                hint={`${categories.length} kategori`}
+                            />
+                        </>
+                    )}
+                    {activeTab === 'units' && (
+                        <>
+                            <StatCard
+                                label="Total satuan tambahan"
+                                value={<CountUp value={totalUnitCount} />}
+                                icon={Ruler}
+                                tone="brand"
+                                hint="di semua barang"
+                            />
+                            <StatCard
+                                label="Satuan beli"
+                                value={<CountUp value={purchaseUnitCount} />}
+                                icon={CheckCircle2}
+                                tone="ok"
+                                hint="dipakai saat pembelian"
+                            />
+                            <StatCard
+                                label="Barang punya satuan"
+                                value={<CountUp value={itemsWithUnitCount} />}
+                                icon={Boxes}
+                                tone="info"
+                                hint={`dari ${items.length} barang`}
+                            />
+                            <StatCard
+                                label="Barang tanpa satuan"
+                                value={<CountUp value={noUnitCount} />}
+                                icon={Ruler}
+                                tone="warn"
+                                hint="hanya satuan dasar"
+                            />
+                        </>
+                    )}
+                </KpiGrid>
 
-            <div hidden={activeTab !== 'items'}>
-                <FilterCard
-                    title="Filter Barang"
-                    description="Saring data barang pada tab Data Barang."
-                    summary={`${filteredItems.length} dari ${items.length} barang`}
-                    chips={itemChips}
-                    emptyText="Menampilkan semua barang yang terdaftar."
-                >
-                    <FilterBar
-                        columns={4}
+                {(activeTab === 'items' || activeTab === 'categories') &&
+                    categoryChart.length > 0 && (
+                        <ChartCard
+                            title={
+                                activeTab === 'items'
+                                    ? 'Barang per Subkategori'
+                                    : 'Barang per Kategori'
+                            }
+                            description={
+                                activeTab === 'items'
+                                    ? 'Jumlah barang terdaftar pada setiap subkategori.'
+                                    : 'Jumlah barang terdaftar pada setiap kategori barang.'
+                            }
+                        >
+                            <ChartBars data={categoryChart} height={170} />
+                        </ChartCard>
+                    )}
+                {activeTab === 'units' && unitChart.length > 0 && (
+                    <ChartCard
+                        title="Satuan Tambahan per Barang"
+                        description="Delapan barang dengan satuan tambahan terbanyak."
+                    >
+                        <ChartBars data={unitChart} height={170} />
+                    </ChartCard>
+                )}
+
+                {activeTab === 'items' && (
+                    <FilterCard
+                        title="Filter Barang"
+                        description="Saring data barang berdasarkan nama, subkategori, status, dan ketersediaan varian."
+                        summary={`${filteredItems.length} dari ${items.length} barang`}
+                        chips={itemChips}
+                        emptyText="Menampilkan semua barang yang terdaftar."
+                        search={
+                            <TableSearch
+                                value={query}
+                                onChange={setQuery}
+                                placeholder="Cari nama barang…"
+                                label="Cari barang"
+                            />
+                        }
+                        quick={
+                            <FilterCheck
+                                label="Hanya punya varian"
+                                checked={variantOnly}
+                                onChange={setVariantOnly}
+                                icon={<Layers className="h-3.5 w-3.5" />}
+                            />
+                        }
+                        advancedActiveCount={activeAdvancedFilters}
+                        onClearAdvanced={resetAdvancedFilters}
+                        onReset={resetFilters}
+                        advanced={
+                            <>
+                                <FilterSelect
+                                    label="Kategori barang"
+                                    value={categoryFilter}
+                                    onChange={setCategoryFilter}
+                                    allLabel="Semua kategori"
+                                    icon={
+                                        <Tags className="h-3.5 w-3.5 text-[var(--violet)]" />
+                                    }
+                                    options={categories.map((category) => ({
+                                        value: category.name,
+                                        label: category.name,
+                                    }))}
+                                />
+                                <FilterSelect
+                                    label="Status barang"
+                                    value={activeFilter}
+                                    onChange={setActiveFilter}
+                                    allLabel="Semua status"
+                                    icon={
+                                        <CheckCircle2 className="h-3.5 w-3.5 text-[var(--ok)]" />
+                                    }
+                                    options={[
+                                        { value: '1', label: 'Aktif' },
+                                        { value: '0', label: 'Nonaktif' },
+                                    ]}
+                                />
+                            </>
+                        }
+                    />
+                )}
+
+                {activeTab === 'categories' && (
+                    <FilterCard
+                        title="Filter Kategori"
+                        description="Saring kategori barang berdasarkan kode, nama, pemakaian, dan deskripsi."
+                        summary={`${filteredCategories.length} dari ${categories.length} kategori`}
+                        chips={categoryChips}
+                        emptyText="Menampilkan semua kategori barang."
+                        search={
+                            <TableSearch
+                                value={categoryQuery}
+                                onChange={setCategoryQuery}
+                                placeholder="Cari kode atau nama kategori…"
+                                label="Cari kategori"
+                            />
+                        }
+                        quick={
+                            <FilterCheck
+                                label="Hanya kategori terpakai"
+                                checked={categoryUsedOnly}
+                                onChange={setCategoryUsedOnly}
+                                icon={<Tags className="h-3.5 w-3.5" />}
+                            />
+                        }
+                        advancedActiveCount={activeCategoryAdvancedFilters}
+                        onClearAdvanced={resetCategoryAdvancedFilters}
+                        onReset={resetCategoryFilters}
+                        advanced={
+                            <>
+                                <FilterSelect
+                                    label="Kategori utama"
+                                    value={categoryGroupFilter}
+                                    onChange={setCategoryGroupFilter}
+                                    allLabel="Semua kategori utama"
+                                    icon={
+                                        <Layers className="h-3.5 w-3.5 text-[var(--violet)]" />
+                                    }
+                                    options={[
+                                        {
+                                            value: 'BAHAN_BAKU',
+                                            label: 'Bahan Baku',
+                                        },
+                                        {
+                                            value: 'BARANG_JADI',
+                                            label: 'Barang Jadi',
+                                        },
+                                    ]}
+                                />
+                                <FilterSelect
+                                    label="Deskripsi"
+                                    value={categoryDescriptionFilter}
+                                    onChange={setCategoryDescriptionFilter}
+                                    allLabel="Semua deskripsi"
+                                    icon={
+                                        <Info className="h-3.5 w-3.5 text-[var(--info)]" />
+                                    }
+                                    options={[
+                                        {
+                                            value: 'with',
+                                            label: 'Ada deskripsi',
+                                        },
+                                        {
+                                            value: 'without',
+                                            label: 'Tanpa deskripsi',
+                                        },
+                                    ]}
+                                />
+                                <FilterSelect
+                                    label="Urutan"
+                                    value={categorySort}
+                                    onChange={setCategorySort}
+                                    allLabel="Nama A–Z"
+                                    icon={
+                                        <Layers className="h-3.5 w-3.5 text-[var(--violet)]" />
+                                    }
+                                    options={[
+                                        {
+                                            value: 'code',
+                                            label: 'Kode A–Z',
+                                        },
+                                        {
+                                            value: 'items_desc',
+                                            label: 'Barang terbanyak',
+                                        },
+                                    ]}
+                                />
+                            </>
+                        }
+                    />
+                )}
+
+                {activeTab === 'warehouses' && (
+                    <FilterCard
+                        title="Filter Gudang"
+                        description="Saring gudang berdasarkan kode, nama, jenis, dan status aktif."
+                        summary={`${filteredWarehouses.length} dari ${warehouses.length} gudang`}
+                        chips={warehouseChips}
+                        emptyText="Menampilkan semua gudang inventori."
+                        search={
+                            <TableSearch
+                                value={warehouseQuery}
+                                onChange={setWarehouseQuery}
+                                placeholder="Cari kode, nama, atau jenis gudang…"
+                                label="Cari gudang"
+                            />
+                        }
+                        quick={
+                            <FilterCheck
+                                label="Hanya gudang aktif"
+                                checked={warehouseActiveOnly}
+                                onChange={setWarehouseActiveOnly}
+                                icon={<CheckCircle2 className="h-3.5 w-3.5" />}
+                            />
+                        }
+                        advancedActiveCount={activeWarehouseAdvancedFilters}
+                        onClearAdvanced={resetWarehouseAdvancedFilters}
+                        onReset={resetWarehouseFilters}
+                        advanced={
+                            <>
+                                <FilterSelect
+                                    label="Jenis gudang"
+                                    value={warehouseTypeFilter}
+                                    onChange={setWarehouseTypeFilter}
+                                    allLabel="Semua jenis"
+                                    icon={
+                                        <WarehouseIcon className="h-3.5 w-3.5 text-[var(--violet)]" />
+                                    }
+                                    options={[
+                                        'KAIN',
+                                        'AKSESORIS',
+                                        'BARANG_JADI',
+                                    ].map((type) => ({
+                                        value: type,
+                                        label: warehouseTypeLabel(type),
+                                    }))}
+                                />
+                                <FilterSelect
+                                    label="Urutan"
+                                    value={warehouseSort}
+                                    onChange={setWarehouseSort}
+                                    allLabel="Kode A–Z"
+                                    icon={
+                                        <Layers className="h-3.5 w-3.5 text-[var(--info)]" />
+                                    }
+                                    options={[
+                                        {
+                                            value: 'name',
+                                            label: 'Nama A–Z',
+                                        },
+                                        {
+                                            value: 'type',
+                                            label: 'Jenis gudang',
+                                        },
+                                    ]}
+                                />
+                            </>
+                        }
+                    />
+                )}
+
+                {activeTab === 'units' && (
+                    <FilterCard
+                        title="Filter Satuan"
+                        description="Saring satuan tambahan berdasarkan barang, nama satuan, dan jenis beli."
+                        summary={`${filteredUnitRows.length} dari ${totalUnitCount} satuan`}
+                        chips={unitChips}
+                        emptyText="Menampilkan semua satuan tambahan barang."
+                        search={
+                            <TableSearch
+                                value={unitQuery}
+                                onChange={setUnitQuery}
+                                placeholder="Cari SKU, barang, atau satuan…"
+                                label="Cari satuan"
+                            />
+                        }
+                        quick={
+                            <FilterCheck
+                                label="Hanya satuan beli"
+                                checked={purchaseUnitOnly}
+                                onChange={setPurchaseUnitOnly}
+                                icon={<CheckCircle2 className="h-3.5 w-3.5" />}
+                            />
+                        }
+                        advancedActiveCount={activeUnitAdvancedFilters}
+                        onClearAdvanced={resetUnitAdvancedFilters}
+                        onReset={resetUnitFilters}
+                        advanced={
+                            <>
+                                <FilterSelect
+                                    label="Barang"
+                                    value={unitItemFilter}
+                                    onChange={setUnitItemFilter}
+                                    allLabel="Semua barang"
+                                    icon={
+                                        <Boxes className="h-3.5 w-3.5 text-[var(--info)]" />
+                                    }
+                                    options={items.map((item) => ({
+                                        value: String(item.id),
+                                        label: `${item.sku} · ${item.name}`,
+                                    }))}
+                                />
+                                <FilterSelect
+                                    label="Satuan"
+                                    value={unitNameFilter}
+                                    onChange={setUnitNameFilter}
+                                    allLabel="Semua satuan"
+                                    icon={
+                                        <Ruler className="h-3.5 w-3.5 text-[var(--violet)]" />
+                                    }
+                                    options={[
+                                        ...new Set(
+                                            allUnitRows.map(
+                                                (row) => row.unit.unit_name,
+                                            ),
+                                        ),
+                                    ]
+                                        .sort()
+                                        .map((unitName) => ({
+                                            value: unitName,
+                                            label: unitName,
+                                        }))}
+                                />
+                            </>
+                        }
+                    />
+                )}
+
+                {activeTab === 'categories' && (
+                    <TableCard
+                        title="Kategori"
+                        description={`${filteredCategories.length} dari ${categories.length} kategori · pengelompokan barang untuk laporan stok.`}
+                        hint="Klik baris atau ikon ⋯ di kolom Aksi untuk membuka detail kategori."
                         action={
-                            <FilterReset
-                                onClick={resetFilters}
-                                activeCount={activeFilters}
+                            <button
+                                type="button"
+                                className="btn btn-ink btn-sm"
+                                onClick={openCategoryForm}
+                            >
+                                <Plus className="h-3.5 w-3.5" />
+                                Tambah Kategori
+                            </button>
+                        }
+                        footer={
+                            <TablePagination
+                                page={categoryPagination.page}
+                                pageCount={categoryPagination.pageCount}
+                                total={categoryPagination.total}
+                                perPage={categoryPagination.perPage}
+                                start={categoryPagination.start}
+                                onPageChange={categoryPagination.setPage}
+                                onPerPageChange={categoryPagination.setPerPage}
+                                label="kategori"
                             />
                         }
                     >
-                        <TableSearch
-                            value={query}
-                            onChange={setQuery}
-                            placeholder="Cari SKU atau nama barang…"
-                        />
-                        <label
-                            className="sr-only"
-                            htmlFor="master-category-filter"
-                        >
-                            Filter kategori barang
-                        </label>
-                        <SearchableSelect
-                            id="master-category-filter"
-                            value={categoryFilter}
-                            onChange={setCategoryFilter}
-                            placeholder="Semua kategori"
-                            searchPlaceholder="Cari kategori barang…"
-                            emptyMessage="Kategori tidak ditemukan"
-                            options={categoryFilterOptions}
-                        />
-                        <FilterSelect
-                            label="Filter status barang"
-                            value={activeFilter}
-                            onChange={setActiveFilter}
-                            allLabel="Semua status"
-                            options={[
-                                { value: '1', label: 'Aktif' },
-                                { value: '0', label: 'Nonaktif' },
-                            ]}
-                        />
-                        <FilterCheck
-                            label="Hanya varian"
-                            checked={variantOnly}
-                            onChange={setVariantOnly}
-                        />
-                    </FilterBar>
-                </FilterCard>
-            </div>
-
-            <div className="flex flex-col gap-5">
-                <section
-                    className="card min-w-0 p-5 sm:p-6"
-                    hidden={activeTab !== 'categories'}
-                >
-                    <SectionHeader
-                        title="Kategori"
-                        description="Pengelompokan barang untuk laporan stok."
-                        action={
-                            <>
-                                <span className="chip chip-neutral">
-                                    {categories.length} data
-                                </span>
-                                <button
-                                    type="button"
-                                    className="btn btn-ink btn-sm"
-                                    onClick={openCategoryForm}
-                                >
-                                    <Plus className="h-3.5 w-3.5" />
-                                    Tambah Kategori
-                                </button>
-                            </>
-                        }
-                    />
-
-                    {categories.length === 0 ? (
-                        <EmptyState
-                            icon={Tags}
-                            title="Belum ada kategori"
-                            description="Tambahkan kategori pertama lewat tombol Tambah Kategori."
-                        />
-                    ) : (
-                        <div className="table-wrap">
-                            <table className="data">
-                                <thead>
-                                    <tr>
-                                        <th scope="col">Kode</th>
-                                        <th scope="col">Nama</th>
-                                        <th scope="col" className="text-right">
-                                            Aksi
-                                        </th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {categories.map((category) => (
-                                        <tr key={category.id}>
-                                            <td className="num t-strong whitespace-nowrap font-semibold">
-                                                {category.code}
-                                            </td>
-                                            <td>{category.name}</td>
-                                            <td className="text-right">
-                                                <div className="flex justify-end gap-1">
-                                                    <button
-                                                        type="button"
-                                                        className="btn btn-ghost btn-xs"
-                                                        onClick={() =>
-                                                            editCategory(
-                                                                category,
-                                                            )
-                                                        }
-                                                    >
-                                                        Ubah
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        className="btn btn-ghost btn-xs"
-                                                        aria-label={`Hapus kategori ${category.name}`}
-                                                        onClick={() =>
-                                                            openDelete({
-                                                                kind: 'category',
-                                                                id: category.id,
-                                                                name: category.name,
-                                                            })
-                                                        }
-                                                    >
-                                                        Hapus
-                                                    </button>
-                                                </div>
-                                            </td>
+                        {filteredCategories.length === 0 ? (
+                            <EmptyState
+                                icon={Tags}
+                                title={
+                                    categories.length === 0
+                                        ? 'Belum ada kategori'
+                                        : 'Tidak ada kategori yang cocok'
+                                }
+                                description={
+                                    categories.length === 0
+                                        ? 'Tambahkan kategori pertama lewat tombol Tambah Kategori.'
+                                        : 'Ubah filter yang aktif atau tambahkan kategori baru.'
+                                }
+                            />
+                        ) : (
+                            <div className="table-wrap">
+                                <table className="data table-refined min-w-[660px]">
+                                    <thead>
+                                        <tr>
+                                            <th scope="col">Kode</th>
+                                            <th scope="col">Nama</th>
+                                            <th scope="col">Kategori utama</th>
+                                            <th scope="col">Deskripsi</th>
+                                            <th
+                                                scope="col"
+                                                className="text-right"
+                                            >
+                                                Barang
+                                            </th>
+                                            <th
+                                                scope="col"
+                                                className="text-right"
+                                            >
+                                                Aksi
+                                            </th>
                                         </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
-                    )}
-                </section>
+                                    </thead>
+                                    <tbody>
+                                        {categoryPagination.paged.map(
+                                            (category) => (
+                                                <tr
+                                                    key={category.id}
+                                                    onClick={() => {
+                                                        setDetailCategory(
+                                                            category,
+                                                        );
+                                                        setOpenRowKey(
+                                                            `category-${category.id}`,
+                                                        );
+                                                    }}
+                                                    className={`cursor-pointer ${
+                                                        detailCategory?.id ===
+                                                            category.id ||
+                                                        openRowKey ===
+                                                            `category-${category.id}`
+                                                            ? 'is-selected'
+                                                            : ''
+                                                    }`}
+                                                >
+                                                    <td className="num t-strong whitespace-nowrap font-semibold">
+                                                        {category.code}
+                                                    </td>
+                                                    <td>{category.name}</td>
+                                                    <td>
+                                                        <span
+                                                            className={
+                                                                category.group_type ===
+                                                                'BARANG_JADI'
+                                                                    ? 'chip chip-brand'
+                                                                    : 'chip chip-info'
+                                                            }
+                                                        >
+                                                            {category.group_type ===
+                                                            'BARANG_JADI'
+                                                                ? 'Barang Jadi'
+                                                                : 'Bahan Baku'}
+                                                        </span>
+                                                    </td>
+                                                    <td className="t-muted max-w-[280px] truncate">
+                                                        {category.description ||
+                                                            '—'}
+                                                    </td>
+                                                    <td className="text-right">
+                                                        <span
+                                                            className={
+                                                                category.item_count >
+                                                                0
+                                                                    ? 'chip chip-ok'
+                                                                    : 'chip chip-neutral'
+                                                            }
+                                                        >
+                                                            {
+                                                                category.item_count
+                                                            }{' '}
+                                                            barang
+                                                        </span>
+                                                    </td>
+                                                    <td
+                                                        className="text-right"
+                                                        onClick={(event) =>
+                                                            event.stopPropagation()
+                                                        }
+                                                    >
+                                                        <ActionMenu
+                                                            ariaLabel={`Aksi kategori ${category.name}`}
+                                                            headerMeta={
+                                                                category.code
+                                                            }
+                                                            onOpenChange={(
+                                                                open,
+                                                            ) =>
+                                                                setOpenRowKey(
+                                                                    (
+                                                                        current,
+                                                                    ) => {
+                                                                        if (
+                                                                            open
+                                                                        ) {
+                                                                            return `category-${category.id}`;
+                                                                        }
 
-                <section
-                    className="card min-w-0 p-5 sm:p-6"
-                    hidden={activeTab !== 'warehouses'}
-                >
-                    <SectionHeader
+                                                                        return current ===
+                                                                            `category-${category.id}`
+                                                                            ? null
+                                                                            : current;
+                                                                    },
+                                                                )
+                                                            }
+                                                            items={[
+                                                                {
+                                                                    key: 'detail',
+                                                                    label: 'Detail kategori',
+                                                                    icon: (
+                                                                        <Eye className="h-3.5 w-3.5" />
+                                                                    ),
+                                                                    iconClass:
+                                                                        'bg-[var(--info-bg)] text-[var(--info)]',
+                                                                    onClick:
+                                                                        () =>
+                                                                            setDetailCategory(
+                                                                                category,
+                                                                            ),
+                                                                },
+                                                                {
+                                                                    key: 'edit',
+                                                                    label: 'Ubah kategori',
+                                                                    icon: (
+                                                                        <Pencil className="h-3.5 w-3.5" />
+                                                                    ),
+                                                                    iconClass:
+                                                                        'bg-[var(--brand-soft)] text-[var(--brand)]',
+                                                                    onClick:
+                                                                        () =>
+                                                                            editCategory(
+                                                                                category,
+                                                                            ),
+                                                                },
+                                                                {
+                                                                    key: 'delete',
+                                                                    label: 'Hapus kategori',
+                                                                    icon: (
+                                                                        <Trash2 className="h-3.5 w-3.5" />
+                                                                    ),
+                                                                    iconClass:
+                                                                        'bg-[var(--bad-bg)] text-[var(--bad)]',
+                                                                    tone: 'danger',
+                                                                    dividerBefore: true,
+                                                                    onClick:
+                                                                        () =>
+                                                                            openDelete(
+                                                                                {
+                                                                                    kind: 'category',
+                                                                                    id: category.id,
+                                                                                    name: category.name,
+                                                                                },
+                                                                            ),
+                                                                },
+                                                            ]}
+                                                        />
+                                                    </td>
+                                                </tr>
+                                            ),
+                                        )}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+                    </TableCard>
+                )}
+
+                {activeTab === 'warehouses' && (
+                    <TableCard
                         title="Gudang"
-                        description="Lokasi penyimpanan beserta jenisnya."
+                        description={`${filteredWarehouses.length} dari ${warehouses.length} gudang · lokasi penyimpanan beserta jenisnya.`}
+                        hint="Klik baris atau ikon ⋯ di kolom Aksi untuk membuka detail gudang."
                         action={
-                            <>
-                                <span className="chip chip-neutral">
-                                    {warehouses.length} data
-                                </span>
-                                <button
-                                    type="button"
-                                    className="btn btn-ink btn-sm"
-                                    onClick={openWarehouseForm}
-                                >
-                                    <Plus className="h-3.5 w-3.5" />
-                                    Tambah Gudang
-                                </button>
-                            </>
+                            <button
+                                type="button"
+                                className="btn btn-ink btn-sm"
+                                onClick={openWarehouseForm}
+                            >
+                                <Plus className="h-3.5 w-3.5" />
+                                Tambah Gudang
+                            </button>
                         }
-                    />
-
-                    {warehouses.length === 0 ? (
-                        <EmptyState
-                            icon={WarehouseIcon}
-                            title="Belum ada gudang"
-                            description="Tambahkan gudang agar stok bisa disimpan per lokasi."
-                        />
-                    ) : (
-                        <div className="table-wrap">
-                            <table className="data">
-                                <thead>
-                                    <tr>
-                                        <th scope="col">Kode</th>
-                                        <th scope="col">Nama</th>
-                                        <th scope="col">Jenis</th>
-                                        <th scope="col" className="text-right">
-                                            Aksi
-                                        </th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {warehouses.map((warehouse) => (
-                                        <tr key={warehouse.id}>
-                                            <td className="num t-strong whitespace-nowrap font-semibold">
-                                                {warehouse.code}
-                                            </td>
-                                            <td>{warehouse.name}</td>
-                                            <td>
-                                                <span className="chip chip-neutral">
-                                                    {warehouseTypeLabel(
-                                                        warehouse.warehouse_type,
-                                                    )}
-                                                </span>
-                                            </td>
-                                            <td className="text-right">
-                                                <div className="flex justify-end gap-1">
-                                                    <button
-                                                        type="button"
-                                                        className="btn btn-ghost btn-xs"
-                                                        onClick={() =>
-                                                            editWarehouse(
-                                                                warehouse,
-                                                            )
-                                                        }
-                                                    >
-                                                        Ubah
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        className="btn btn-ghost btn-xs"
-                                                        aria-label={`Hapus gudang ${warehouse.name}`}
-                                                        onClick={() =>
-                                                            openDelete({
-                                                                kind: 'warehouse',
-                                                                id: warehouse.id,
-                                                                name: warehouse.name,
-                                                            })
-                                                        }
-                                                    >
-                                                        Hapus
-                                                    </button>
-                                                </div>
-                                            </td>
+                        footer={
+                            <TablePagination
+                                page={warehousePagination.page}
+                                pageCount={warehousePagination.pageCount}
+                                total={warehousePagination.total}
+                                perPage={warehousePagination.perPage}
+                                start={warehousePagination.start}
+                                onPageChange={warehousePagination.setPage}
+                                onPerPageChange={warehousePagination.setPerPage}
+                                label="gudang"
+                            />
+                        }
+                    >
+                        {filteredWarehouses.length === 0 ? (
+                            <EmptyState
+                                icon={WarehouseIcon}
+                                title={
+                                    warehouses.length === 0
+                                        ? 'Belum ada gudang'
+                                        : 'Tidak ada gudang yang cocok'
+                                }
+                                description={
+                                    warehouses.length === 0
+                                        ? 'Tambahkan gudang agar stok bisa disimpan per lokasi.'
+                                        : 'Ubah filter yang aktif atau tambahkan gudang baru.'
+                                }
+                            />
+                        ) : (
+                            <div className="table-wrap">
+                                <table className="data table-refined min-w-[600px]">
+                                    <thead>
+                                        <tr>
+                                            <th scope="col">Kode</th>
+                                            <th scope="col">Nama</th>
+                                            <th scope="col">Jenis</th>
+                                            <th scope="col">Status</th>
+                                            <th
+                                                scope="col"
+                                                className="text-right"
+                                            >
+                                                Aksi
+                                            </th>
                                         </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
-                    )}
-                </section>
+                                    </thead>
+                                    <tbody>
+                                        {warehousePagination.paged.map(
+                                            (warehouse) => (
+                                                <tr
+                                                    key={warehouse.id}
+                                                    onClick={() =>
+                                                        setDetailWarehouse(
+                                                            warehouse,
+                                                        )
+                                                    }
+                                                    className={`cursor-pointer ${
+                                                        detailWarehouse?.id ===
+                                                        warehouse.id
+                                                            ? 'is-selected'
+                                                            : ''
+                                                    }`}
+                                                >
+                                                    <td className="num t-strong whitespace-nowrap font-semibold">
+                                                        {warehouse.code}
+                                                    </td>
+                                                    <td className="t-strong font-medium">
+                                                        {warehouse.name}
+                                                    </td>
+                                                    <td>
+                                                        <span className="chip chip-neutral">
+                                                            {warehouseTypeLabel(
+                                                                warehouse.warehouse_type,
+                                                            )}
+                                                        </span>
+                                                    </td>
+                                                    <td>
+                                                        <span
+                                                            className={
+                                                                warehouse.is_active
+                                                                    ? 'status status-ok'
+                                                                    : 'status status-muted'
+                                                            }
+                                                        >
+                                                            <span className="dot" />
+                                                            {warehouse.is_active
+                                                                ? 'Aktif'
+                                                                : 'Nonaktif'}
+                                                        </span>
+                                                    </td>
+                                                    <td
+                                                        className="text-right"
+                                                        onClick={(event) =>
+                                                            event.stopPropagation()
+                                                        }
+                                                    >
+                                                        <ActionMenu
+                                                            ariaLabel={`Aksi gudang ${warehouse.name}`}
+                                                            headerMeta={
+                                                                warehouse.code
+                                                            }
+                                                            items={[
+                                                                {
+                                                                    key: 'detail',
+                                                                    label: 'Detail gudang',
+                                                                    icon: (
+                                                                        <Eye className="h-3.5 w-3.5" />
+                                                                    ),
+                                                                    iconClass:
+                                                                        'bg-[var(--info-bg)] text-[var(--info)]',
+                                                                    onClick:
+                                                                        () =>
+                                                                            setDetailWarehouse(
+                                                                                warehouse,
+                                                                            ),
+                                                                },
+                                                                {
+                                                                    key: 'edit',
+                                                                    label: 'Ubah gudang',
+                                                                    icon: (
+                                                                        <Pencil className="h-3.5 w-3.5" />
+                                                                    ),
+                                                                    iconClass:
+                                                                        'bg-[var(--brand-soft)] text-[var(--brand)]',
+                                                                    onClick:
+                                                                        () =>
+                                                                            editWarehouse(
+                                                                                warehouse,
+                                                                            ),
+                                                                },
+                                                                {
+                                                                    key: 'delete',
+                                                                    label: 'Hapus gudang',
+                                                                    icon: (
+                                                                        <Trash2 className="h-3.5 w-3.5" />
+                                                                    ),
+                                                                    iconClass:
+                                                                        'bg-[var(--bad-bg)] text-[var(--bad)]',
+                                                                    tone: 'danger',
+                                                                    dividerBefore: true,
+                                                                    onClick:
+                                                                        () =>
+                                                                            openDelete(
+                                                                                {
+                                                                                    kind: 'warehouse',
+                                                                                    id: warehouse.id,
+                                                                                    name: warehouse.name,
+                                                                                },
+                                                                            ),
+                                                                },
+                                                            ]}
+                                                        />
+                                                    </td>
+                                                </tr>
+                                            ),
+                                        )}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+                    </TableCard>
+                )}
 
-                <section
-                    className="card min-w-0 p-5 sm:p-6"
-                    hidden={activeTab !== 'units'}
-                >
-                    <SectionHeader
+                {activeTab === 'units' && (
+                    <TableCard
                         title="Satuan Barang"
-                        description="Satuan tambahan dan rasio konversinya."
+                        description={`${filteredUnitRows.length} dari ${totalUnitCount} satuan tambahan · rasio konversi ke satuan dasar.`}
+                        hint="Klik baris atau ikon ⋯ di kolom Aksi untuk membuka detail satuan."
                         action={
                             <>
                                 <span className="chip chip-neutral">
-                                    {filteredUnitCount} satuan
+                                    {totalUnitCount} satuan
                                 </span>
                                 {items.length > 0 && (
                                     <button
@@ -1038,229 +2105,526 @@ export default function InventoryMaster({
                                 )}
                             </>
                         }
-                    />
+                        footer={
+                            <TablePagination
+                                page={unitPagination.page}
+                                pageCount={unitPagination.pageCount}
+                                total={unitPagination.total}
+                                perPage={unitPagination.perPage}
+                                start={unitPagination.start}
+                                onPageChange={unitPagination.setPage}
+                                onPerPageChange={unitPagination.setPerPage}
+                                label="satuan"
+                            />
+                        }
+                    >
+                        {allUnitRows.length === 0 ? (
+                            <EmptyState
+                                icon={Ruler}
+                                title="Belum ada satuan"
+                                description="Satuan hanya bisa ditambahkan setelah ada data barang."
+                            />
+                        ) : filteredUnitRows.length === 0 ? (
+                            <EmptyState
+                                icon={Ruler}
+                                title="Tidak ada satuan yang cocok"
+                                description="Ubah filter yang aktif untuk melihat satuan lainnya."
+                            />
+                        ) : (
+                            <div className="table-wrap">
+                                <table className="data table-refined">
+                                    <thead>
+                                        <tr>
+                                            <th scope="col">Barang</th>
+                                            <th scope="col">Satuan</th>
+                                            <th
+                                                scope="col"
+                                                className="text-right"
+                                            >
+                                                Rasio
+                                            </th>
+                                            <th scope="col">Jenis</th>
+                                            <th
+                                                scope="col"
+                                                className="text-right"
+                                            >
+                                                Aksi
+                                            </th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {unitPagination.paged.map(
+                                            ({ item, unit }) => (
+                                                <tr
+                                                    key={`${item.id}-${unit.id}`}
+                                                    onClick={() =>
+                                                        setDetailUnit({
+                                                            item,
+                                                            unit,
+                                                        })
+                                                    }
+                                                    className={`cursor-pointer ${
+                                                        detailUnit?.unit.id ===
+                                                            unit.id &&
+                                                        detailUnit?.item.id ===
+                                                            item.id
+                                                            ? 'is-selected'
+                                                            : ''
+                                                    }`}
+                                                >
+                                                    <td>
+                                                        <p className="t-strong font-medium">
+                                                            {item.name}
+                                                        </p>
+                                                        <p className="t-muted num font-mono text-[11px]">
+                                                            {item.sku} ·{' '}
+                                                            {item.base_unit}
+                                                        </p>
+                                                    </td>
+                                                    <td>
+                                                        <span className="chip chip-neutral">
+                                                            {unit.unit_name}
+                                                        </span>
+                                                    </td>
+                                                    <td className="num whitespace-nowrap text-right">
+                                                        {unit.conversion_ratio}{' '}
+                                                        {item.base_unit}
+                                                    </td>
+                                                    <td>
+                                                        {unit.is_purchase_unit ? (
+                                                            <span className="chip chip-ok">
+                                                                Satuan beli
+                                                            </span>
+                                                        ) : (
+                                                            <span className="chip chip-neutral">
+                                                                Satuan lain
+                                                            </span>
+                                                        )}
+                                                    </td>
+                                                    <td
+                                                        className="text-right"
+                                                        onClick={(event) =>
+                                                            event.stopPropagation()
+                                                        }
+                                                    >
+                                                        <ActionMenu
+                                                            ariaLabel={`Aksi satuan ${unit.unit_name} pada ${item.name}`}
+                                                            headerMeta={
+                                                                item.sku
+                                                            }
+                                                            items={[
+                                                                {
+                                                                    key: 'detail',
+                                                                    label: 'Detail satuan',
+                                                                    icon: (
+                                                                        <Eye className="h-3.5 w-3.5" />
+                                                                    ),
+                                                                    iconClass:
+                                                                        'bg-[var(--info-bg)] text-[var(--info)]',
+                                                                    onClick:
+                                                                        () =>
+                                                                            setDetailUnit(
+                                                                                {
+                                                                                    item,
+                                                                                    unit,
+                                                                                },
+                                                                            ),
+                                                                },
+                                                                {
+                                                                    key: 'edit',
+                                                                    label: 'Ubah satuan',
+                                                                    icon: (
+                                                                        <Pencil className="h-3.5 w-3.5" />
+                                                                    ),
+                                                                    iconClass:
+                                                                        'bg-[var(--brand-soft)] text-[var(--brand)]',
+                                                                    onClick:
+                                                                        () =>
+                                                                            editUnit(
+                                                                                item.id,
+                                                                                unit,
+                                                                            ),
+                                                                },
+                                                                {
+                                                                    key: 'delete',
+                                                                    label: 'Hapus satuan',
+                                                                    icon: (
+                                                                        <Trash2 className="h-3.5 w-3.5" />
+                                                                    ),
+                                                                    iconClass:
+                                                                        'bg-[var(--bad-bg)] text-[var(--bad)]',
+                                                                    tone: 'danger',
+                                                                    dividerBefore: true,
+                                                                    onClick:
+                                                                        () =>
+                                                                            openDelete(
+                                                                                {
+                                                                                    kind: 'unit',
+                                                                                    id: unit.id,
+                                                                                    itemId: item.id,
+                                                                                    name: unit.unit_name,
+                                                                                },
+                                                                            ),
+                                                                },
+                                                            ]}
+                                                        />
+                                                    </td>
+                                                </tr>
+                                            ),
+                                        )}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+                    </TableCard>
+                )}
 
-                    {filteredItems.length === 0 ? (
-                        <EmptyState
-                            icon={Ruler}
-                            title="Belum ada barang"
-                            description="Satuan hanya bisa ditambahkan setelah ada data barang."
-                        />
-                    ) : filteredUnitCount === 0 ? (
-                        <EmptyState
-                            icon={Ruler}
-                            title="Belum ada satuan tambahan"
-                            description="Tambahkan satuan lewat tombol Tambah Satuan."
-                        />
-                    ) : (
-                        <div className="table-wrap">
-                            <table className="data">
-                                <thead>
-                                    <tr>
-                                        <th scope="col">Barang</th>
-                                        <th scope="col">Satuan</th>
-                                        <th scope="col" className="text-right">
-                                            Rasio
-                                        </th>
-                                        <th scope="col" className="text-right">
-                                            Aksi
-                                        </th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {unitPagination.paged.map(
-                                        ({ item, unit }) => (
-                                            <tr key={`${item.id}-${unit.id}`}>
-                                                <td className="t-strong font-medium">
-                                                    {item.sku} · {item.name}
+                {activeTab === 'items' && (
+                    <TableCard
+                        title="Data Barang"
+                        description={
+                            group
+                                ? `${filteredItems.length} dari ${items.length} barang · ${isFinishedGroup ? 'harga jual dan estimasi HPP dari varian' : 'harga beli varian bahan baku'}.`
+                                : `${filteredItems.length} dari ${items.length} barang beserta satuan dan status.`
+                        }
+                        hint="Klik baris atau ikon ⋯ di kolom Aksi untuk membuka detail barang."
+                        footer={
+                            <TablePagination
+                                page={itemPagination.page}
+                                pageCount={itemPagination.pageCount}
+                                total={itemPagination.total}
+                                perPage={itemPagination.perPage}
+                                start={itemPagination.start}
+                                onPageChange={itemPagination.setPage}
+                                onPerPageChange={itemPagination.setPerPage}
+                                label="barang"
+                            />
+                        }
+                    >
+                        {filteredItems.length === 0 ? (
+                            <EmptyState
+                                icon={Boxes}
+                                title="Belum ada barang"
+                                description="Data barang belum ada atau tidak cocok dengan filter yang aktif."
+                            />
+                        ) : (
+                            <div className="table-wrap">
+                                <table
+                                    className={`data table-refined ${
+                                        isFinishedGroup
+                                            ? 'min-w-[840px]'
+                                            : 'min-w-[720px]'
+                                    }`}
+                                >
+                                    <thead>
+                                        <tr>
+                                            <th scope="col">Barang</th>
+                                            <th
+                                                scope="col"
+                                                className="text-right"
+                                            >
+                                                Varian
+                                            </th>
+                                            <th scope="col">Satuan</th>
+                                            {isFinishedGroup ? (
+                                                <>
+                                                    <th
+                                                        scope="col"
+                                                        className="text-right"
+                                                    >
+                                                        Harga jual
+                                                    </th>
+                                                    <th
+                                                        scope="col"
+                                                        className="text-right"
+                                                    >
+                                                        Estimasi HPP
+                                                    </th>
+                                                </>
+                                            ) : (
+                                                <th
+                                                    scope="col"
+                                                    className="text-right"
+                                                >
+                                                    Harga beli
+                                                </th>
+                                            )}
+                                            <th scope="col">Status</th>
+                                            <th
+                                                scope="col"
+                                                className="text-right"
+                                            >
+                                                Aksi
+                                            </th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {itemPagination.paged.map((item) => (
+                                            <tr
+                                                key={item.id}
+                                                onClick={() =>
+                                                    group
+                                                        ? router.visit(
+                                                              route(
+                                                                  'inventory.master.items.show',
+                                                                  [
+                                                                      group.key,
+                                                                      item.public_token ??
+                                                                          item.id,
+                                                                  ],
+                                                              ),
+                                                          )
+                                                        : setDetailItem(item)
+                                                }
+                                                className={`cursor-pointer ${
+                                                    detailItem?.id ===
+                                                        item.id ||
+                                                    editing?.id === item.id
+                                                        ? 'is-selected'
+                                                        : ''
+                                                }`}
+                                            >
+                                                <td>
+                                                    <p className="t-strong font-medium">
+                                                        {item.name}
+                                                    </p>
+                                                    <p className="t-muted text-[11px]">
+                                                        {item.category?.name ??
+                                                            '—'}
+                                                    </p>
+                                                </td>
+                                                <td className="text-right">
+                                                    <span className="chip chip-neutral">
+                                                        {item.variants_count ??
+                                                            0}{' '}
+                                                        varian
+                                                    </span>
                                                 </td>
                                                 <td>
                                                     <span className="chip chip-neutral">
-                                                        {unit.unit_name}
+                                                        {item.base_unit}
                                                     </span>
                                                 </td>
-                                                <td className="num whitespace-nowrap text-right">
-                                                    {unit.conversion_ratio}
+                                                {isFinishedGroup ? (
+                                                    <>
+                                                        <td className="num whitespace-nowrap text-right">
+                                                            {formatPriceRange(
+                                                                item.price_min,
+                                                                item.price_max,
+                                                            )}
+                                                        </td>
+                                                        <td className="num whitespace-nowrap text-right">
+                                                            {formatPriceRange(
+                                                                item.hpp_min,
+                                                                item.hpp_max,
+                                                            )}
+                                                        </td>
+                                                    </>
+                                                ) : (
+                                                    <td className="num whitespace-nowrap text-right">
+                                                        {formatPriceRange(
+                                                            item.price_min,
+                                                            item.price_max,
+                                                        )}
+                                                    </td>
+                                                )}
+                                                <td>
+                                                    <span
+                                                        className={
+                                                            item.is_active
+                                                                ? 'status status-ok'
+                                                                : 'status status-muted'
+                                                        }
+                                                    >
+                                                        <span className="dot" />
+                                                        {item.is_active
+                                                            ? 'Aktif'
+                                                            : 'Nonaktif'}
+                                                    </span>
                                                 </td>
-                                                <td className="text-right">
-                                                    <div className="flex justify-end gap-1">
-                                                        <button
-                                                            type="button"
-                                                            className="btn btn-ghost btn-xs"
-                                                            onClick={() =>
-                                                                editUnit(
-                                                                    item.id,
-                                                                    unit,
-                                                                )
-                                                            }
-                                                        >
-                                                            Ubah
-                                                        </button>
-                                                        <button
-                                                            type="button"
-                                                            className="btn btn-ghost btn-xs"
-                                                            aria-label={`Hapus satuan ${unit.unit_name} pada ${item.name}`}
-                                                            onClick={() =>
-                                                                openDelete({
-                                                                    kind: 'unit',
-                                                                    id: unit.id,
-                                                                    itemId: item.id,
-                                                                    name: unit.unit_name,
-                                                                })
-                                                            }
-                                                        >
-                                                            Hapus
-                                                        </button>
-                                                    </div>
+                                                <td
+                                                    className="text-right"
+                                                    onClick={(event) =>
+                                                        event.stopPropagation()
+                                                    }
+                                                >
+                                                    <ActionMenu
+                                                        ariaLabel={`Aksi barang ${item.name}`}
+                                                        headerMeta={
+                                                            item.category
+                                                                ?.name ??
+                                                            item.name
+                                                        }
+                                                        items={[
+                                                            group
+                                                                ? {
+                                                                      key: 'variants',
+                                                                      label: 'Varian & bahan',
+                                                                      icon: (
+                                                                          <Layers className="h-3.5 w-3.5" />
+                                                                      ),
+                                                                      iconClass:
+                                                                          'bg-[var(--violet-bg)] text-[var(--violet)]',
+                                                                      onClick:
+                                                                          () =>
+                                                                              router.visit(
+                                                                                  route(
+                                                                                      'inventory.master.items.show',
+                                                                                      [
+                                                                                          group.key,
+                                                                                          item.public_token ??
+                                                                                              item.id,
+                                                                                      ],
+                                                                                  ),
+                                                                              ),
+                                                                  }
+                                                                : {
+                                                                      key: 'detail',
+                                                                      label: 'Detail barang',
+                                                                      icon: (
+                                                                          <Eye className="h-3.5 w-3.5" />
+                                                                      ),
+                                                                      iconClass:
+                                                                          'bg-[var(--info-bg)] text-[var(--info)]',
+                                                                      onClick:
+                                                                          () =>
+                                                                              setDetailItem(
+                                                                                  item,
+                                                                              ),
+                                                                  },
+                                                            {
+                                                                key: 'edit',
+                                                                label: 'Ubah barang',
+                                                                icon: (
+                                                                    <Pencil className="h-3.5 w-3.5" />
+                                                                ),
+                                                                iconClass:
+                                                                    'bg-[var(--brand-soft)] text-[var(--brand)]',
+                                                                onClick: () =>
+                                                                    startEdit(
+                                                                        item,
+                                                                    ),
+                                                            },
+                                                            {
+                                                                key: 'delete',
+                                                                label: 'Hapus barang',
+                                                                icon: (
+                                                                    <Trash2 className="h-3.5 w-3.5" />
+                                                                ),
+                                                                iconClass:
+                                                                    'bg-[var(--bad-bg)] text-[var(--bad)]',
+                                                                tone: 'danger',
+                                                                dividerBefore: true,
+                                                                onClick: () =>
+                                                                    openDelete({
+                                                                        kind: 'item',
+                                                                        id: item.id,
+                                                                        name: item.name,
+                                                                    }),
+                                                            },
+                                                        ]}
+                                                    />
                                                 </td>
                                             </tr>
-                                        ),
-                                    )}
-                                </tbody>
-                            </table>
-                        </div>
-                    )}
-                    <TablePagination
-                        page={unitPagination.page}
-                        pageCount={unitPagination.pageCount}
-                        total={unitPagination.total}
-                        perPage={unitPagination.perPage}
-                        start={unitPagination.start}
-                        onPageChange={unitPagination.setPage}
-                        onPerPageChange={unitPagination.setPerPage}
-                        label="satuan"
-                    />
-                </section>
-
-                <section
-                    className="card min-w-0 p-5 sm:p-6"
-                    hidden={activeTab !== 'items'}
-                >
-                    <SectionHeader
-                        title="Data Barang"
-                        description={`${filteredItems.length} dari ${items.length} barang beserta satuan dan harga acuan.`}
-                        action={
-                            <span className="chip chip-neutral">
-                                {filteredItems.length} barang
-                            </span>
-                        }
-                    />
-
-                    {filteredItems.length === 0 ? (
-                        <EmptyState
-                            icon={Boxes}
-                            title="Belum ada barang"
-                            description="Data barang dibuat dari transaksi pembelian atau penerimaan."
-                        />
-                    ) : (
-                        <div className="table-wrap">
-                            <table className="data">
-                                <thead>
-                                    <tr>
-                                        <th scope="col">SKU</th>
-                                        <th scope="col">Nama</th>
-                                        <th scope="col">Kategori</th>
-                                        <th scope="col">Satuan</th>
-                                        <th scope="col" className="text-right">
-                                            Harga acuan
-                                        </th>
-                                        <th scope="col">Status</th>
-                                        <th scope="col" className="text-right">
-                                            Aksi
-                                        </th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {itemPagination.paged.map((item) => (
-                                        <tr
-                                            key={item.id}
-                                            className={
-                                                editing?.id === item.id
-                                                    ? 'is-selected'
-                                                    : undefined
-                                            }
-                                        >
-                                            <td className="num t-strong whitespace-nowrap font-semibold">
-                                                {item.sku}
-                                            </td>
-                                            <td>
-                                                <span className="t-strong font-medium">
-                                                    {item.name}
-                                                </span>
-                                                <span className="t-muted block text-[11px]">
-                                                    Satuan dasar{' '}
-                                                    {item.base_unit}
-                                                </span>
-                                            </td>
-                                            <td>{item.category?.name}</td>
-                                            <td>
-                                                <span className="chip chip-neutral">
-                                                    {item.units.length} satuan
-                                                </span>
-                                            </td>
-                                            <td className="num whitespace-nowrap text-right">
-                                                {rupiah(
-                                                    item.last_purchase_price,
-                                                )}
-                                            </td>
-                                            <td>
-                                                <span
-                                                    className={
-                                                        item.is_active
-                                                            ? 'status status-ok'
-                                                            : 'status status-muted'
-                                                    }
-                                                >
-                                                    <span className="dot" />
-                                                    {item.is_active
-                                                        ? 'Aktif'
-                                                        : 'Nonaktif'}
-                                                </span>
-                                            </td>
-                                            <td className="text-right">
-                                                <button
-                                                    type="button"
-                                                    className="btn btn-ghost btn-xs"
-                                                    aria-label={`Ubah ${item.name}`}
-                                                    onClick={() =>
-                                                        startEdit(item)
-                                                    }
-                                                >
-                                                    Ubah
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    className="btn btn-ghost btn-xs text-[var(--bad)]"
-                                                    aria-label={`Hapus ${item.name}`}
-                                                    onClick={() =>
-                                                        openDelete({
-                                                            kind: 'item',
-                                                            id: item.id,
-                                                            name: item.name,
-                                                        })
-                                                    }
-                                                >
-                                                    Hapus
-                                                </button>
-                                            </td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
-                    )}
-                    <TablePagination
-                        page={itemPagination.page}
-                        pageCount={itemPagination.pageCount}
-                        total={itemPagination.total}
-                        perPage={itemPagination.perPage}
-                        start={itemPagination.start}
-                        onPageChange={itemPagination.setPage}
-                        onPerPageChange={itemPagination.setPerPage}
-                        label="barang"
-                    />
-                </section>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+                    </TableCard>
+                )}
             </div>
+
+            {detailItem && (
+                <ItemMasterDrawer
+                    item={detailItem}
+                    onClose={() => setDetailItem(null)}
+                    onEdit={() => {
+                        const current = detailItem;
+                        setDetailItem(null);
+                        startEdit(current);
+                    }}
+                    onDelete={() => {
+                        const current = detailItem;
+                        setDetailItem(null);
+                        openDelete({
+                            kind: 'item',
+                            id: current.id,
+                            name: current.name,
+                        });
+                    }}
+                />
+            )}
+
+            {detailCategory && (
+                <CategoryMasterDrawer
+                    category={detailCategory}
+                    itemCount={
+                        categoryRows.find(
+                            (category) => category.id === detailCategory.id,
+                        )?.item_count ?? 0
+                    }
+                    onClose={() => setDetailCategory(null)}
+                    onEdit={() => {
+                        const current = detailCategory;
+                        setDetailCategory(null);
+                        editCategory(current);
+                    }}
+                    onDelete={() => {
+                        const current = detailCategory;
+                        setDetailCategory(null);
+                        openDelete({
+                            kind: 'category',
+                            id: current.id,
+                            name: current.name,
+                        });
+                    }}
+                />
+            )}
+
+            {detailWarehouse && (
+                <WarehouseMasterDrawer
+                    warehouse={detailWarehouse}
+                    onClose={() => setDetailWarehouse(null)}
+                    onEdit={() => {
+                        const current = detailWarehouse;
+                        setDetailWarehouse(null);
+                        editWarehouse(current);
+                    }}
+                    onDelete={() => {
+                        const current = detailWarehouse;
+                        setDetailWarehouse(null);
+                        openDelete({
+                            kind: 'warehouse',
+                            id: current.id,
+                            name: current.name,
+                        });
+                    }}
+                />
+            )}
+
+            {detailUnit && (
+                <UnitMasterDrawer
+                    item={detailUnit.item}
+                    unit={detailUnit.unit}
+                    onClose={() => setDetailUnit(null)}
+                    onEdit={() => {
+                        const current = detailUnit;
+                        setDetailUnit(null);
+                        editUnit(current.item.id, current.unit);
+                    }}
+                    onDelete={() => {
+                        const current = detailUnit;
+                        setDetailUnit(null);
+                        openDelete({
+                            kind: 'unit',
+                            id: current.unit.id,
+                            itemId: current.item.id,
+                            name: current.unit.unit_name,
+                        });
+                    }}
+                />
+            )}
 
             <ConfirmDialog
                 open={deleteTarget !== null}
@@ -1366,7 +2730,7 @@ export default function InventoryMaster({
                             htmlFor="category-description"
                             optional
                             className="sm:col-span-2"
-                            hint="Jelaskan isi kategori agar staf baru tidak salah pilih."
+                            hint="Jelaskan isi subkategori agar staf baru tidak salah pilih."
                             error={categoryForm.errors.description}
                         >
                             <textarea
@@ -1382,6 +2746,29 @@ export default function InventoryMaster({
                                 }
                                 placeholder="cth. Kain rajut, katun, dan bahan baku utama produksi."
                             />
+                        </Field>
+                        <Field
+                            label="Kategori utama"
+                            htmlFor="category-group"
+                            required
+                            className="sm:col-span-2"
+                            hint="Menentukan subkategori ini berada di Bahan Baku atau Barang Jadi."
+                            error={categoryForm.errors.group_type}
+                        >
+                            <select
+                                id="category-group"
+                                className="select"
+                                value={categoryForm.data.group_type}
+                                onChange={(e) =>
+                                    categoryForm.setData(
+                                        'group_type',
+                                        e.target.value,
+                                    )
+                                }
+                            >
+                                <option value="BAHAN_BAKU">Bahan Baku</option>
+                                <option value="BARANG_JADI">Barang Jadi</option>
+                            </select>
                         </Field>
                     </div>
                 </div>
@@ -1640,13 +3027,21 @@ export default function InventoryMaster({
             </FormDialog>
 
             <FormDialog
-                open={itemOpen && editing !== null}
+                open={itemOpen}
                 size="form"
                 title={
-                    editing ? `Form Ubah Barang ${editing.sku}` : 'Ubah Barang'
+                    editing
+                        ? `Form Ubah Barang ${editing.sku || editing.name}`
+                        : group
+                          ? `Tambah Barang · ${group.label}`
+                          : 'Form Tambah Barang'
                 }
-                description="Koreksi data master barang. SKU dan satuan dasar terkunci karena sudah dipakai transaksi stok."
-                submitLabel="Simpan Perubahan"
+                description={
+                    editing
+                        ? 'Koreksi data master barang. SKU dan satuan dasar terkunci karena sudah dipakai transaksi stok.'
+                        : 'Daftarkan barang baru pada kelompok ini; SKU dan harga diisi per varian.'
+                }
+                submitLabel={editing ? 'Simpan Perubahan' : 'Simpan Barang'}
                 processing={itemForm.processing}
                 onClose={closeItemForm}
                 onSubmit={submitItem}
@@ -1657,10 +3052,12 @@ export default function InventoryMaster({
                         </span>
                         <span>
                             <span className="t-muted block text-[9px] font-semibold uppercase tracking-wide">
-                                SKU
+                                Kelompok
                             </span>
                             <span className="t-strong num block font-mono text-xs font-bold">
-                                {editing?.sku ?? '-'}
+                                {group?.label ??
+                                    editing?.category?.name ??
+                                    'Barang baru'}
                             </span>
                         </span>
                         <span
@@ -1673,7 +3070,7 @@ export default function InventoryMaster({
                                 Nama
                             </span>
                             <span className="t-strong block max-w-[9rem] truncate text-xs font-bold">
-                                {editing?.name ?? '-'}
+                                {editing?.name ?? 'Barang baru'}
                             </span>
                         </span>
                     </div>
@@ -1681,11 +3078,17 @@ export default function InventoryMaster({
                 footerNote={
                     <span className="flex items-center gap-1.5">
                         <Lock className="h-3.5 w-3.5 shrink-0" />
-                        Barang aktif:{' '}
-                        <strong className="t-strong">
-                            {editing?.name ?? '-'}
-                        </strong>
-                        {editing ? ` (${editing.sku})` : ''}
+                        {editing ? (
+                            <>
+                                Barang aktif:{' '}
+                                <strong className="t-strong">
+                                    {editing.name}
+                                </strong>
+                                {editing.sku ? ` (${editing.sku})` : ''}
+                            </>
+                        ) : (
+                            'Barang baru langsung aktif; SKU & harga diatur per varian.'
+                        )}
                     </span>
                 }
             >
@@ -1698,27 +3101,22 @@ export default function InventoryMaster({
 
                     <FormGuide
                         title="Panduan singkat"
-                        description="Empat langkah koreksi. Bagian bertanda * wajib diisi, sedangkan SKU dan satuan dasar terkunci."
+                        description="Tiga bagian utama: identitas barang, satuan & stok, lalu status barang."
                         steps={[
                             {
-                                title: 'Periksa identitas barang',
+                                title: 'Identitas barang',
                                 description:
-                                    'SKU terkunci; hanya nama dan kategori yang bisa diubah.',
+                                    'Isi nama dan pilih subkategori. SKU serta harga diatur per varian.',
                             },
                             {
-                                title: 'Sesuaikan varian & atribut',
+                                title: 'Satuan & stok',
                                 description:
-                                    'Atribut membantu pencarian dan pemisahan lot di gudang.',
+                                    'Satuan dasar dipakai saldo stok; reorder memicu peringatan stok menipis.',
                             },
                             {
-                                title: 'Perbarui harga & reorder',
+                                title: 'Status barang',
                                 description:
-                                    'Harga acuan mengubah nilai stok berikutnya, bukan nilai yang sudah tercatat.',
-                            },
-                            {
-                                title: 'Tinjau satuan & status',
-                                description:
-                                    'Nonaktifkan barang hanya bila sudah tidak dipakai transaksi baru.',
+                                    'Barang nonaktif tidak muncul di transaksi baru; data stok tetap tersimpan.',
                             },
                         ]}
                         note="Perubahan di sini tidak mengubah qty stok maupun ledger yang sudah tercatat. Saldo hanya berubah lewat penerimaan, transfer, produksi, opname, atau void."
@@ -1727,37 +3125,22 @@ export default function InventoryMaster({
                     <FormSection
                         step={1}
                         title="Identitas Barang"
-                        description="SKU terkunci dari data awal; nama dan kategori boleh dikoreksi."
+                        description="Isi nama barang dan pilih subkategori yang sesuai."
                     >
                         <div className="grid gap-4 md:grid-cols-12">
-                            <Field
-                                label="SKU"
-                                locked
-                                className="md:col-span-4"
-                                hint="Dipakai di ledger, transfer, dan dokumen penerimaan."
-                            >
-                                <div className="flex h-[42px] items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] px-3">
-                                    <Lock
-                                        className="h-3.5 w-3.5 shrink-0 text-[var(--text-3)]"
-                                        aria-hidden="true"
-                                    />
-                                    <span className="num t-strong min-w-0 flex-1 truncate font-mono text-sm font-bold">
-                                        {editing?.sku ?? '-'}
-                                    </span>
-                                </div>
-                            </Field>
                             <Field
                                 label="Nama barang"
                                 htmlFor="item-name"
                                 required
                                 className="md:col-span-8"
-                                hint="Nama yang ditampilkan pada tabel stok dan pencarian."
+                                hint="Nama ditampilkan di tabel barang dan transaksi."
                                 error={itemForm.errors.name}
                             >
                                 <input
                                     id="item-name"
                                     className="input"
                                     maxLength={150}
+                                    placeholder="cth. Kemeja Oxford Slim"
                                     value={itemForm.data.name}
                                     onChange={(e) =>
                                         itemForm.setData('name', e.target.value)
@@ -1769,7 +3152,7 @@ export default function InventoryMaster({
                                 htmlFor="item-category"
                                 required
                                 className="md:col-span-4"
-                                hint="Menentukan filter laporan dan pemisahan gudang."
+                                hint="Subkategori di dalam kelompok barang ini."
                                 error={itemForm.errors.category_id}
                             >
                                 <SearchableSelect
@@ -1796,142 +3179,46 @@ export default function InventoryMaster({
 
                     <FormSection
                         step={2}
-                        title="Varian & Atribut"
-                        description="Atribut membantu pencarian dan pemisahan lot di gudang."
+                        title="Satuan & Stok"
+                        description="Harga beli dan jual diatur per varian; di sini fokus pada satuan dan batas reorder."
                     >
                         <div className="grid gap-4 md:grid-cols-12">
                             <Field
-                                label="Varian induk"
-                                htmlFor="item-parent"
-                                optional
-                                className="md:col-span-6"
-                                hint="Pilih induk bila barang ini hanya berbeda warna atau ukuran."
-                                error={itemForm.errors.parent_item_id}
-                            >
-                                <SearchableSelect
-                                    id="item-parent"
-                                    value={itemForm.data.parent_item_id}
-                                    onChange={(value) =>
-                                        itemForm.setData(
-                                            'parent_item_id',
-                                            value,
-                                        )
-                                    }
-                                    options={parentItemOptions}
-                                    placeholder="Ketik atau pilih induk varian…"
-                                    searchPlaceholder="Cari SKU atau nama barang…"
-                                    emptyMessage="Barang tidak ditemukan"
-                                    invalid={!!itemForm.errors.parent_item_id}
-                                    describedBy={
-                                        itemForm.errors.parent_item_id
-                                            ? 'item-parent-error'
-                                            : undefined
-                                    }
-                                />
-                            </Field>
-                            <Field
-                                label="Warna"
-                                htmlFor="item-color"
-                                optional
-                                className="md:col-span-3"
-                                hint="Dipakai saat pencarian dan pemisahan lot."
-                                error={itemForm.errors.color}
-                            >
-                                <input
-                                    id="item-color"
-                                    className="input"
-                                    maxLength={50}
-                                    placeholder="cth. Putih"
-                                    value={itemForm.data.color}
-                                    onChange={(e) =>
-                                        itemForm.setData(
-                                            'color',
-                                            e.target.value,
-                                        )
-                                    }
-                                />
-                            </Field>
-                            <Field
-                                label="Ukuran"
-                                htmlFor="item-size"
-                                optional
-                                className="md:col-span-3"
-                                hint="Maksimal 10 karakter, mis. M atau 2m."
-                                error={itemForm.errors.size}
-                            >
-                                <input
-                                    id="item-size"
-                                    className="input"
-                                    maxLength={10}
-                                    placeholder="cth. M / 2m"
-                                    value={itemForm.data.size}
-                                    onChange={(e) =>
-                                        itemForm.setData('size', e.target.value)
-                                    }
-                                />
-                            </Field>
-                        </div>
-                    </FormSection>
-
-                    <FormSection
-                        step={3}
-                        title="Harga & Reorder"
-                        description="Harga acuan dipakai menghitung nilai stok berikutnya dan penanda stok menipis."
-                    >
-                        <div className="grid gap-4 md:grid-cols-12">
-                            <Field
-                                label="Harga beli terakhir"
-                                htmlFor="item-price"
+                                label="Satuan dasar"
+                                htmlFor="item-base-unit"
                                 required
-                                className="md:col-span-4"
-                                hint="Harga per satuan dasar. Isi 0 bila belum ada pembelian."
-                                error={itemForm.errors.last_purchase_price}
+                                className="md:col-span-6"
+                                hint={
+                                    editing
+                                        ? 'Terkunci karena sudah dipakai transaksi stok.'
+                                        : 'Satuan terkecil yang dipakai saldo stok, mis. METER atau PCS.'
+                                }
+                                error={itemForm.errors.base_unit}
                             >
-                                <input
-                                    id="item-price"
-                                    className="input num"
-                                    type="number"
-                                    min="0"
-                                    step="0.01"
-                                    placeholder="cth. 45000"
-                                    value={itemForm.data.last_purchase_price}
+                                <select
+                                    id="item-base-unit"
+                                    className="select"
+                                    disabled={editing !== null}
+                                    value={itemForm.data.base_unit}
                                     onChange={(e) =>
                                         itemForm.setData(
-                                            'last_purchase_price',
+                                            'base_unit',
                                             e.target.value,
                                         )
                                     }
-                                />
-                            </Field>
-                            <Field
-                                label="Harga jual"
-                                htmlFor="item-sale-price"
-                                optional
-                                className="md:col-span-4"
-                                hint="Acuan harga jual; kosongkan bila tidak dijual."
-                                error={itemForm.errors.sale_price}
-                            >
-                                <input
-                                    id="item-sale-price"
-                                    type="number"
-                                    min="0"
-                                    step="0.01"
-                                    className="input num"
-                                    placeholder="Kosongkan bila tidak dijual"
-                                    value={itemForm.data.sale_price}
-                                    onChange={(e) =>
-                                        itemForm.setData(
-                                            'sale_price',
-                                            e.target.value,
-                                        )
-                                    }
-                                />
+                                >
+                                    <option value="METER">METER</option>
+                                    <option value="PCS">PCS</option>
+                                    <option value="BUAH">BUAH</option>
+                                    <option value="KG">KG</option>
+                                    <option value="PACK">PACK</option>
+                                </select>
                             </Field>
                             <Field
                                 label="Reorder point"
                                 htmlFor="item-reorder"
                                 optional
-                                className="md:col-span-4"
+                                className="md:col-span-6"
                                 hint="Batas qty yang memunculkan penanda stok menipis."
                                 error={itemForm.errors.reorder_point}
                             >
@@ -1955,56 +3242,13 @@ export default function InventoryMaster({
                     </FormSection>
 
                     <FormSection
-                        step={4}
-                        title="Satuan & Status"
-                        description="Satuan dasar dan metode valuasi terkunci; status menentukan barang masih dipakai atau tidak."
+                        step={3}
+                        title="Status Barang"
+                        description="Tentukan barang masih dipakai di transaksi baru atau tidak."
                         accent
                     >
                         <div className="grid gap-4 md:grid-cols-12">
-                            <Field
-                                label="Satuan dasar"
-                                locked
-                                className="md:col-span-4"
-                                hint="Mengubah satuan dasar akan merusak konversi stok yang sudah ada."
-                            >
-                                <div className="flex h-[42px] items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] px-3">
-                                    <Ruler
-                                        className="h-3.5 w-3.5 shrink-0 text-[var(--text-3)]"
-                                        aria-hidden="true"
-                                    />
-                                    <span className="t-strong min-w-0 flex-1 truncate text-sm font-bold">
-                                        {editing?.base_unit ?? '-'}
-                                    </span>
-                                    <span className="chip chip-neutral text-[10px]">
-                                        {editing?.units.length ?? 0} satuan
-                                    </span>
-                                </div>
-                            </Field>
-                            <Field
-                                label="Metode valuasi"
-                                htmlFor="item-valuation"
-                                locked
-                                className="md:col-span-4"
-                                hint="Sistem hanya memakai rata-rata bergerak agar nilai stok konsisten."
-                            >
-                                <select
-                                    id="item-valuation"
-                                    className="select"
-                                    disabled
-                                    value={itemForm.data.valuation_method}
-                                    onChange={(e) =>
-                                        itemForm.setData(
-                                            'valuation_method',
-                                            e.target.value,
-                                        )
-                                    }
-                                >
-                                    <option value="MOVING_AVERAGE">
-                                        Rata-rata bergerak
-                                    </option>
-                                </select>
-                            </Field>
-                            <div className="md:col-span-4">
+                            <div className="md:col-span-12">
                                 <span className="label block">
                                     Status barang
                                 </span>
@@ -2029,16 +3273,19 @@ export default function InventoryMaster({
                                             }
                                         }}
                                     />
-                                    Barang aktif
+                                    {itemForm.data.is_active
+                                        ? 'Barang aktif'
+                                        : 'Barang nonaktif'}
                                 </label>
                                 <p className="t-muted mt-1 text-[11px]">
                                     Barang nonaktif tidak muncul di pilihan
-                                    transaksi baru.
+                                    transaksi baru, tetapi riwayat stok tetap
+                                    tersimpan.
                                 </p>
                             </div>
                         </div>
 
-                        {deactivating && (
+                        {editing && deactivating && (
                             <div
                                 className="mt-3 rounded-2xl border p-3"
                                 style={{

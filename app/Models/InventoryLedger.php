@@ -26,4 +26,19 @@ class InventoryLedger extends Model
     {
         return $this->belongsTo(Warehouse::class, 'warehouse_id');
     }
+
+    public function creator()
+    {
+        return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function lot()
+    {
+        return $this->belongsTo(ItemLot::class, 'lot_id');
+    }
+
+    public function voidTransaction()
+    {
+        return $this->hasOne(VoidTransaction::class, 'original_ledger_id');
+    }
 }
