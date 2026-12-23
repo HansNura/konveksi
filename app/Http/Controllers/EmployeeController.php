@@ -17,9 +17,13 @@ use Inertia\Response;
 
 class EmployeeController extends Controller
 {
-    public function index(): Response
+    public function index(Request $request): Response
     {
         return Inertia::render('Employees/Index', [
+            'initialFilters' => [
+                'division' => $request->string('division')->toString(),
+                'role' => $request->string('role')->toString(),
+            ],
             'employees' => Employee::with(['jobRole.division', 'salaryLevel', 'workSchedule', 'salaryHistories.salaryLevel'])
                 ->orderBy('full_name')
                 ->get()

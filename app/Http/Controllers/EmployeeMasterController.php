@@ -3,24 +3,69 @@
 namespace App\Http\Controllers;
 
 use App\Models\Division;
+use App\Models\Employee;
 use App\Models\JobRole;
 use App\Models\WorkCalendar;
 use App\Models\WorkSchedule;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class EmployeeMasterController extends Controller
 {
-    public function index(): Response
+    public function index(): RedirectResponse
     {
-        return Inertia::render('Employees/Master', [
+        return redirect()->route('employees.master.divisions');
+    }
+
+    public function divisions(): Response
+    {
+        return Inertia::render('Employees/Divisions', [
             'divisions' => Division::orderBy('code')->get(),
-            'jobRoles' => JobRole::with('division')->orderBy('name')->get(),
-            'workSchedules' => WorkSchedule::orderBy('name')->get(),
-            'workCalendars' => WorkCalendar::orderByDesc('calendar_date')->take(50)->get(),
+            'employees' => $this->employeeDirectory(),
         ]);
+    }
+
+    public function jobRoles(): Response
+    {
+        return Inertia::render('Employees/JobRoles', [
+            'jobRoles' => JobRole::with('division')->orderBy('name')->get(),
+            'divisions' => Division::orderBy('code')->get(),
+            'employees' => $this->employeeDirectory(),
+        ]);
+    }
+
+    public function workSchedules(): Response
+    {
+        return Inertia::render('Employees/WorkSchedules', [
+            'workSchedules' => WorkSchedule::orderBy('name')->get(),
+        ]);
+    }
+
+    public function workCalendars(): Response
+    {
+        return Inertia::render('Employees/WorkCalendars', [
+            'workCalendars' => WorkCalendar::orderByDesc('calendar_date')->get(),
+        ]);
+    }
+
+    private function employeeDirectory(): Collection
+    {
+        return Employee::with('jobRole.division')
+            ->orderBy('full_name')
+            ->get()
+            ->map(fn (Employee $employee) => [
+                'id' => $employee->id,
+                'nip' => $employee->nip,
+                'full_name' => $employee->full_name,
+                'is_active' => (bool) $employee->is_active,
+                'job_role_id' => $employee->job_role_id,
+                'job_role' => $employee->jobRole?->name,
+                'division_id' => $employee->jobRole?->division?->id,
+                'division' => $employee->jobRole?->division?->name,
+            ]);
     }
 
     public function storeDivision(Request $request): RedirectResponse

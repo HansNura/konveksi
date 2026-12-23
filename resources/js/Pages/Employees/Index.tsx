@@ -1,13 +1,12 @@
+import ActionMenu from '@/Components/ui/ActionMenu';
 import ChartBars from '@/Components/ui/ChartBars';
+import ChartCard from '@/Components/ui/ChartCard';
 import ConfirmDialog from '@/Components/ui/ConfirmDialog';
 import CountUp from '@/Components/ui/CountUp';
 import DatePicker from '@/Components/ui/DatePicker';
 import EmptyState from '@/Components/ui/EmptyState';
 import Field from '@/Components/ui/Field';
-import FilterBar, {
-    FilterReset,
-    FilterSelect,
-} from '@/Components/ui/FilterBar';
+import { FilterSelect } from '@/Components/ui/FilterBar';
 import FilterCard, { type FilterChip } from '@/Components/ui/FilterCard';
 import FormDialog from '@/Components/ui/FormDialog';
 import FormErrorSummary from '@/Components/ui/FormErrorSummary';
@@ -18,21 +17,25 @@ import PageHeader from '@/Components/ui/PageHeader';
 import SearchableSelect, {
     type SearchableSelectOption,
 } from '@/Components/ui/SearchableSelect';
-import SectionHeader from '@/Components/ui/SectionHeader';
 import StatCard from '@/Components/ui/StatCard';
+import TableCard from '@/Components/ui/TableCard';
 import TablePagination from '@/Components/ui/TablePagination';
 import TableSearch, { useDebouncedValue } from '@/Components/ui/TableSearch';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
+import EmployeeDetailDrawer from './Partials/EmployeeDetailDrawer';
 import { today } from '@/lib/date';
 import { usePagination } from '@/lib/usePagination';
 import { Head, router, useForm } from '@inertiajs/react';
 import {
     Briefcase,
+    Eye,
     Info,
+    Pencil,
     Plus,
     UserCheck,
     UserRound,
     Users,
+    UserX,
     Wallet,
 } from 'lucide-react';
 import { FormEvent, useMemo, useState } from 'react';
@@ -113,21 +116,30 @@ export default function EmployeesIndex({
     salaryLevels,
     workSchedules,
     canManage,
+    initialFilters,
 }: {
     employees: EmployeeRow[];
     jobRoles: Option[];
     salaryLevels: Option[];
     workSchedules: Option[];
     canManage: boolean;
+    initialFilters?: {
+        division?: string;
+        role?: string;
+    };
 }) {
     const [editing, setEditing] = useState<number | null>(null);
     const [formOpen, setFormOpen] = useState(false);
     const [formError, setFormError] = useState<string[]>([]);
     const [deactivating, setDeactivating] = useState<EmployeeRow | null>(null);
     const [deleting, setDeleting] = useState(false);
+    const [detailEmployee, setDetailEmployee] = useState<EmployeeRow | null>(
+        null,
+    );
+    const [openRowId, setOpenRowId] = useState<number | null>(null);
     const [query, setQuery] = useState('');
-    const [division, setDivision] = useState('');
-    const [role, setRole] = useState('');
+    const [division, setDivision] = useState(initialFilters?.division ?? '');
+    const [role, setRole] = useState(initialFilters?.role ?? '');
     const [active, setActive] = useState('');
     const [scheme, setScheme] = useState('');
     const [employment, setEmployment] = useState('');
@@ -255,8 +267,7 @@ export default function EmployeesIndex({
             },
         ],
     }));
-    const activeFilters = [
-        query.trim(),
+    const activeAdvancedFilters = [
         division,
         role,
         active,
@@ -271,6 +282,7 @@ export default function EmployeesIndex({
         filterChips.push({
             key: 'query',
             label: `Cari: “${query.trim()}”`,
+            tone: 'neutral',
             onClear: () => setQuery(''),
         });
     }
@@ -278,6 +290,7 @@ export default function EmployeesIndex({
         filterChips.push({
             key: 'division',
             label: `Divisi: ${division}`,
+            tone: 'violet',
             onClear: () => setDivision(''),
         });
     }
@@ -285,6 +298,7 @@ export default function EmployeesIndex({
         filterChips.push({
             key: 'role',
             label: `Role: ${role}`,
+            tone: 'info',
             onClear: () => setRole(''),
         });
     }
@@ -292,6 +306,7 @@ export default function EmployeesIndex({
         filterChips.push({
             key: 'active',
             label: `Status: ${active === '1' ? 'Aktif' : 'Nonaktif'}`,
+            tone: 'ok',
             onClear: () => setActive(''),
         });
     }
@@ -299,6 +314,7 @@ export default function EmployeesIndex({
         filterChips.push({
             key: 'scheme',
             label: `Skema: ${scheme}`,
+            tone: 'brand',
             onClear: () => setScheme(''),
         });
     }
@@ -306,6 +322,7 @@ export default function EmployeesIndex({
         filterChips.push({
             key: 'employment',
             label: `Status kerja: ${employment}`,
+            tone: 'info',
             onClear: () => setEmployment(''),
         });
     }
@@ -313,12 +330,22 @@ export default function EmployeesIndex({
         filterChips.push({
             key: 'level',
             label: `Grade: ${level}`,
+            tone: 'violet',
             onClear: () => setLevel(''),
         });
     }
 
     const resetFilters = () => {
         setQuery('');
+        setDivision('');
+        setRole('');
+        setActive('');
+        setScheme('');
+        setEmployment('');
+        setLevel('');
+    };
+
+    const resetAdvancedFilters = () => {
         setDivision('');
         setRole('');
         setActive('');
@@ -538,6 +565,7 @@ export default function EmployeesIndex({
                         value={<CountUp value={employees.length} />}
                         icon={Users}
                         tone="brand"
+                        hint="pegawai terdaftar"
                     />
                     <StatCard
                         label="Aktif"
@@ -551,27 +579,24 @@ export default function EmployeesIndex({
                         value={<CountUp value={supervisorCount} />}
                         icon={Briefcase}
                         tone="info"
+                        hint="tingkat PJ / SPV"
                     />
                     <StatCard
                         label="Divisi"
                         value={<CountUp value={divisions.length} />}
                         icon={Briefcase}
                         tone="violet"
+                        hint="divisi terdaftar"
                     />
                 </KpiGrid>
 
                 {divisionChart.length > 0 && (
-                    <section className="card p-5 sm:p-6">
-                        <div className="mb-3">
-                            <h2 className="display t-strong text-base font-bold">
-                                Headcount per Divisi
-                            </h2>
-                            <p className="t-muted mt-0.5 text-xs">
-                                Distribusi pegawai aktif dan nonaktif.
-                            </p>
-                        </div>
+                    <ChartCard
+                        title="Headcount per Divisi"
+                        description="Distribusi pegawai aktif dan nonaktif."
+                    >
                         <ChartBars data={divisionChart} height={170} />
-                    </section>
+                    </ChartCard>
                 )}
 
                 <FilterCard
@@ -580,97 +605,105 @@ export default function EmployeesIndex({
                     summary={`${filtered.length} dari ${employees.length} pegawai`}
                     chips={filterChips}
                     emptyText="Menampilkan seluruh pegawai terdaftar."
-                >
-                    <FilterBar
-                        columns={4}
-                        action={
-                            <FilterReset
-                                onClick={resetFilters}
-                                activeCount={activeFilters}
-                            />
-                        }
-                    >
+                    search={
                         <TableSearch
                             value={query}
                             onChange={setQuery}
                             placeholder="Cari nama, NIP, PIN…"
+                            label="Cari pegawai"
                         />
-                        <FilterSelect
-                            label="Filter divisi"
-                            value={division}
-                            onChange={setDivision}
-                            allLabel="Semua divisi"
-                            options={divisions.map((name) => ({
-                                value: name,
-                                label: name,
-                            }))}
-                        />
-                        <FilterSelect
-                            label="Filter role jabatan"
-                            value={role}
-                            onChange={setRole}
-                            allLabel="Semua role"
-                            options={jobRoles.map((jobRole) => ({
-                                value: jobRole.name,
-                                label: jobRole.name,
-                            }))}
-                        />
-                        <FilterSelect
-                            label="Filter status aktif"
-                            value={active}
-                            onChange={setActive}
-                            allLabel="Semua status"
-                            options={[
-                                { value: '1', label: 'Aktif' },
-                                { value: '0', label: 'Nonaktif' },
-                            ]}
-                        />
-                        <FilterSelect
-                            label="Filter skema bayar"
-                            value={scheme}
-                            onChange={setScheme}
-                            allLabel="Semua skema"
-                            options={[
-                                'BULANAN',
-                                'HARIAN',
-                                'BORONGAN',
-                                'CAMPURAN',
-                            ].map((value) => ({ value, label: value }))}
-                        />
-                        <FilterSelect
-                            label="Filter status kerja"
-                            value={employment}
-                            onChange={setEmployment}
-                            allLabel="Semua status kerja"
-                            options={['TRAINING', 'UJICOBA', 'LANJUTAN'].map(
-                                (value) => ({ value, label: value }),
-                            )}
-                        />
-                        <FilterSelect
-                            label="Filter grade"
-                            value={level}
-                            onChange={setLevel}
-                            allLabel="Semua grade"
-                            options={salaryLevels.map((salaryLevel) => ({
-                                value: salaryLevel.name,
-                                label: salaryLevel.name,
-                            }))}
-                        />
-                    </FilterBar>
-                </FilterCard>
+                    }
+                    advancedActiveCount={activeAdvancedFilters}
+                    onClearAdvanced={resetAdvancedFilters}
+                    onReset={resetFilters}
+                    advanced={
+                        <>
+                            <FilterSelect
+                                label="Filter divisi"
+                                value={division}
+                                onChange={setDivision}
+                                allLabel="Semua divisi"
+                                options={divisions.map((name) => ({
+                                    value: name,
+                                    label: name,
+                                }))}
+                            />
+                            <FilterSelect
+                                label="Filter role jabatan"
+                                value={role}
+                                onChange={setRole}
+                                allLabel="Semua role"
+                                options={jobRoles.map((jobRole) => ({
+                                    value: jobRole.name,
+                                    label: jobRole.name,
+                                }))}
+                            />
+                            <FilterSelect
+                                label="Filter status aktif"
+                                value={active}
+                                onChange={setActive}
+                                allLabel="Semua status"
+                                options={[
+                                    { value: '1', label: 'Aktif' },
+                                    { value: '0', label: 'Nonaktif' },
+                                ]}
+                            />
+                            <FilterSelect
+                                label="Filter skema bayar"
+                                value={scheme}
+                                onChange={setScheme}
+                                allLabel="Semua skema"
+                                options={[
+                                    'BULANAN',
+                                    'HARIAN',
+                                    'BORONGAN',
+                                    'CAMPURAN',
+                                ].map((value) => ({ value, label: value }))}
+                            />
+                            <FilterSelect
+                                label="Filter status kerja"
+                                value={employment}
+                                onChange={setEmployment}
+                                allLabel="Semua status kerja"
+                                options={[
+                                    'TRAINING',
+                                    'UJICOBA',
+                                    'LANJUTAN',
+                                ].map((value) => ({ value, label: value }))}
+                            />
+                            <FilterSelect
+                                label="Filter grade"
+                                value={level}
+                                onChange={setLevel}
+                                allLabel="Semua grade"
+                                options={salaryLevels.map((salaryLevel) => ({
+                                    value: salaryLevel.name,
+                                    label: salaryLevel.name,
+                                }))}
+                            />
+                        </>
+                    }
+                />
 
-                <section className="card min-w-0 p-5 sm:p-6">
-                    <SectionHeader
-                        title="Daftar Pegawai"
-                        description={`${filtered.length} dari ${employees.length} pegawai`}
-                    />
-
-                    <p className="table-hint">
-                        Geser ke samping untuk kolom lain →
-                    </p>
-
+                <TableCard
+                    title="Daftar Pegawai"
+                    description={`${filtered.length} dari ${employees.length} pegawai`}
+                    hint="Klik baris atau ikon ⋯ di kolom Aksi untuk membuka drawer detail."
+                    footer={
+                        <TablePagination
+                            page={pagination.page}
+                            pageCount={pagination.pageCount}
+                            total={pagination.total}
+                            perPage={pagination.perPage}
+                            start={pagination.start}
+                            onPageChange={pagination.setPage}
+                            onPerPageChange={pagination.setPerPage}
+                            label="pegawai"
+                        />
+                    }
+                >
                     <div className="table-wrap">
-                        <table className="data">
+                        <table className="data table-refined">
                             <thead>
                                 <tr>
                                     <th scope="col">NIP / Nama</th>
@@ -684,138 +717,203 @@ export default function EmployeesIndex({
                                 </tr>
                             </thead>
                             <tbody>
-                                {pagination.paged.map((employee) => (
-                                    <tr key={employee.id}>
-                                        <td>
-                                            <p className="t-strong font-semibold">
-                                                {employee.full_name}
-                                            </p>
-                                            <p className="t-muted font-mono text-[11px]">
-                                                {employee.nip} · PIN{' '}
-                                                {employee.fingerprint_pin}
-                                            </p>
-                                        </td>
-                                        <td>
-                                            <p className="t-body">
-                                                {employee.job_role ?? '—'}
-                                            </p>
-                                            <p className="t-muted text-[11px]">
-                                                {employee.division ?? '—'} ·{' '}
-                                                {employee.position_level ?? '—'}
-                                            </p>
-                                        </td>
-                                        <td>
-                                            <span className="t-body">
-                                                {employee.salary_level ?? '—'}
-                                            </span>
-                                            {employee.salary_histories.length >
-                                                0 && (
-                                                <details className="mt-1 text-[11px]">
-                                                    <summary className="t-brand cursor-pointer">
-                                                        Riwayat
-                                                    </summary>
-                                                    {employee.salary_histories.map(
-                                                        (history) => (
-                                                            <p
-                                                                key={`${history.effective_date}-${history.salary_level}`}
-                                                                className="t-muted break-words"
-                                                            >
-                                                                {
-                                                                    history.effective_date
-                                                                }
-                                                                :{' '}
-                                                                {
-                                                                    history.salary_level
-                                                                }{' '}
-                                                                (
-                                                                {
-                                                                    history.employment_status
-                                                                }
-                                                                )
-                                                            </p>
-                                                        ),
-                                                    )}
-                                                </details>
-                                            )}
-                                        </td>
-                                        <td>
-                                            <span className="chip chip-brand">
-                                                {employee.pay_scheme}
-                                            </span>
-                                        </td>
-                                        <td>
-                                            <div className="flex flex-col items-start gap-1">
-                                                <span
-                                                    className={`chip ${
-                                                        employee.is_active
-                                                            ? 'chip-ok'
-                                                            : 'chip-neutral'
-                                                    }`}
-                                                >
-                                                    {employee.employment_status}
+                                {pagination.paged.map((employee) => {
+                                    const selected =
+                                        detailEmployee?.id === employee.id ||
+                                        openRowId === employee.id;
+
+                                    return (
+                                        <tr
+                                            key={employee.id}
+                                            onClick={() =>
+                                                setDetailEmployee(employee)
+                                            }
+                                            className={`cursor-pointer ${
+                                                selected ? 'is-selected' : ''
+                                            }`}
+                                        >
+                                            <td>
+                                                <p className="t-strong font-semibold">
+                                                    {employee.full_name}
+                                                </p>
+                                                <p className="t-muted font-mono text-[11px]">
+                                                    {employee.nip} · PIN{' '}
+                                                    {employee.fingerprint_pin}
+                                                </p>
+                                            </td>
+                                            <td>
+                                                <p className="t-body">
+                                                    {employee.job_role ?? '—'}
+                                                </p>
+                                                <p className="t-muted text-[11px]">
+                                                    {employee.division ?? '—'}{' '}
+                                                    ·{' '}
+                                                    {employee.position_level ??
+                                                        '—'}
+                                                </p>
+                                            </td>
+                                            <td>
+                                                <span className="t-body">
+                                                    {employee.salary_level ??
+                                                        '—'}
                                                 </span>
-                                                <span
-                                                    className={`status ${
-                                                        employee.is_active
-                                                            ? 'status-ok'
-                                                            : 'status-muted'
-                                                    }`}
-                                                >
-                                                    <span className="dot" />
-                                                    {employee.is_active
-                                                        ? 'Aktif'
-                                                        : 'Nonaktif'}
-                                                </span>
-                                            </div>
-                                        </td>
-                                        <td className="text-right">
-                                            {canManage && (
-                                                <div className="flex items-center justify-end gap-1">
-                                                    <button
-                                                        type="button"
-                                                        className="btn btn-ghost btn-xs"
-                                                        onClick={() =>
-                                                            startEdit(employee)
+                                                {employee.salary_histories
+                                                    .length > 0 && (
+                                                    <details
+                                                        className="mt-1 text-[11px]"
+                                                        onClick={(event) =>
+                                                            event.stopPropagation()
                                                         }
                                                     >
-                                                        Ubah
-                                                    </button>
-                                                    {employee.is_active ? (
-                                                        <button
-                                                            type="button"
-                                                            className="btn btn-ghost btn-xs"
-                                                            style={{
-                                                                color: 'var(--bad)',
-                                                            }}
-                                                            onClick={() =>
-                                                                setDeactivating(
-                                                                    employee,
-                                                                )
-                                                            }
-                                                        >
-                                                            Nonaktifkan
-                                                        </button>
-                                                    ) : (
-                                                        <button
-                                                            type="button"
-                                                            className="btn btn-ghost btn-xs"
-                                                            style={{
-                                                                color: 'var(--ok)',
-                                                            }}
-                                                            onClick={() =>
-                                                                reactivate(
-                                                                    employee,
-                                                                )
-                                                            }
-                                                        >
-                                                            Aktifkan
-                                                        </button>
-                                                    )}
+                                                        <summary className="t-brand cursor-pointer">
+                                                            Riwayat
+                                                        </summary>
+                                                        {employee.salary_histories.map(
+                                                            (history) => (
+                                                                <p
+                                                                    key={`${history.effective_date}-${history.salary_level}`}
+                                                                    className="t-muted break-words"
+                                                                >
+                                                                    {
+                                                                        history.effective_date
+                                                                    }
+                                                                    :{' '}
+                                                                    {
+                                                                        history.salary_level
+                                                                    }{' '}
+                                                                    (
+                                                                    {
+                                                                        history.employment_status
+                                                                    }
+                                                                    )
+                                                                </p>
+                                                            ),
+                                                        )}
+                                                    </details>
+                                                )}
+                                            </td>
+                                            <td>
+                                                <span className="chip chip-brand">
+                                                    {employee.pay_scheme}
+                                                </span>
+                                            </td>
+                                            <td>
+                                                <div className="flex flex-col items-start gap-1">
+                                                    <span
+                                                        className={`chip ${
+                                                            employee.is_active
+                                                                ? 'chip-ok'
+                                                                : 'chip-neutral'
+                                                        }`}
+                                                    >
+                                                        {
+                                                            employee.employment_status
+                                                        }
+                                                    </span>
+                                                    <span
+                                                        className={`status ${
+                                                            employee.is_active
+                                                                ? 'status-ok'
+                                                                : 'status-muted'
+                                                        }`}
+                                                    >
+                                                        <span className="dot" />
+                                                        {employee.is_active
+                                                            ? 'Aktif'
+                                                            : 'Nonaktif'}
+                                                    </span>
                                                 </div>
-                                            )}
-                                        </td>
-                                    </tr>
-                                ))}
+                                            </td>
+                                            <td
+                                                className="text-right"
+                                                onClick={(event) =>
+                                                    event.stopPropagation()
+                                                }
+                                            >
+                                                <ActionMenu
+                                                    ariaLabel={`Aksi pegawai ${employee.full_name}`}
+                                                    headerMeta={employee.nip}
+                                                    onOpenChange={(open) =>
+                                                        setOpenRowId(
+                                                            (current) =>
+                                                                open
+                                                                    ? employee.id
+                                                                    : current ===
+                                                                        employee.id
+                                                                      ? null
+                                                                      : current,
+                                                        )
+                                                    }
+                                                    items={[
+                                                        {
+                                                            key: 'detail',
+                                                            label: 'Detail',
+                                                            icon: (
+                                                                <Eye className="h-3.5 w-3.5" />
+                                                            ),
+                                                            iconClass:
+                                                                'bg-[var(--info-bg)] text-[var(--info)]',
+                                                            onClick: () =>
+                                                                setDetailEmployee(
+                                                                    employee,
+                                                                ),
+                                                        },
+                                                        ...(canManage
+                                                            ? [
+                                                                  {
+                                                                      key: 'edit',
+                                                                      label: 'Ubah',
+                                                                      icon: (
+                                                                          <Pencil className="h-3.5 w-3.5" />
+                                                                      ),
+                                                                      iconClass:
+                                                                          'bg-[var(--brand-soft)] text-[var(--brand)]',
+                                                                      onClick:
+                                                                          () =>
+                                                                              startEdit(
+                                                                                  employee,
+                                                                              ),
+                                                                  },
+                                                                  employee.is_active
+                                                                      ? {
+                                                                            key: 'deactivate',
+                                                                            label: 'Nonaktifkan',
+                                                                            icon: (
+                                                                                <UserX className="h-3.5 w-3.5" />
+                                                                            ),
+                                                                            iconClass:
+                                                                                'bg-[var(--bad-bg)] text-[var(--bad)]',
+                                                                            tone: 'danger' as const,
+                                                                            dividerBefore: true,
+                                                                            onClick:
+                                                                                () =>
+                                                                                    setDeactivating(
+                                                                                        employee,
+                                                                                    ),
+                                                                        }
+                                                                      : {
+                                                                            key: 'activate',
+                                                                            label: 'Aktifkan',
+                                                                            icon: (
+                                                                                <UserCheck className="h-3.5 w-3.5" />
+                                                                            ),
+                                                                            iconClass:
+                                                                                'bg-[var(--ok-bg)] text-[var(--ok)]',
+                                                                            dividerBefore: true,
+                                                                            onClick:
+                                                                                () =>
+                                                                                    reactivate(
+                                                                                        employee,
+                                                                                    ),
+                                                                        },
+                                                              ]
+                                                            : []),
+                                                    ]}
+                                                />
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
 
                                 {filtered.length === 0 && (
                                     <tr>
@@ -831,17 +929,7 @@ export default function EmployeesIndex({
                             </tbody>
                         </table>
                     </div>
-                    <TablePagination
-                        page={pagination.page}
-                        pageCount={pagination.pageCount}
-                        total={pagination.total}
-                        perPage={pagination.perPage}
-                        start={pagination.start}
-                        onPageChange={pagination.setPage}
-                        onPerPageChange={pagination.setPerPage}
-                        label="pegawai"
-                    />
-                </section>
+                </TableCard>
             </div>
 
             {canManage && (
@@ -1437,6 +1525,19 @@ export default function EmployeesIndex({
                         </FormSection>
                     </div>
                 </FormDialog>
+            )}
+
+            {detailEmployee && (
+                <EmployeeDetailDrawer
+                    employee={detailEmployee}
+                    workSchedules={workSchedules}
+                    canManage={canManage}
+                    onClose={() => setDetailEmployee(null)}
+                    onEdit={(employee) => {
+                        setDetailEmployee(null);
+                        startEdit(employee);
+                    }}
+                />
             )}
 
             <ConfirmDialog
