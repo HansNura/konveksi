@@ -12,4 +12,9 @@ class CashAdvance extends Model
     {
         return $this->belongsTo(Employee::class, 'employee_id');
     }
+
+    public function mutations()
+    {
+        return $this->hasMany(CashAdvanceMutation::class, 'cash_advance_id')->orderBy('occurred_at')->orderBy('id');
+    }
 }

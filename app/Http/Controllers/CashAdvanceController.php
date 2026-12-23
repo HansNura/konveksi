@@ -4,8 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\CashAdvance;
 use App\Models\Employee;
-use App\Models\PayrollConfig;
-use App\Models\SalaryLevelHistory;
+use App\Services\AuditLogger;
+use App\Services\CashAdvanceService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -13,10 +13,15 @@ use Inertia\Response;
 
 class CashAdvanceController extends Controller
 {
+    public function __construct(
+        private readonly CashAdvanceService $service,
+        private readonly AuditLogger $audit
+    ) {}
+
     public function index(): Response
     {
         return Inertia::render('CashAdvances/Index', [
-            'advances' => CashAdvance::with('employee')->latest()->get()->map(fn (CashAdvance $advance) => [
+            'advances' => CashAdvance::with(['employee', 'mutations.createdBy'])->latest()->get()->map(fn (CashAdvance $advance) => [
                 'id' => $advance->id,
                 'employee_id' => $advance->employee_id,
                 'employee' => $advance->employee?->full_name,
@@ -27,14 +32,30 @@ class CashAdvanceController extends Controller
                 'method' => $advance->payment_method,
                 'status' => $advance->status,
                 'started_at' => $advance->started_at,
+                'settled_at' => $advance->settled_at,
                 'note' => $advance->note,
+                'mutations' => $advance->mutations->map(fn ($mutation) => [
+                    'id' => $mutation->id,
+                    'type' => $mutation->type,
+                    'amount' => (float) $mutation->amount,
+                    'principal_after' => (float) $mutation->principal_after,
+                    'outstanding_after' => (float) $mutation->outstanding_after,
+                    'installment_before' => $mutation->installment_before !== null ? (float) $mutation->installment_before : null,
+                    'installment_after' => $mutation->installment_after !== null ? (float) $mutation->installment_after : null,
+                    'payment_channel' => $mutation->payment_channel,
+                    'occurred_at' => $mutation->occurred_at?->toDateString(),
+                    'note' => $mutation->note,
+                    'created_by' => $mutation->createdBy?->name,
+                    'created_at' => $mutation->created_at?->toDateTimeString(),
+                ])->values(),
             ]),
             'employees' => Employee::with('salaryLevel')->where('is_active', true)->orderBy('full_name')->get()->map(fn (Employee $employee) => [
                 'id' => $employee->id,
                 'name' => $employee->full_name,
                 'nip' => $employee->nip,
-                'base_salary' => $this->baseSalary($employee),
+                'base_salary' => $this->service->baseSalary($employee),
             ]),
+            'policy' => $this->service->policy(),
         ]);
     }
 
@@ -43,104 +64,142 @@ class CashAdvanceController extends Controller
         $data = $request->validate([
             'employee_id' => ['required', 'exists:employees,id'],
             'principal_amount' => ['required', 'numeric', 'min:1'],
-            'installment_amount' => ['required', 'numeric', 'min:0'],
-            'payment_method' => ['required', 'in:CICIL,LUNAS'],
+            'installment_amount' => ['nullable', 'numeric', 'min:0'],
+            'payment_method' => ['required', 'in:CICIL,LUNAS,MANUAL'],
             'started_at' => ['required', 'date'],
             'note' => ['nullable', 'string', 'max:255'],
         ]);
 
         $employee = Employee::with('salaryLevel')->findOrFail($data['employee_id']);
-        $base = $this->baseSalary($employee);
-        $maxPrincipalPercent = $this->config('cash_advance_max_percent', 100);
-        $maxInstallmentPercent = $this->config('cash_advance_installment_percent', 25);
+        $advance = $this->service->create($employee, $data, $request->user());
 
-        if ($base <= 0 || $data['principal_amount'] > $base * ($maxPrincipalPercent / 100)) {
-            return back()->withErrors([
-                'principal_amount' => 'Plafon kasbon maksimal '.$maxPrincipalPercent.'% gaji pokok.',
-            ]);
-        }
-
-        if ($data['payment_method'] === 'CICIL') {
-            $maxInstallment = $base * ($maxInstallmentPercent / 100);
-            if ($data['installment_amount'] <= 0 || $data['installment_amount'] > $maxInstallment) {
-                return back()->withErrors([
-                    'installment_amount' => 'Cicilan CICIL harus > 0 dan maksimal '.$maxInstallmentPercent.'% gaji pokok.',
-                ]);
-            }
-        }
-
-        CashAdvance::create([
-            'employee_id' => $employee->id,
-            'principal_amount' => $data['principal_amount'],
-            'installment_amount' => $data['payment_method'] === 'LUNAS' ? 0 : $data['installment_amount'],
-            'outstanding_balance' => $data['principal_amount'],
-            'payment_method' => $data['payment_method'],
-            'status' => 'ACTIVE',
-            'started_at' => $data['started_at'],
-            'note' => $data['note'] ?? null,
-            'approved_by' => $request->user()->id,
+        $this->log('CREATE', $advance, [
+            'type' => 'INITIAL',
+            'principal_amount' => (float) $advance->principal_amount,
+            'payment_method' => $advance->payment_method,
+            'started_at' => $advance->started_at,
+            'note' => $advance->note,
         ]);
 
         return back()->with('success', 'Kasbon dicatat.');
     }
 
-    public function update(Request $request, CashAdvance $cashAdvance): RedirectResponse
+    public function adjust(Request $request, CashAdvance $cashAdvance): RedirectResponse
     {
-        if ($cashAdvance->status !== 'ACTIVE') {
-            return back()->withErrors(['status' => 'Hanya kasbon aktif yang dapat diubah.']);
-        }
-
         $data = $request->validate([
-            'installment_amount' => ['required', 'numeric', 'min:0'],
+            'direction' => ['required', 'in:ADD,SUB'],
+            'amount' => ['required', 'numeric', 'min:0.01'],
+            'occurred_at' => ['required', 'date'],
+            'note' => ['required', 'string', 'max:255'],
+        ]);
+
+        $old = [
+            'principal_amount' => (float) $cashAdvance->principal_amount,
+            'outstanding_balance' => (float) $cashAdvance->outstanding_balance,
+        ];
+        $signed = $data['direction'] === 'ADD' ? (float) $data['amount'] : -(float) $data['amount'];
+
+        $this->service->adjustPrincipal($cashAdvance, $signed, $data['note'], $data['occurred_at'], $request->user());
+
+        $fresh = $cashAdvance->fresh();
+        $this->log('UPDATE', $cashAdvance, [
+            'type' => $data['direction'] === 'ADD' ? 'PRINCIPAL_ADD' : 'PRINCIPAL_SUB',
+            'amount' => $signed,
+            'principal_amount' => (float) $fresh->principal_amount,
+            'outstanding_balance' => (float) $fresh->outstanding_balance,
+            'note' => $data['note'],
+        ], $old);
+
+        return back()->with('success', 'Koreksi kasbon dicatat.');
+    }
+
+    public function changeInstallment(Request $request, CashAdvance $cashAdvance): RedirectResponse
+    {
+        $data = $request->validate([
+            'installment_amount' => ['required', 'numeric', 'min:0.01'],
             'note' => ['nullable', 'string', 'max:255'],
         ]);
 
-        $base = $this->baseSalary($cashAdvance->employee);
-        $maxInstallmentPercent = $this->config('cash_advance_installment_percent', 25);
+        $old = ['installment_amount' => (float) $cashAdvance->installment_amount];
 
-        if ($cashAdvance->payment_method === 'CICIL' && $data['installment_amount'] > $base * ($maxInstallmentPercent / 100)) {
-            return back()->withErrors([
-                'installment_amount' => 'Cicilan maksimal '.$maxInstallmentPercent.'% gaji pokok.',
-            ]);
-        }
+        $this->service->changeInstallment(
+            $cashAdvance,
+            (float) $data['installment_amount'],
+            $data['note'] ?? null,
+            $request->user()
+        );
 
-        $cashAdvance->update([
-            'installment_amount' => $cashAdvance->payment_method === 'LUNAS' ? 0 : $data['installment_amount'],
-            'note' => $data['note'] ?? $cashAdvance->note,
-        ]);
+        $fresh = $cashAdvance->fresh();
+        $this->log('UPDATE', $cashAdvance, [
+            'type' => 'INSTALLMENT_CHANGE',
+            'installment_amount' => (float) $fresh->installment_amount,
+            'note' => $data['note'] ?? null,
+        ], $old);
 
-        return back()->with('success', 'Kasbon diperbarui.');
+        return back()->with('success', 'Cicilan kasbon dikoreksi.');
     }
 
-    public function cancel(CashAdvance $cashAdvance): RedirectResponse
+    public function recordPayment(Request $request, CashAdvance $cashAdvance): RedirectResponse
     {
-        if ($cashAdvance->status !== 'ACTIVE') {
-            return back()->withErrors(['status' => 'Kasbon tidak aktif.']);
-        }
+        $data = $request->validate([
+            'amount' => ['required', 'numeric', 'min:0.01'],
+            'payment_channel' => ['required', 'in:CASH,TRANSFER'],
+            'occurred_at' => ['required', 'date'],
+            'note' => ['nullable', 'string', 'max:255'],
+        ]);
 
-        $cashAdvance->update(['status' => 'CANCELLED']);
+        $old = [
+            'status' => $cashAdvance->status,
+            'outstanding_balance' => (float) $cashAdvance->outstanding_balance,
+        ];
+
+        $this->service->recordPayment(
+            $cashAdvance,
+            (float) $data['amount'],
+            $data['payment_channel'],
+            $data['occurred_at'],
+            $data['note'] ?? null,
+            $request->user()
+        );
+
+        $fresh = $cashAdvance->fresh();
+        $this->log('UPDATE', $cashAdvance, [
+            'type' => 'PAYMENT',
+            'amount' => -(float) $data['amount'],
+            'payment_channel' => $data['payment_channel'],
+            'outstanding_balance' => (float) $fresh->outstanding_balance,
+            'status' => $fresh->status,
+            'note' => $data['note'] ?? null,
+        ], $old);
+
+        return back()->with('success', 'Pembayaran kasbon dicatat.');
+    }
+
+    public function cancel(Request $request, CashAdvance $cashAdvance): RedirectResponse
+    {
+        $data = $request->validate([
+            'note' => ['required', 'string', 'max:255'],
+        ]);
+
+        $old = [
+            'status' => $cashAdvance->status,
+            'outstanding_balance' => (float) $cashAdvance->outstanding_balance,
+        ];
+
+        $this->service->cancel($cashAdvance, $data['note'], $request->user());
+
+        $this->log('UPDATE', $cashAdvance, [
+            'type' => 'CANCEL',
+            'status' => 'CANCELLED',
+            'outstanding_balance' => 0,
+            'note' => $data['note'],
+        ], $old);
 
         return back()->with('success', 'Kasbon dibatalkan.');
     }
 
-    private function baseSalary(Employee $employee): float
+    private function log(string $action, CashAdvance $advance, array $newValues = [], array $oldValues = []): void
     {
-        if ($employee->individual_base_salary !== null) {
-            return (float) $employee->individual_base_salary;
-        }
-
-        return (float) (SalaryLevelHistory::where('salary_level_id', $employee->salary_level_id)
-            ->orderByDesc('effective_date')
-            ->value('monthly_amount') ?? 0);
-    }
-
-    private function config(string $key, float $default): float
-    {
-        $value = PayrollConfig::where('config_key', $key)
-            ->where('effective_date', '<=', now()->toDateString())
-            ->orderByDesc('effective_date')
-            ->value('config_value');
-
-        return $value === null ? $default : (float) $value;
+        $this->audit->log($action, 'CASH_ADVANCE', (string) $advance->id, $newValues, $oldValues);
     }
 }

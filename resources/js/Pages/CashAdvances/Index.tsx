@@ -1,14 +1,12 @@
+import ActionMenu from '@/Components/ui/ActionMenu';
 import ChartBars from '@/Components/ui/ChartBars';
+import ChartCard from '@/Components/ui/ChartCard';
 import ConfirmDialog from '@/Components/ui/ConfirmDialog';
 import CountUp from '@/Components/ui/CountUp';
 import DatePicker from '@/Components/ui/DatePicker';
 import EmptyState from '@/Components/ui/EmptyState';
 import Field from '@/Components/ui/Field';
-import FilterBar, {
-    FilterCheck,
-    FilterReset,
-    FilterSelect,
-} from '@/Components/ui/FilterBar';
+import { FilterCheck, FilterSelect } from '@/Components/ui/FilterBar';
 import FilterCard, { type FilterChip } from '@/Components/ui/FilterCard';
 import FormDialog from '@/Components/ui/FormDialog';
 import FormErrorSummary from '@/Components/ui/FormErrorSummary';
@@ -16,21 +14,27 @@ import FormGuide from '@/Components/ui/FormGuide';
 import FormSection from '@/Components/ui/FormSection';
 import KpiGrid from '@/Components/ui/KpiGrid';
 import PageHeader from '@/Components/ui/PageHeader';
-import SectionHeader from '@/Components/ui/SectionHeader';
 import StatCard from '@/Components/ui/StatCard';
+import PdfPreviewDialog from '@/Components/ui/PdfPreviewDialog';
+import TableCard from '@/Components/ui/TableCard';
 import TablePagination from '@/Components/ui/TablePagination';
 import TableSearch, { useDebouncedValue } from '@/Components/ui/TableSearch';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { today } from '@/lib/date';
 import { compactRupiah, rupiah } from '@/lib/format';
+import { newIdempotencyKey } from '@/lib/idempotency';
 import { usePagination } from '@/lib/usePagination';
 import { Head, router, useForm } from '@inertiajs/react';
 import {
     BadgeDollarSign,
+    Ban,
     Check,
     ChevronRight,
+    Download,
+    Eye,
     FileText,
     Lock,
+    Pencil,
     Plus,
     Search,
     UserRound,
@@ -40,6 +44,16 @@ import {
 } from 'lucide-react';
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import CashAdvanceDetailDrawer from './Partials/CashAdvanceDetailDrawer';
+import {
+    cashAdvanceMethodLabel,
+    cashAdvanceStatusChip,
+    cashAdvanceStatusLabel,
+    initials,
+    readableDate,
+    type CashAdvanceDetail,
+    type CashAdvancePolicy,
+} from './Partials/cashAdvanceMeta';
 
 type Employee = {
     id: number;
@@ -47,103 +61,49 @@ type Employee = {
     nip: string;
     base_salary: number;
 };
-type Advance = {
-    id: number;
-    employee_id: number;
-    employee: string;
-    nip: string;
-    principal: number;
-    installment: number;
-    outstanding: number;
-    method: string;
-    status: string;
-    started_at: string;
-    note?: string;
-};
-
-/** Plafon pokok dan cicilan mengikuti aturan server (PayrollConfig default). */
-const MAX_PRINCIPAL_PERCENT = 100;
-const MAX_INSTALLMENT_PERCENT = 25;
-
-const monthNames = [
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'Mei',
-    'Jun',
-    'Jul',
-    'Agu',
-    'Sep',
-    'Okt',
-    'Nov',
-    'Des',
-];
-
-function readableDate(value?: string): string {
-    if (!value) return 'Belum dipilih';
-
-    const match = value.match(/^(\d{4})-(\d{2})-(\d{2})/);
-
-    if (!match) return value;
-
-    return `${Number(match[3])} ${monthNames[Number(match[2]) - 1]} ${match[1]}`;
-}
-
-function initials(name: string): string {
-    return name
-        .split(' ')
-        .filter(Boolean)
-        .slice(0, 2)
-        .map((part) => part.charAt(0).toUpperCase())
-        .join('');
-}
-
-const statusChip = (status: string) => {
-    switch (status) {
-        case 'ACTIVE':
-            return 'chip-ok';
-        case 'CANCELLED':
-        case 'CANCELED':
-            return 'chip-bad';
-        case 'PAID':
-        case 'LUNAS':
-            return 'chip-brand';
-        default:
-            return 'chip-neutral';
-    }
-};
-
-const statusLabel = (status: string) => {
-    switch (status) {
-        case 'ACTIVE':
-            return 'Aktif';
-        case 'CANCELLED':
-        case 'CANCELED':
-            return 'Dibatalkan';
-        case 'PAID':
-            return 'Lunas';
-        default:
-            return status;
-    }
-};
+type Advance = CashAdvanceDetail;
 
 export default function CashAdvancesIndex({
     advances,
     employees,
+    policy,
 }: {
     advances: Advance[];
     employees: Employee[];
+    policy: CashAdvancePolicy;
 }) {
+    const maxPrincipalPercent = policy.max_principal_percent ?? 100;
+    const maxInstallmentPercent = policy.max_installment_percent ?? 25;
+    const principalPercentLabel =
+        maxPrincipalPercent === 100 ? '1x' : `${maxPrincipalPercent}%`;
     const [cancelTarget, setCancelTarget] = useState<Advance | null>(null);
+    const [cancelNote, setCancelNote] = useState('');
+    const [cancelError, setCancelError] = useState<string | null>(null);
     const [cancelling, setCancelling] = useState(false);
     const [formOpen, setFormOpen] = useState(false);
-    const [editingAdvance, setEditingAdvance] = useState<Advance | null>(null);
     const [formError, setFormError] = useState<string | null>(null);
+    const [detail, setDetail] = useState<Advance | null>(null);
+    const [statementPreview, setStatementPreview] = useState<{
+        previewUrl: string;
+        downloadUrl: string;
+        title: string;
+        subtitle: string;
+        downloadLabel: string;
+        loadingMessage: string;
+        downloadingMessage: string;
+    } | null>(null);
+    const [openRowId, setOpenRowId] = useState<number | null>(null);
+    const [koreksiTarget, setKoreksiTarget] = useState<Advance | null>(null);
+    const [koreksiType, setKoreksiType] = useState<'ADD' | 'SUB' | 'INSTALLMENT'>('ADD');
+    const [paymentTarget, setPaymentTarget] = useState<Advance | null>(null);
     const [employeePickerOpen, setEmployeePickerOpen] = useState(false);
     const [employeeDraftId, setEmployeeDraftId] = useState('');
     const [employeeSearch, setEmployeeSearch] = useState('');
     const employeeSearchRef = useRef<HTMLInputElement>(null);
+    const createKeyRef = useRef<string>('');
+    const koreksiKeyRef = useRef<string>('');
+    const paymentKeyRef = useRef<string>('');
+    const cancelKeyRef = useRef<string>('');
     const [query, setQuery] = useState('');
     const [statusFilter, setStatusFilter] = useState('');
     const [methodFilter, setMethodFilter] = useState('');
@@ -188,7 +148,7 @@ export default function CashAdvancesIndex({
         const rows = advances.filter((advance) => advance.status === status);
 
         return {
-            label: statusLabel(status),
+            label: cashAdvanceStatusLabel(status),
             values: [
                 {
                     value: rows.reduce(
@@ -209,12 +169,9 @@ export default function CashAdvancesIndex({
             ],
         };
     });
-    const activeFilters = [
-        query.trim(),
-        statusFilter,
-        methodFilter,
-        outstandingOnly ? 'outstanding' : '',
-    ].filter(Boolean).length;
+    const activeAdvancedFilters = [statusFilter, methodFilter].filter(
+        Boolean,
+    ).length;
 
     const filterChips: FilterChip[] = [];
 
@@ -222,13 +179,15 @@ export default function CashAdvancesIndex({
         filterChips.push({
             key: 'query',
             label: `Cari: “${query.trim()}”`,
+            tone: 'neutral',
             onClear: () => setQuery(''),
         });
     }
     if (statusFilter) {
         filterChips.push({
             key: 'status',
-            label: `Status: ${statusLabel(statusFilter)}`,
+            label: `Status: ${cashAdvanceStatusLabel(statusFilter)}`,
+            tone: 'ok',
             onClear: () => setStatusFilter(''),
         });
     }
@@ -236,6 +195,7 @@ export default function CashAdvancesIndex({
         filterChips.push({
             key: 'method',
             label: `Metode: ${methodFilter === 'CICIL' ? 'Cicil' : 'Lunas'}`,
+            tone: 'info',
             onClear: () => setMethodFilter(''),
         });
     }
@@ -243,6 +203,7 @@ export default function CashAdvancesIndex({
         filterChips.push({
             key: 'outstanding-only',
             label: 'Hanya yang masih bersisa',
+            tone: 'brand',
             onClear: () => setOutstandingOnly(false),
         });
     }
@@ -254,6 +215,11 @@ export default function CashAdvancesIndex({
         setOutstandingOnly(false);
     };
 
+    const resetAdvancedFilters = () => {
+        setStatusFilter('');
+        setMethodFilter('');
+    };
+
     const form = useForm({
         employee_id: '',
         principal_amount: '',
@@ -263,17 +229,78 @@ export default function CashAdvancesIndex({
         note: '',
     });
 
-    /** Mode koreksi: pegawai, pokok, metode, dan tanggal berasal dari baris tabel. */
-    const rowLocked = editingAdvance !== null;
+    const adjustForm = useForm({
+        amount: '',
+        occurred_at: today(),
+        note: '',
+    });
+
+    const installmentForm = useForm({
+        installment_amount: '',
+        note: '',
+    });
+
+    const paymentForm = useForm({
+        amount: '',
+        payment_channel: 'CASH',
+        occurred_at: today(),
+        note: '',
+    });
+
     const selectedEmployee = employees.find(
         (employee) => String(employee.id) === form.data.employee_id,
     );
     const baseSalary = selectedEmployee?.base_salary ?? 0;
-    const maxPrincipal = baseSalary * (MAX_PRINCIPAL_PERCENT / 100);
-    const maxInstallment = baseSalary * (MAX_INSTALLMENT_PERCENT / 100);
+    const activeOutstandingForEmployee = useMemo(
+        () =>
+            form.data.employee_id
+                ? advances
+                      .filter(
+                          (advance) =>
+                              advance.employee_id ===
+                                  Number(form.data.employee_id) &&
+                              advance.status === 'ACTIVE',
+                      )
+                      .reduce(
+                          (total, advance) => total + advance.outstanding,
+                          0,
+                      )
+                : 0,
+        [advances, form.data.employee_id],
+    );
+    const maxPrincipal = baseSalary * (maxPrincipalPercent / 100);
+    const availablePlafon = Math.max(
+        maxPrincipal - activeOutstandingForEmployee,
+        0,
+    );
+    const maxInstallment = baseSalary * (maxInstallmentPercent / 100);
     const principalValue = Number(form.data.principal_amount) || 0;
     const installmentValue = Number(form.data.installment_amount) || 0;
-    const remainingPlafon = Math.max(maxPrincipal - principalValue, 0);
+    const remainingPlafon = Math.max(availablePlafon - principalValue, 0);
+    const employeeActiveOutstanding = (employeeId: number) =>
+        advances
+            .filter(
+                (advance) =>
+                    advance.employee_id === employeeId &&
+                    advance.status === 'ACTIVE',
+            )
+            .reduce((total, advance) => total + advance.outstanding, 0);
+    const koreksiEmployee = employees.find(
+        (employee) => employee.id === koreksiTarget?.employee_id,
+    );
+    const koreksiBaseSalary = koreksiEmployee?.base_salary ?? 0;
+    const koreksiMaxInstallment =
+        koreksiBaseSalary * (maxInstallmentPercent / 100);
+    const draftEmployee = employees.find(
+        (employee) => String(employee.id) === employeeDraftId,
+    );
+    const draftAvailablePlafon = draftEmployee
+        ? Math.max(
+              draftEmployee.base_salary * (maxPrincipalPercent / 100) -
+                  employeeActiveOutstanding(draftEmployee.id),
+              0,
+          )
+        : 0;
     const pickerEmployees = useMemo(() => {
         const needle = employeeSearch.trim().toLowerCase();
 
@@ -310,8 +337,6 @@ export default function CashAdvancesIndex({
     }, [employeePickerOpen]);
 
     const openEmployeePicker = () => {
-        if (rowLocked) return;
-
         setEmployeeDraftId(form.data.employee_id);
         setEmployeeSearch('');
         setEmployeePickerOpen(true);
@@ -330,43 +355,122 @@ export default function CashAdvancesIndex({
             ...form.data,
             payment_method: method,
             installment_amount:
-                method === 'LUNAS'
-                    ? '0'
-                    : form.data.installment_amount === '0'
-                      ? ''
-                      : form.data.installment_amount,
+                method === 'CICIL'
+                    ? form.data.installment_amount === '0'
+                        ? ''
+                        : form.data.installment_amount
+                    : '0',
         });
         setFormError(null);
     };
 
     const closeForm = () => {
         setFormOpen(false);
-        setEditingAdvance(null);
         setEmployeePickerOpen(false);
         setFormError(null);
         form.reset();
     };
 
     const openCreate = () => {
-        setEditingAdvance(null);
         setFormError(null);
         form.reset();
         form.setData('started_at', today());
+        createKeyRef.current = newIdempotencyKey();
         setFormOpen(true);
     };
 
-    const openEdit = (advance: Advance) => {
-        setEditingAdvance(advance);
-        setFormError(null);
-        form.setData({
-            employee_id: String(advance.employee_id),
-            principal_amount: String(advance.principal),
-            installment_amount: String(advance.installment),
-            payment_method: advance.method,
-            started_at: advance.started_at,
-            note: advance.note ?? '',
+    const openCancel = (advance: Advance) => {
+        setCancelTarget(advance);
+        setCancelNote('');
+        setCancelError(null);
+        cancelKeyRef.current = newIdempotencyKey();
+    };
+
+    const openKoreksi = (advance: Advance) => {
+        setKoreksiTarget(advance);
+        setKoreksiType('ADD');
+        koreksiKeyRef.current = newIdempotencyKey();
+        adjustForm.clearErrors();
+        adjustForm.setData({
+            amount: '',
+            occurred_at: today(),
+            note: '',
         });
-        setFormOpen(true);
+        installmentForm.clearErrors();
+        installmentForm.setData({
+            installment_amount: String(advance.installment),
+            note: '',
+        });
+    };
+
+    const closeKoreksi = () => {
+        setKoreksiTarget(null);
+        adjustForm.reset();
+        installmentForm.reset();
+    };
+
+    const submitKoreksi = (event: FormEvent) => {
+        event.preventDefault();
+        if (!koreksiTarget) return;
+
+        if (koreksiType === 'INSTALLMENT') {
+            installmentForm.patch(
+                route('cash-advances.installment', koreksiTarget.id),
+                {
+                    preserveScroll: true,
+                    headers: {
+                        'Idempotency-Key': koreksiKeyRef.current,
+                    },
+                    onSuccess: () => closeKoreksi(),
+                },
+            );
+            return;
+        }
+
+        adjustForm.transform((data) => ({
+            ...data,
+            direction: koreksiType,
+        }));
+        adjustForm.post(route('cash-advances.adjust', koreksiTarget.id), {
+            preserveScroll: true,
+            headers: { 'Idempotency-Key': koreksiKeyRef.current },
+            onSuccess: () => {
+                adjustForm.transform((data) => data);
+                closeKoreksi();
+            },
+        });
+    };
+
+    const openPayment = (advance: Advance) => {
+        setPaymentTarget(advance);
+        paymentForm.clearErrors();
+        paymentForm.setData({
+            amount: '',
+            payment_channel: 'CASH',
+            occurred_at: today(),
+            note: '',
+        });
+        paymentKeyRef.current = newIdempotencyKey();
+    };
+
+    const closePayment = () => {
+        setPaymentTarget(null);
+        paymentForm.reset();
+        paymentKeyRef.current = '';
+    };
+
+    const submitPayment = (event: FormEvent) => {
+        event.preventDefault();
+        if (!paymentTarget) return;
+
+        paymentForm.post(
+            route('cash-advances.payments.store', paymentTarget.id),
+            {
+                preserveScroll: true,
+                headers: { 'Idempotency-Key': paymentKeyRef.current },
+                onSuccess: () => closePayment(),
+            },
+        );
     };
 
     const fail = (message: string) => {
@@ -380,7 +484,7 @@ export default function CashAdvancesIndex({
             return fail('Pilih pegawai terlebih dahulu.');
         }
 
-        if (!rowLocked && baseSalary <= 0) {
+        if (baseSalary <= 0) {
             return fail(
                 'Pegawai ini belum punya gaji pokok. Lengkapi jenjang/grade pegawai sebelum mencatat kasbon.',
             );
@@ -390,10 +494,12 @@ export default function CashAdvancesIndex({
             return fail('Pokok pinjaman harus lebih dari 0.');
         }
 
-        if (maxPrincipal > 0 && principalValue > maxPrincipal) {
+        if (maxPrincipal > 0 && principalValue > availablePlafon) {
             return fail(
-                `Pokok pinjaman melebihi plafon ${MAX_PRINCIPAL_PERCENT}% gaji pokok (${rupiah(
-                    maxPrincipal,
+                `Pokok pinjaman melebihi ${
+                    activeOutstandingForEmployee > 0 ? 'sisa ' : ''
+                }plafon ${principalPercentLabel} gaji pokok (${rupiah(
+                    availablePlafon,
                 )}).`,
             );
         }
@@ -407,7 +513,7 @@ export default function CashAdvancesIndex({
 
             if (maxInstallment > 0 && installmentValue > maxInstallment) {
                 return fail(
-                    `Cicilan melebihi batas ${MAX_INSTALLMENT_PERCENT}% gaji pokok (${rupiah(
+                    `Cicilan melebihi batas ${maxInstallmentPercent}% gaji pokok (${rupiah(
                         maxInstallment,
                     )}).`,
                 );
@@ -420,20 +526,54 @@ export default function CashAdvancesIndex({
 
         setFormError(null);
 
-        if (editingAdvance) {
-            form.put(route('cash-advances.update', editingAdvance.id), {
-                preserveScroll: true,
-                onSuccess: () => closeForm(),
-            });
-            return;
-        }
-
         form.post(route('cash-advances.store'), {
             preserveScroll: true,
+            headers: { 'Idempotency-Key': createKeyRef.current },
             onSuccess: () => {
                 form.reset('principal_amount', 'installment_amount', 'note');
                 closeForm();
             },
+        });
+    };
+
+    const isRowSelected = (id: number) =>
+        detail?.id === id || openRowId === id;
+
+    const menuOpenChange = (id: number) => (open: boolean) =>
+        setOpenRowId((current) => {
+            if (open) return id;
+
+            return current === id ? null : current;
+        });
+
+    const openStatement = (advance: Advance) => {
+        setDetail(null);
+        setStatementPreview({
+            previewUrl: route('cash-advances.statement', {
+                cashAdvance: advance.id,
+                preview: 1,
+            }),
+            downloadUrl: route('cash-advances.statement', advance.id),
+            title: 'Preview Riwayat Kasbon',
+            subtitle: `${advance.employee} · ${advance.nip} · ${cashAdvanceStatusLabel(advance.status)}`,
+            downloadLabel: 'Download PDF',
+            loadingMessage: `Menyiapkan riwayat kasbon ${advance.employee}…`,
+            downloadingMessage: `Sedang mengunduh riwayat kasbon ${advance.employee}…`,
+        });
+    };
+
+    const openAllStatementsPreview = () => {
+        setDetail(null);
+        setStatementPreview({
+            previewUrl: route('cash-advances.statements.all', {
+                preview: 1,
+            }),
+            downloadUrl: route('cash-advances.statements.all'),
+            title: 'Preview Semua Riwayat Kasbon',
+            subtitle: `${advances.length} kasbon · semua pegawai`,
+            downloadLabel: 'Download Semua Kasbon',
+            loadingMessage: `Menyusun ${advances.length} riwayat kasbon…`,
+            downloadingMessage: `Sedang menyusun & mengunduh ${advances.length} riwayat kasbon…`,
         });
     };
 
@@ -443,21 +583,36 @@ export default function CashAdvancesIndex({
 
             <PageHeader
                 title="Kasbon"
-                subtitle="Plafon 1x gaji pokok; cicilan maks 25%."
+                subtitle={`Plafon ${principalPercentLabel} gaji pokok; cicilan maks ${maxInstallmentPercent}%.`}
                 breadcrumb={[{ label: 'SDM' }, { label: 'Kasbon' }]}
                 actions={
-                    <button
-                        type="button"
-                        className="btn btn-ink btn-sm"
-                        onClick={openCreate}
-                    >
-                        <Plus className="h-3.5 w-3.5" />
-                        Tambah Kasbon
-                    </button>
+                    <>
+                        <span className="chip chip-brand">
+                            {advances.length} kasbon
+                        </span>
+                        {advances.length > 0 && (
+                            <button
+                                type="button"
+                                className="btn btn-soft btn-sm"
+                                onClick={openAllStatementsPreview}
+                            >
+                                <FileText className="h-3.5 w-3.5" />
+                                Preview Semua Kasbon
+                            </button>
+                        )}
+                        <button
+                            type="button"
+                            className="btn btn-ink btn-sm"
+                            onClick={openCreate}
+                        >
+                            <Plus className="h-3.5 w-3.5" />
+                            Tambah Kasbon
+                        </button>
+                    </>
                 }
             />
 
-            <div className="flex flex-col gap-5">
+            <div className="mt-5 flex flex-col gap-5">
                 <KpiGrid>
                     <StatCard
                         label="Total pokok"
@@ -469,6 +624,7 @@ export default function CashAdvancesIndex({
                         }
                         icon={Wallet}
                         tone="brand"
+                        hint="pokok kasbon tercatat"
                     />
                     <StatCard
                         label="Sisa kasbon"
@@ -480,6 +636,7 @@ export default function CashAdvancesIndex({
                         }
                         icon={BadgeDollarSign}
                         tone="warn"
+                        hint="belum lunas"
                     />
                     <StatCard
                         label="Kasbon aktif"
@@ -493,20 +650,22 @@ export default function CashAdvancesIndex({
                         value={<CountUp value={advances.length} />}
                         icon={Wallet}
                         tone="info"
+                        hint="termasuk lunas & batal"
                     />
                 </KpiGrid>
 
-                <section className="card min-w-0 p-5 sm:p-6">
-                    <SectionHeader
+                {advances.length > 0 && (
+                    <ChartCard
                         title="Pokok vs Sisa per Status"
                         description="Ringkasan nilai kasbon yang berjalan."
-                    />
-                    <ChartBars
-                        data={chartData}
-                        height={170}
-                        format={compactRupiah}
-                    />
-                </section>
+                    >
+                        <ChartBars
+                            data={chartData}
+                            height={170}
+                            format={compactRupiah}
+                        />
+                    </ChartCard>
+                )}
 
                 <FilterCard
                     title="Filter Kasbon"
@@ -514,194 +673,315 @@ export default function CashAdvancesIndex({
                     summary={`${filtered.length} dari ${advances.length} kasbon`}
                     chips={filterChips}
                     emptyText="Menampilkan seluruh kasbon tercatat."
-                >
-                    <FilterBar
-                        columns={4}
-                        action={
-                            <FilterReset
-                                onClick={resetFilters}
-                                activeCount={activeFilters}
-                            />
-                        }
-                    >
+                    search={
                         <TableSearch
                             value={query}
                             onChange={setQuery}
                             placeholder="Cari nama atau NIP…"
+                            label="Cari kasbon pegawai"
                         />
-                        <FilterSelect
-                            label="Filter status kasbon"
-                            value={statusFilter}
-                            onChange={setStatusFilter}
-                            allLabel="Semua status"
-                            options={[
-                                { value: 'ACTIVE', label: 'Aktif' },
-                                { value: 'PAID', label: 'Lunas' },
-                                { value: 'CANCELLED', label: 'Dibatalkan' },
-                            ]}
-                        />
-                        <FilterSelect
-                            label="Filter metode"
-                            value={methodFilter}
-                            onChange={setMethodFilter}
-                            allLabel="Semua metode"
-                            options={[
-                                { value: 'CICIL', label: 'Cicil' },
-                                { value: 'LUNAS', label: 'Lunas' },
-                            ]}
-                        />
+                    }
+                    quick={
                         <FilterCheck
                             label="Hanya yang masih bersisa"
                             checked={outstandingOnly}
                             onChange={setOutstandingOnly}
+                            icon={<Wallet className="h-3.5 w-3.5" />}
                         />
-                    </FilterBar>
-                </FilterCard>
+                    }
+                    advanced={
+                        <>
+                            <FilterSelect
+                                label="Status kasbon"
+                                value={statusFilter}
+                                onChange={setStatusFilter}
+                                allLabel="Semua status"
+                                icon={
+                                    <BadgeDollarSign className="h-3.5 w-3.5 text-[var(--ok)]" />
+                                }
+                                options={[
+                                    { value: 'ACTIVE', label: 'Aktif' },
+                                    { value: 'PAID', label: 'Lunas' },
+                                    { value: 'CANCELLED', label: 'Dibatalkan' },
+                                ]}
+                            />
+                            <FilterSelect
+                                label="Metode"
+                                value={methodFilter}
+                                onChange={setMethodFilter}
+                                allLabel="Semua metode"
+                                icon={
+                                    <Wallet className="h-3.5 w-3.5 text-[var(--info)]" />
+                                }
+                                options={[
+                                    { value: 'CICIL', label: 'Cicil · Payroll' },
+                                    { value: 'LUNAS', label: 'Lunas · Payroll' },
+                                    {
+                                        value: 'MANUAL',
+                                        label: 'Manual · Luar payroll',
+                                    },
+                                ]}
+                            />
+                        </>
+                    }
+                    advancedActiveCount={activeAdvancedFilters}
+                    onClearAdvanced={resetAdvancedFilters}
+                    onReset={resetFilters}
+                />
 
-                <section className="card min-w-0 p-5 sm:p-6">
-                    <SectionHeader
-                        title="Daftar Kasbon"
-                        description={`${filtered.length} dari ${advances.length} kasbon tercatat`}
-                    />
-
-                    <p className="table-hint">
-                        Geser ke samping untuk kolom lain →
-                    </p>
-
-                    <div className="table-wrap">
-                        <table className="data">
-                            <thead>
-                                <tr>
-                                    <th scope="col">Pegawai</th>
-                                    <th scope="col" className="text-right">
-                                        Pokok
-                                    </th>
-                                    <th scope="col" className="text-right">
-                                        Cicilan
-                                    </th>
-                                    <th scope="col" className="text-right">
-                                        Sisa
-                                    </th>
-                                    <th scope="col">Metode</th>
-                                    <th scope="col">Status</th>
-                                    <th scope="col" className="text-right">
-                                        Aksi
-                                    </th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {pagination.paged.map((advance) => (
-                                    <tr key={advance.id}>
-                                        <td>
-                                            <p className="t-strong font-semibold">
-                                                {advance.employee}
-                                            </p>
-                                            <p className="t-muted font-mono text-[11px]">
-                                                {advance.nip} ·{' '}
-                                                {advance.started_at}
-                                            </p>
-                                        </td>
-                                        <td className="num t-strong whitespace-nowrap text-right font-semibold">
-                                            {rupiah(advance.principal)}
-                                        </td>
-                                        <td className="num t-body whitespace-nowrap text-right">
-                                            {rupiah(advance.installment)}
-                                        </td>
-                                        <td
-                                            className="num whitespace-nowrap text-right"
-                                            style={{ color: 'var(--bad)' }}
-                                        >
-                                            {rupiah(advance.outstanding)}
-                                        </td>
-                                        <td>
-                                            <span className="chip chip-neutral">
-                                                {advance.method}
-                                            </span>
-                                        </td>
-                                        <td>
-                                            <span
-                                                className={`chip ${statusChip(
-                                                    advance.status,
-                                                )}`}
-                                            >
-                                                {statusLabel(advance.status)}
-                                            </span>
-                                        </td>
-                                        <td className="text-right">
-                                            {advance.status === 'ACTIVE' && (
-                                                <div className="flex items-center justify-end gap-1">
-                                                    <button
-                                                        type="button"
-                                                        className="btn btn-ghost btn-xs"
-                                                        onClick={() =>
-                                                            openEdit(advance)
-                                                        }
-                                                    >
-                                                        Ubah
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        className="btn btn-ghost btn-xs"
-                                                        style={{
-                                                            color: 'var(--bad)',
-                                                        }}
-                                                        onClick={() =>
-                                                            setCancelTarget(
-                                                                advance,
-                                                            )
-                                                        }
-                                                    >
-                                                        Batalkan
-                                                    </button>
-                                                </div>
-                                            )}
-                                        </td>
-                                    </tr>
-                                ))}
-
-                                {filtered.length === 0 && (
+                <TableCard
+                    title="Daftar Kasbon"
+                    description={`${filtered.length} dari ${advances.length} kasbon tercatat`}
+                    hint="Klik baris atau ikon ⋯ di kolom Aksi untuk membuka drawer detail & riwayat mutasi."
+                    footer={
+                        <TablePagination
+                            page={pagination.page}
+                            pageCount={pagination.pageCount}
+                            total={pagination.total}
+                            perPage={pagination.perPage}
+                            start={pagination.start}
+                            onPageChange={pagination.setPage}
+                            onPerPageChange={pagination.setPerPage}
+                            label="kasbon"
+                        />
+                    }
+                >
+                    {filtered.length === 0 ? (
+                        <EmptyState
+                            icon={Wallet}
+                            title="Belum ada kasbon"
+                            description="Kasbon pegawai yang dicatat akan muncul di sini lengkap dengan sisa cicilannya."
+                        />
+                    ) : (
+                        <div className="table-wrap">
+                            <table className="data table-refined">
+                                <thead>
                                     <tr>
-                                        <td colSpan={7}>
-                                            <EmptyState
-                                                icon={Wallet}
-                                                title="Belum ada kasbon"
-                                                description="Kasbon pegawai yang dicatat akan muncul di sini lengkap dengan sisa cicilannya."
-                                            />
-                                        </td>
+                                        <th scope="col">Pegawai</th>
+                                        <th scope="col" className="text-right">
+                                            Pokok
+                                        </th>
+                                        <th scope="col" className="text-right">
+                                            Cicilan
+                                        </th>
+                                        <th scope="col" className="text-right">
+                                            Sisa
+                                        </th>
+                                        <th scope="col">Metode</th>
+                                        <th scope="col">Status</th>
+                                        <th scope="col" className="text-right">
+                                            Aksi
+                                        </th>
                                     </tr>
-                                )}
-                            </tbody>
-                        </table>
-                    </div>
-                    <TablePagination
-                        page={pagination.page}
-                        pageCount={pagination.pageCount}
-                        total={pagination.total}
-                        perPage={pagination.perPage}
-                        start={pagination.start}
-                        onPageChange={pagination.setPage}
-                        onPerPageChange={pagination.setPerPage}
-                        label="kasbon"
-                    />
-                </section>
+                                </thead>
+                                <tbody>
+                                    {pagination.paged.map((advance) => (
+                                        <tr
+                                            key={advance.id}
+                                            onClick={() => setDetail(advance)}
+                                            className={`cursor-pointer ${
+                                                isRowSelected(advance.id)
+                                                    ? 'is-selected'
+                                                    : ''
+                                            }`}
+                                        >
+                                            <td className="whitespace-nowrap">
+                                                <div className="flex items-center gap-2.5">
+                                                    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[var(--surface-2)] text-[var(--text-2)]">
+                                                        <Wallet className="h-3.5 w-3.5" />
+                                                    </span>
+                                                    <span>
+                                                        <span className="t-strong block font-semibold">
+                                                            {advance.employee}
+                                                        </span>
+                                                        <span className="t-muted num block text-[11px]">
+                                                            {advance.nip} ·{' '}
+                                                            {readableDate(
+                                                                advance.started_at,
+                                                            )}
+                                                        </span>
+                                                    </span>
+                                                </div>
+                                            </td>
+                                            <td className="num t-strong whitespace-nowrap text-right font-semibold">
+                                                {rupiah(advance.principal)}
+                                            </td>
+                                            <td className="num t-body whitespace-nowrap text-right">
+                                                {advance.method === 'CICIL'
+                                                    ? rupiah(
+                                                          advance.installment,
+                                                      )
+                                                    : '—'}
+                                            </td>
+                                            <td
+                                                className="num whitespace-nowrap text-right font-semibold"
+                                                style={{
+                                                    color:
+                                                        advance.outstanding > 0
+                                                            ? 'var(--bad)'
+                                                            : 'var(--text-3)',
+                                                }}
+                                            >
+                                                {rupiah(advance.outstanding)}
+                                            </td>
+                                            <td>
+                                                <span className="chip chip-neutral">
+                                                    {cashAdvanceMethodLabel(
+                                                        advance.method,
+                                                    )}
+                                                </span>
+                                            </td>
+                                            <td>
+                                                <span
+                                                    className={`chip ${cashAdvanceStatusChip(
+                                                        advance.status,
+                                                    )}`}
+                                                >
+                                                    {cashAdvanceStatusLabel(
+                                                        advance.status,
+                                                    )}
+                                                </span>
+                                            </td>
+                                            <td
+                                                className="text-right"
+                                                onClick={(event) =>
+                                                    event.stopPropagation()
+                                                }
+                                            >
+                                                <ActionMenu
+                                                    ariaLabel={`Aksi kasbon ${advance.employee}`}
+                                                    headerMeta={advance.nip}
+                                                    onOpenChange={menuOpenChange(
+                                                        advance.id,
+                                                    )}
+                                                    items={[
+                                                        {
+                                                            key: 'detail',
+                                                            label: 'Detail',
+                                                            icon: (
+                                                                <Eye className="h-3.5 w-3.5" />
+                                                            ),
+                                                            iconClass:
+                                                                'bg-[var(--info-bg)] text-[var(--info)]',
+                                                            onClick: () =>
+                                                                setDetail(
+                                                                    advance,
+                                                                ),
+                                                        },
+                                                        {
+                                                            key: 'statement',
+                                                            label: 'Preview & Download',
+                                                            icon: (
+                                                                <Download className="h-3.5 w-3.5" />
+                                                            ),
+                                                            iconClass:
+                                                                'bg-[var(--violet-bg)] text-[var(--violet)]',
+                                                            onClick: () =>
+                                                                openStatement(
+                                                                    advance,
+                                                                ),
+                                                        },
+                                                        ...(advance.status ===
+                                                        'ACTIVE'
+                                                            ? [
+                                                                  {
+                                                                      key: 'koreksi',
+                                                                      label: 'Koreksi',
+                                                                      icon: (
+                                                                          <Pencil className="h-3.5 w-3.5" />
+                                                                      ),
+                                                                      iconClass:
+                                                                          'bg-[var(--brand-soft)] text-[var(--brand)]',
+                                                                      onClick:
+                                                                          () =>
+                                                                              openKoreksi(
+                                                                                  advance,
+                                                                              ),
+                                                                  },
+                                                                  {
+                                                                      key: 'payment',
+                                                                      label: 'Pembayaran',
+                                                                      icon: (
+                                                                          <Wallet className="h-3.5 w-3.5" />
+                                                                      ),
+                                                                      iconClass:
+                                                                          'bg-[var(--ok-bg)] text-[var(--ok)]',
+                                                                      onClick:
+                                                                          () =>
+                                                                              openPayment(
+                                                                                  advance,
+                                                                              ),
+                                                                  },
+                                                                  {
+                                                                      key: 'cancel',
+                                                                      label: 'Batalkan',
+                                                                      icon: (
+                                                                          <Ban className="h-3.5 w-3.5" />
+                                                                      ),
+                                                                      iconClass:
+                                                                          'bg-[var(--bad-bg)] text-[var(--bad)]',
+                                                                      tone: 'danger' as const,
+                                                                      dividerBefore:
+                                                                          true,
+                                                                      onClick:
+                                                                          () =>
+                                                                              openCancel(
+                                                                                  advance,
+                                                                              ),
+                                                                  },
+                                                              ]
+                                                            : []),
+                                                    ]}
+                                                />
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
+                </TableCard>
             </div>
+
+            {detail && (
+                <CashAdvanceDetailDrawer
+                    advance={detail}
+                    baseSalary={
+                        employees.find(
+                            (employee) => employee.id === detail.employee_id,
+                        )?.base_salary ?? 0
+                    }
+                    policy={policy}
+                    onClose={() => setDetail(null)}
+                    onKoreksi={(advance) => {
+                        setDetail(null);
+                        openKoreksi(advance);
+                    }}
+                    onPayment={(advance) => {
+                        setDetail(null);
+                        openPayment(advance);
+                    }}
+                    onCancel={(advance) => {
+                        setDetail(null);
+                        openCancel(advance);
+                    }}
+                    onStatement={(advance) => openStatement(advance)}
+                />
+            )}
+
+            {statementPreview && (
+                <PdfPreviewDialog
+                    {...statementPreview}
+                    onClose={() => setStatementPreview(null)}
+                />
+            )}
 
             <FormDialog
                 open={formOpen}
                 size="form"
-                title={
-                    editingAdvance
-                        ? 'Form Koreksi Kasbon'
-                        : 'Form Kasbon Pegawai'
-                }
-                description={
-                    editingAdvance
-                        ? 'Perbaiki cicilan atau catatan pada kasbon aktif. Pegawai, pokok, dan metode mengikuti baris tabel.'
-                        : 'Catat pinjaman pegawai dengan plafon 1x gaji pokok dan cicilan maksimal 25%.'
-                }
-                submitLabel={
-                    editingAdvance ? 'Simpan Koreksi Kasbon' : 'Simpan Kasbon'
-                }
+                title="Form Kasbon Pegawai"
+                description={`Catat pinjaman pegawai dengan plafon ${principalPercentLabel} gaji pokok dan cicilan maksimal ${maxInstallmentPercent}%. Koreksi setelah dibuat dicatat sebagai mutasi.`}
+                submitLabel="Simpan Kasbon"
                 processing={form.processing}
                 onClose={closeForm}
                 onSubmit={submit}
@@ -712,7 +992,7 @@ export default function CashAdvancesIndex({
                         </span>
                         <span>
                             <span className="t-muted block text-[9px] font-semibold uppercase tracking-wide">
-                                Sisa Plafon
+                                Sisa Plafon Setelah Isi
                             </span>
                             <span className="t-strong num block text-xs font-bold">
                                 {selectedEmployee
@@ -758,12 +1038,12 @@ export default function CashAdvancesIndex({
                             {
                                 title: 'Tentukan pokok & metode',
                                 description:
-                                    'Pokok maksimal 1x gaji pokok. Metode menentukan cara pelunasan.',
+                                    `Pokok maksimal ${principalPercentLabel} gaji pokok. Metode menentukan cara pelunasan.`,
                             },
                             {
                                 title: 'Atur cicilan',
                                 description:
-                                    'Cicilan per periode maksimal 25% gaji pokok dan hanya untuk metode Cicil.',
+                                    `Cicilan per periode maksimal ${maxInstallmentPercent}% gaji pokok dan hanya untuk metode Cicil.`,
                             },
                             {
                                 title: 'Periksa tanggal & catatan',
@@ -777,108 +1057,65 @@ export default function CashAdvancesIndex({
                     <FormSection
                         step={1}
                         title="Pegawai & Gaji Pokok"
-                        description={
-                            rowLocked
-                                ? 'Pegawai terkunci dari baris kasbon yang dikoreksi.'
-                                : 'Pilih pegawai penerima kasbon; gaji pokok menentukan plafon.'
-                        }
+                        description="Pilih pegawai penerima kasbon; gaji pokok menentukan plafon."
                     >
                         <div className="space-y-3">
                             <Field
                                 label="Pegawai"
-                                required={!rowLocked}
-                                locked={rowLocked}
+                                required
                                 error={form.errors.employee_id}
+                                hint="Hanya pegawai aktif. Gaji pokok diambil dari jenjang/grade atau nominal individual pegawai."
                             >
-                                {rowLocked ? (
-                                    <div className="flex w-full items-center justify-between gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-3.5">
-                                        <span className="flex min-w-0 items-center gap-3">
-                                            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-gradient-to-br from-[var(--brand-2)] to-[var(--brand)] text-xs font-bold text-white shadow-sm">
-                                                {initials(
-                                                    selectedEmployee?.name ??
-                                                        '?',
-                                                )}
-                                            </span>
-                                            <span className="min-w-0">
-                                                <span className="flex items-center gap-2">
-                                                    <span className="t-strong truncate text-xs font-bold sm:text-sm">
-                                                        {selectedEmployee?.name ??
-                                                            '-'}
-                                                    </span>
+                                <button
+                                    type="button"
+                                    className="flex w-full items-center justify-between gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-3.5 text-left transition-colors hover:border-[var(--brand)] hover:bg-[var(--surface)]"
+                                    onClick={openEmployeePicker}
+                                >
+                                    <span className="flex min-w-0 items-center gap-3">
+                                        <span
+                                            className={`grid h-10 w-10 shrink-0 place-items-center rounded-full text-xs font-bold shadow-sm ${
+                                                selectedEmployee
+                                                    ? 'bg-gradient-to-br from-[var(--brand-2)] to-[var(--brand)] text-white'
+                                                    : 'border border-dashed border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text-3)]'
+                                            }`}
+                                        >
+                                            {selectedEmployee ? (
+                                                initials(selectedEmployee.name)
+                                            ) : (
+                                                <UserRound className="h-4 w-4" />
+                                            )}
+                                        </span>
+                                        <span className="min-w-0">
+                                            <span className="flex items-center gap-2">
+                                                <span
+                                                    className={`truncate text-xs font-bold sm:text-sm ${
+                                                        selectedEmployee
+                                                            ? 't-strong'
+                                                            : 't-muted'
+                                                    }`}
+                                                >
+                                                    {selectedEmployee?.name ??
+                                                        'Pilih pegawai'}
+                                                </span>
+                                                {selectedEmployee && (
                                                     <span className="chip chip-neutral text-[10px]">
-                                                        {selectedEmployee?.nip}
+                                                        {selectedEmployee.nip}
                                                     </span>
-                                                </span>
-                                                <span className="t-muted mt-0.5 block truncate text-[11px]">
-                                                    {selectedEmployee
-                                                        ? `Gaji pokok ${rupiah(
-                                                              baseSalary,
-                                                          )}`
-                                                        : 'Gaji pokok pegawai tidak terbaca (pegawai nonaktif)'}
-                                                </span>
-                                            </span>
-                                        </span>
-                                        <span className="chip chip-neutral inline-flex shrink-0 items-center gap-1 text-[10px]">
-                                            <Lock className="h-3 w-3" />
-                                            Dari baris
-                                        </span>
-                                    </div>
-                                ) : (
-                                    <button
-                                        type="button"
-                                        className="flex w-full items-center justify-between gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-3.5 text-left transition-colors hover:border-[var(--brand)] hover:bg-[var(--surface)]"
-                                        onClick={openEmployeePicker}
-                                    >
-                                        <span className="flex min-w-0 items-center gap-3">
-                                            <span
-                                                className={`grid h-10 w-10 shrink-0 place-items-center rounded-full text-xs font-bold shadow-sm ${
-                                                    selectedEmployee
-                                                        ? 'bg-gradient-to-br from-[var(--brand-2)] to-[var(--brand)] text-white'
-                                                        : 'border border-dashed border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text-3)]'
-                                                }`}
-                                            >
-                                                {selectedEmployee ? (
-                                                    initials(
-                                                        selectedEmployee.name,
-                                                    )
-                                                ) : (
-                                                    <UserRound className="h-4 w-4" />
                                                 )}
                                             </span>
-                                            <span className="min-w-0">
-                                                <span className="flex items-center gap-2">
-                                                    <span
-                                                        className={`truncate text-xs font-bold sm:text-sm ${
-                                                            selectedEmployee
-                                                                ? 't-strong'
-                                                                : 't-muted'
-                                                        }`}
-                                                    >
-                                                        {selectedEmployee?.name ??
-                                                            'Pilih pegawai'}
-                                                    </span>
-                                                    {selectedEmployee && (
-                                                        <span className="chip chip-neutral text-[10px]">
-                                                            {
-                                                                selectedEmployee.nip
-                                                            }
-                                                        </span>
-                                                    )}
-                                                </span>
-                                                <span className="t-muted mt-0.5 block truncate text-[11px]">
-                                                    {selectedEmployee
-                                                        ? `Gaji pokok ${rupiah(
-                                                              baseSalary,
-                                                          )}`
-                                                        : 'Klik untuk mencari nama atau NIP'}
-                                                </span>
+                                            <span className="t-muted mt-0.5 block truncate text-[11px]">
+                                                {selectedEmployee
+                                                    ? `Gaji pokok ${rupiah(
+                                                          baseSalary,
+                                                      )} · Klik untuk ganti pegawai`
+                                                    : 'Belum ada pegawai dipilih — klik untuk mencari nama atau NIP'}
                                             </span>
                                         </span>
-                                        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--text-2)]">
-                                            <ChevronRight className="h-4 w-4" />
-                                        </span>
-                                    </button>
-                                )}
+                                    </span>
+                                    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--text-2)]">
+                                        <ChevronRight className="h-4 w-4" />
+                                    </span>
+                                </button>
                             </Field>
 
                             <div className="grid gap-2 sm:grid-cols-3">
@@ -897,7 +1134,7 @@ export default function CashAdvancesIndex({
                                 </div>
                                 <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-3">
                                     <p className="t-muted text-[10px] font-semibold uppercase tracking-wide">
-                                        Plafon 1x
+                                        Plafon {principalPercentLabel}
                                     </p>
                                     <p
                                         className="num mt-0.5 text-sm font-bold"
@@ -908,13 +1145,14 @@ export default function CashAdvancesIndex({
                                             : '—'}
                                     </p>
                                     <p className="t-muted mt-0.5 text-[10px] leading-relaxed">
-                                        Pokok kasbon tidak boleh melebihi nilai
-                                        ini.
+                                        {activeOutstandingForEmployee > 0
+                                            ? `Terpakai ${rupiah(activeOutstandingForEmployee)}. Sisa tersedia ${rupiah(availablePlafon)}.`
+                                            : 'Pokok kasbon tidak boleh melebihi nilai ini.'}
                                     </p>
                                 </div>
                                 <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-3">
                                     <p className="t-muted text-[10px] font-semibold uppercase tracking-wide">
-                                        Cicilan Maks 25%
+                                        Cicilan Maks {maxInstallmentPercent}%
                                     </p>
                                     <p
                                         className="num mt-0.5 text-sm font-bold"
@@ -930,9 +1168,7 @@ export default function CashAdvancesIndex({
                                 </div>
                             </div>
 
-                            {selectedEmployee &&
-                                baseSalary <= 0 &&
-                                !rowLocked && (
+                            {selectedEmployee && baseSalary <= 0 && (
                                     <p
                                         className="flex items-start gap-2 rounded-2xl border px-3 py-2 text-[11px]"
                                         style={{
@@ -963,13 +1199,16 @@ export default function CashAdvancesIndex({
                                     label="Pokok pinjaman (Rp)"
                                     htmlFor="principal_amount"
                                     required
-                                    locked={rowLocked}
                                     error={form.errors.principal_amount}
                                     hint={
                                         selectedEmployee
                                             ? `Maksimal ${rupiah(
-                                                  maxPrincipal,
-                                              )} (1x gaji pokok).`
+                                                  availablePlafon,
+                                              )} (${principalPercentLabel} gaji pokok${
+                                                  activeOutstandingForEmployee > 0
+                                                      ? `, sisa setelah kasbon aktif ${rupiah(activeOutstandingForEmployee)}`
+                                                      : ''
+                                              }).`
                                             : 'Pilih pegawai untuk melihat plafon.'
                                     }
                                 >
@@ -978,9 +1217,15 @@ export default function CashAdvancesIndex({
                                         type="number"
                                         min="0"
                                         inputMode="numeric"
-                                        placeholder="cth. 1500000"
+                                        placeholder={
+                                            selectedEmployee &&
+                                            availablePlafon > 0
+                                                ? `Maks. ${Math.round(
+                                                      availablePlafon,
+                                                  )}`
+                                                : 'cth. 1500000'
+                                        }
                                         className="input num disabled:opacity-50"
-                                        disabled={rowLocked}
                                         value={form.data.principal_amount}
                                         aria-invalid={
                                             !!form.errors.principal_amount
@@ -1005,18 +1250,18 @@ export default function CashAdvancesIndex({
                                     label="Metode pelunasan"
                                     htmlFor="payment_method"
                                     required
-                                    locked={rowLocked}
                                     error={form.errors.payment_method}
                                     hint={
-                                        form.data.payment_method === 'LUNAS'
-                                            ? 'Lunas: tidak ada potongan bertahap, sisa dibayar sekaligus.'
-                                            : 'Cicil: sisa dipotong tiap periode payroll.'
+                                        form.data.payment_method === 'MANUAL'
+                                            ? 'Manual: tidak dipotong payroll; pelunasan dicatat lewat tombol Pembayaran.'
+                                            : form.data.payment_method === 'LUNAS'
+                                              ? 'Lunas: sisa dipotong penuh di payroll periode berikutnya.'
+                                              : 'Cicil: sisa dipotong installment tiap periode payroll.'
                                     }
                                 >
                                     <select
                                         id="payment_method"
                                         className="select disabled:opacity-50"
-                                        disabled={rowLocked}
                                         value={form.data.payment_method}
                                         aria-invalid={
                                             !!form.errors.payment_method
@@ -1030,8 +1275,15 @@ export default function CashAdvancesIndex({
                                             changeMethod(e.target.value)
                                         }
                                     >
-                                        <option value="CICIL">Cicil</option>
-                                        <option value="LUNAS">Lunas</option>
+                                        <option value="CICIL">
+                                            Cicil · Payroll
+                                        </option>
+                                        <option value="LUNAS">
+                                            Lunas · Payroll
+                                        </option>
+                                        <option value="MANUAL">
+                                            Manual · Di luar payroll
+                                        </option>
                                     </select>
                                 </Field>
                             </div>
@@ -1045,11 +1297,11 @@ export default function CashAdvancesIndex({
                                     }
                                     error={form.errors.installment_amount}
                                     hint={
-                                        form.data.payment_method === 'LUNAS'
-                                            ? 'Tidak aktif — metode Lunas menyimpan cicilan 0.'
+                                        form.data.payment_method !== 'CICIL'
+                                            ? 'Tidak aktif — hanya metode Cicil yang memakai cicilan.'
                                             : `Maksimal ${rupiah(
                                                   maxInstallment,
-                                              )} (25% gaji pokok).`
+                                              )} (${maxInstallmentPercent}% gaji pokok).`
                                     }
                                 >
                                     <input
@@ -1057,7 +1309,15 @@ export default function CashAdvancesIndex({
                                         type="number"
                                         min="0"
                                         inputMode="numeric"
-                                        placeholder="cth. 300000"
+                                        placeholder={
+                                            form.data.payment_method !== 'CICIL'
+                                                ? 'Tidak aktif'
+                                                : maxInstallment > 0
+                                                  ? `cth. ${Math.round(
+                                                        maxInstallment / 2,
+                                                    )}`
+                                                  : 'cth. 300000'
+                                        }
                                         className="input num disabled:opacity-50"
                                         disabled={
                                             form.data.payment_method !== 'CICIL'
@@ -1092,8 +1352,8 @@ export default function CashAdvancesIndex({
                                             : '—'}
                                     </p>
                                     <p className="t-muted mt-0.5 text-[10px] leading-relaxed">
-                                        Dihitung dari plafon dikurangi pokok
-                                        yang diisi.
+                                        Sisa plafon tersedia sebelum kasbon ini
+                                        dikurangi pokok yang diisi.
                                     </p>
                                 </div>
                             </div>
@@ -1110,8 +1370,8 @@ export default function CashAdvancesIndex({
                                 <Field
                                     label="Tanggal mulai"
                                     required
-                                    locked={rowLocked}
                                     error={form.errors.started_at}
+                                    hint="Tanggal kasbon mulai berjalan; dipakai sebagai tanggal mutasi awal."
                                 >
                                     <DatePicker
                                         label="Tanggal mulai kasbon"
@@ -1119,7 +1379,6 @@ export default function CashAdvancesIndex({
                                         onChange={(value) =>
                                             form.setData('started_at', value)
                                         }
-                                        disabled={rowLocked}
                                         fullWidth
                                         showLabel={false}
                                     />
@@ -1138,7 +1397,7 @@ export default function CashAdvancesIndex({
                                     htmlFor="note"
                                     optional
                                     error={form.errors.note}
-                                    hint="Tuliskan tujuan kasbon, mis. biaya sekolah atau kebutuhan mendesak."
+                                    hint="Opsional. Tuliskan tujuan kasbon agar mudah diaudit, mis. biaya sekolah atau kebutuhan mendesak."
                                 >
                                     <div className="flex items-start gap-2.5 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-3 transition-colors focus-within:border-[var(--ink)] focus-within:bg-[var(--surface)]">
                                         <FileText className="mt-0.5 h-4 w-4 shrink-0 text-[var(--text-3)]" />
@@ -1171,6 +1430,523 @@ export default function CashAdvancesIndex({
                 </div>
             </FormDialog>
 
+            <FormDialog
+                open={koreksiTarget !== null}
+                size="md"
+                title="Koreksi Kasbon"
+                description={
+                    koreksiTarget
+                        ? `${koreksiTarget.employee} · pokok ${rupiah(koreksiTarget.principal)} · sisa ${rupiah(koreksiTarget.outstanding)}`
+                        : undefined
+                }
+                submitLabel="Simpan Koreksi"
+                processing={
+                    koreksiType === 'INSTALLMENT'
+                        ? installmentForm.processing
+                        : adjustForm.processing
+                }
+                onClose={closeKoreksi}
+                onSubmit={submitKoreksi}
+            >
+                <div className="space-y-4 sm:space-y-5">
+                    {koreksiType === 'INSTALLMENT' ? (
+                        <FormErrorSummary
+                            errors={installmentForm.errors}
+                            title="Periksa isian koreksi cicilan"
+                        />
+                    ) : (
+                        <FormErrorSummary
+                            errors={adjustForm.errors}
+                            title="Periksa isian koreksi pokok"
+                        />
+                    )}
+
+                    <FormGuide
+                        title="Panduan koreksi"
+                        description="Pilih jenis koreksi, isi detailnya, lalu simpan. Semua koreksi tercatat di riwayat mutasi."
+                        steps={[
+                            {
+                                title: 'Pilih jenis koreksi',
+                                description:
+                                    'Tambah/kurangi pokok mengubah sisa kasbon; Ubah cicilan hanya tersedia untuk metode Cicil.',
+                            },
+                            {
+                                title: 'Isi nominal & tanggal',
+                                description:
+                                    'Nominal koreksi wajib lebih dari 0. Tanggal dicatat sebagai tanggal mutasi.',
+                            },
+                            {
+                                title: 'Tulis alasan koreksi',
+                                description:
+                                    'Catatan wajib untuk koreksi pokok agar perubahan mudah diaudit.',
+                            },
+                        ]}
+                        note="Koreksi tidak dapat dilakukan saat payroll pegawai sedang menunggu persetujuan."
+                    />
+
+                    {koreksiTarget && (
+                        <div className="grid gap-2 sm:grid-cols-3">
+                            <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-3">
+                                <p className="t-muted text-[10px] font-semibold uppercase tracking-wide">
+                                    Pokok saat ini
+                                </p>
+                                <p className="num t-strong mt-0.5 text-sm font-bold">
+                                    {rupiah(koreksiTarget.principal)}
+                                </p>
+                                <p className="t-muted mt-0.5 text-[10px]">
+                                    Nilai pinjaman tercatat.
+                                </p>
+                            </div>
+                            <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-3">
+                                <p className="t-muted text-[10px] font-semibold uppercase tracking-wide">
+                                    Sisa saat ini
+                                </p>
+                                <p className="num t-strong mt-0.5 text-sm font-bold">
+                                    {rupiah(koreksiTarget.outstanding)}
+                                </p>
+                                <p className="t-muted mt-0.5 text-[10px]">
+                                    Belum dilunasi.
+                                </p>
+                            </div>
+                            <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-3">
+                                <p className="t-muted text-[10px] font-semibold uppercase tracking-wide">
+                                    Gaji pokok
+                                </p>
+                                <p className="num t-strong mt-0.5 text-sm font-bold">
+                                    {koreksiBaseSalary > 0
+                                        ? rupiah(koreksiBaseSalary)
+                                        : '—'}
+                                </p>
+                                <p className="t-muted mt-0.5 text-[10px]">
+                                    Dasar plafon & cicilan.
+                                </p>
+                            </div>
+                        </div>
+                    )}
+
+                    <FormSection
+                        step={1}
+                        title="Jenis Koreksi"
+                        description="Pilih perubahan yang ingin dicatat."
+                    >
+                        <Field
+                            label="Jenis koreksi"
+                            htmlFor="koreksi_type"
+                            required
+                            hint={
+                                koreksiType === 'ADD'
+                                    ? 'Menambah pokok pinjaman dan sisa kasbon; total sisa aktif harus tetap dalam plafon gaji pokok.'
+                                    : koreksiType === 'SUB'
+                                      ? 'Mengurangi pokok pinjaman dan sisa kasbon; sisa tidak boleh negatif.'
+                                      : 'Mengubah nominal cicilan per periode untuk metode Cicil.'
+                            }
+                        >
+                            <select
+                                id="koreksi_type"
+                                className="select"
+                                value={koreksiType}
+                                onChange={(event) =>
+                                    setKoreksiType(
+                                        event.target.value as
+                                            | 'ADD'
+                                            | 'SUB'
+                                            | 'INSTALLMENT',
+                                    )
+                                }
+                            >
+                                <option value="ADD">
+                                    Tambah pokok pinjaman
+                                </option>
+                                <option value="SUB">
+                                    Kurangi pokok pinjaman
+                                </option>
+                                {koreksiTarget?.method === 'CICIL' && (
+                                    <option value="INSTALLMENT">
+                                        Ubah cicilan per periode
+                                    </option>
+                                )}
+                            </select>
+                        </Field>
+                    </FormSection>
+
+                    {koreksiType === 'INSTALLMENT' ? (
+                        <FormSection
+                            step={2}
+                            title="Cicilan Baru"
+                            description="Atur ulang potongan cicilan tiap periode payroll."
+                        >
+                            <div className="space-y-4">
+                                <Field
+                                    label="Cicilan per periode (Rp)"
+                                    htmlFor="koreksi_installment"
+                                    required
+                                    error={
+                                        installmentForm.errors
+                                            .installment_amount
+                                    }
+                                    hint={`Saat ini ${rupiah(
+                                        koreksiTarget?.installment ?? 0,
+                                    )}. Maksimal ${rupiah(
+                                        koreksiMaxInstallment,
+                                    )} (${maxInstallmentPercent}% gaji pokok).`}
+                                >
+                                    <input
+                                        id="koreksi_installment"
+                                        type="number"
+                                        min="0"
+                                        inputMode="numeric"
+                                        className="input num"
+                                        placeholder={
+                                            koreksiMaxInstallment > 0
+                                                ? `cth. ${Math.round(
+                                                      koreksiMaxInstallment /
+                                                          2,
+                                                  )}`
+                                                : 'cth. 300000'
+                                        }
+                                        value={
+                                            installmentForm.data
+                                                .installment_amount
+                                        }
+                                        onChange={(event) =>
+                                            installmentForm.setData(
+                                                'installment_amount',
+                                                event.target.value,
+                                            )
+                                        }
+                                    />
+                                </Field>
+                                <Field
+                                    label="Catatan perubahan cicilan"
+                                    htmlFor="koreksi_installment_note"
+                                    optional
+                                    error={installmentForm.errors.note}
+                                    hint="Opsional. Alasan perubahan cicilan disimpan di riwayat mutasi."
+                                >
+                                    <textarea
+                                        id="koreksi_installment_note"
+                                        rows={2}
+                                        maxLength={255}
+                                        className="input"
+                                        placeholder="cth. Kesepakatan ulang cicilan dengan pegawai"
+                                        value={installmentForm.data.note}
+                                        onChange={(event) =>
+                                            installmentForm.setData(
+                                                'note',
+                                                event.target.value,
+                                            )
+                                        }
+                                    />
+                                </Field>
+                            </div>
+                        </FormSection>
+                    ) : (
+                        <FormSection
+                            step={2}
+                            title="Nominal, Tanggal & Alasan"
+                            description="Isi nominal koreksi, tanggal kejadian, dan alasan yang jelas."
+                        >
+                            <div className="space-y-4">
+                                <Field
+                                    label="Nominal koreksi (Rp)"
+                                    htmlFor="koreksi_amount"
+                                    required
+                                    error={adjustForm.errors.amount}
+                                    hint={
+                                        koreksiType === 'ADD'
+                                            ? 'Pokok bertambah; sisa ikut bertambah. Total sisa kasbon aktif pegawai harus tetap dalam plafon.'
+                                            : `Pokok berkurang; sisa ikut berkurang. Tidak boleh melebihi sisa saat ini ${rupiah(
+                                                  koreksiTarget?.outstanding ??
+                                                      0,
+                                              )}.`
+                                    }
+                                >
+                                    <input
+                                        id="koreksi_amount"
+                                        type="number"
+                                        min="0"
+                                        inputMode="numeric"
+                                        className="input num"
+                                        placeholder="cth. 200000"
+                                        value={adjustForm.data.amount}
+                                        onChange={(event) =>
+                                            adjustForm.setData(
+                                                'amount',
+                                                event.target.value,
+                                            )
+                                        }
+                                    />
+                                </Field>
+                                <Field
+                                    label="Tanggal koreksi"
+                                    required
+                                    error={adjustForm.errors.occurred_at}
+                                    hint="Tanggal kejadian koreksi dicatat sebagai tanggal mutasi."
+                                >
+                                    <DatePicker
+                                        label="Tanggal koreksi"
+                                        value={adjustForm.data.occurred_at}
+                                        onChange={(value) =>
+                                            adjustForm.setData(
+                                                'occurred_at',
+                                                value,
+                                            )
+                                        }
+                                        fullWidth
+                                        showLabel={false}
+                                    />
+                                </Field>
+                                <Field
+                                    label="Catatan koreksi"
+                                    htmlFor="koreksi_note"
+                                    required
+                                    error={adjustForm.errors.note}
+                                    hint="Wajib. Alasan koreksi tampil di riwayat mutasi kasbon."
+                                >
+                                    <textarea
+                                        id="koreksi_note"
+                                        rows={3}
+                                        maxLength={255}
+                                        className="input"
+                                        placeholder={
+                                            koreksiType === 'ADD'
+                                                ? 'cth. Tambah kekurangan pencairan kasbon'
+                                                : 'cth. Salah input nominal pokok saat pencatatan'
+                                        }
+                                        value={adjustForm.data.note}
+                                        onChange={(event) =>
+                                            adjustForm.setData(
+                                                'note',
+                                                event.target.value,
+                                            )
+                                        }
+                                    />
+                                </Field>
+                            </div>
+                        </FormSection>
+                    )}
+                </div>
+            </FormDialog>
+
+            <FormDialog
+                open={paymentTarget !== null}
+                size="md"
+                title="Catat Pembayaran Kasbon"
+                description={
+                    paymentTarget
+                        ? `${paymentTarget.employee} · sisa ${rupiah(
+                              paymentTarget.outstanding,
+                          )} · ${cashAdvanceMethodLabel(paymentTarget.method)}`
+                        : undefined
+                }
+                submitLabel="Simpan Pembayaran"
+                processing={paymentForm.processing}
+                onClose={closePayment}
+                onSubmit={submitPayment}
+            >
+                <div className="space-y-4 sm:space-y-5">
+                    <FormErrorSummary
+                        errors={paymentForm.errors}
+                        title="Periksa isian pembayaran"
+                    />
+
+                    <FormGuide
+                        title="Panduan pembayaran"
+                        description="Catat pembayaran manual yang diterima dari pegawai. Boleh sebagian atau langsung lunas."
+                        steps={[
+                            {
+                                title: 'Isi nominal pembayaran',
+                                description:
+                                    'Nominal tidak boleh melebihi sisa kasbon. Gunakan tombol Bayar Lunas untuk mengisi sisa penuh.',
+                            },
+                            {
+                                title: 'Pilih metode & tanggal',
+                                description:
+                                    'Tunai atau transfer bank; tanggal dicatat sebagai tanggal pembayaran.',
+                            },
+                            {
+                                title: 'Tambahkan catatan',
+                                description:
+                                    'Opsional: nomor referensi transfer, nama penyetor, atau bukti pembayaran.',
+                            },
+                        ]}
+                        note="Pembayaran manual mengurangi sisa kasbon dan tercatat di riwayat mutasi. Jika sisa menjadi 0, status kasbon otomatis Lunas."
+                    />
+
+                    {paymentTarget && (
+                        <div className="grid gap-2 sm:grid-cols-2">
+                            <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-3">
+                                <p className="t-muted text-[10px] font-semibold uppercase tracking-wide">
+                                    Sisa kasbon saat ini
+                                </p>
+                                <p className="num t-strong mt-0.5 text-sm font-bold">
+                                    {rupiah(paymentTarget.outstanding)}
+                                </p>
+                                <p className="t-muted mt-0.5 text-[10px]">
+                                    Batas maksimal pembayaran.
+                                </p>
+                            </div>
+                            <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-3">
+                                <p className="t-muted text-[10px] font-semibold uppercase tracking-wide">
+                                    Metode pelunasan
+                                </p>
+                                <p className="t-strong mt-0.5 text-sm font-bold">
+                                    {cashAdvanceMethodLabel(
+                                        paymentTarget.method,
+                                    )}
+                                </p>
+                                <p className="t-muted mt-0.5 text-[10px]">
+                                    Pokok{' '}
+                                    {rupiah(paymentTarget.principal)}
+                                </p>
+                            </div>
+                        </div>
+                    )}
+
+                    <FormSection
+                        step={1}
+                        title="Nominal Pembayaran"
+                        description="Isi jumlah uang yang dibayarkan pegawai."
+                    >
+                        <Field
+                            label="Nominal pembayaran (Rp)"
+                            htmlFor="payment_amount"
+                            required
+                            error={paymentForm.errors.amount}
+                            hint={`Tidak boleh melebihi sisa ${rupiah(
+                                paymentTarget?.outstanding ?? 0,
+                            )}. Pembayaran sebagian diperbolehkan.`}
+                        >
+                            <div className="flex items-center gap-2">
+                                <input
+                                    id="payment_amount"
+                                    type="number"
+                                    min="0"
+                                    inputMode="numeric"
+                                    className="input num"
+                                    placeholder={
+                                        paymentTarget &&
+                                        paymentTarget.outstanding > 0
+                                            ? `cth. ${Math.min(
+                                                  Math.round(
+                                                      paymentTarget.outstanding,
+                                                  ),
+                                                  500000,
+                                              )}`
+                                            : 'cth. 100000'
+                                    }
+                                    value={paymentForm.data.amount}
+                                    onChange={(event) =>
+                                        paymentForm.setData(
+                                            'amount',
+                                            event.target.value,
+                                        )
+                                    }
+                                />
+                                <button
+                                    type="button"
+                                    className="btn btn-soft btn-sm shrink-0"
+                                    onClick={() =>
+                                        paymentTarget &&
+                                        paymentForm.setData(
+                                            'amount',
+                                            String(
+                                                paymentTarget.outstanding,
+                                            ),
+                                        )
+                                    }
+                                >
+                                    Bayar Lunas
+                                </button>
+                            </div>
+                        </Field>
+                    </FormSection>
+
+                    <FormSection
+                        step={2}
+                        title="Metode & Tanggal Bayar"
+                        description="Catat cara pembayaran dan kapan uang diterima."
+                    >
+                        <div className="space-y-4">
+                            <Field
+                                label="Metode pembayaran"
+                                htmlFor="payment_channel"
+                                required
+                                error={paymentForm.errors.payment_channel}
+                                hint="Tunai: uang diterima langsung. Transfer: masuk ke rekening perusahaan."
+                            >
+                                <select
+                                    id="payment_channel"
+                                    className="select"
+                                    value={paymentForm.data.payment_channel}
+                                    onChange={(event) =>
+                                        paymentForm.setData(
+                                            'payment_channel',
+                                            event.target.value,
+                                        )
+                                    }
+                                >
+                                    <option value="CASH">
+                                        Tunai (cash)
+                                    </option>
+                                    <option value="TRANSFER">
+                                        Transfer bank
+                                    </option>
+                                </select>
+                            </Field>
+                            <Field
+                                label="Tanggal bayar"
+                                required
+                                error={paymentForm.errors.occurred_at}
+                                hint="Tanggal uang diterima; mempengaruhi urutan riwayat mutasi."
+                            >
+                                <DatePicker
+                                    label="Tanggal bayar"
+                                    value={paymentForm.data.occurred_at}
+                                    onChange={(value) =>
+                                        paymentForm.setData(
+                                            'occurred_at',
+                                            value,
+                                        )
+                                    }
+                                    fullWidth
+                                    showLabel={false}
+                                />
+                            </Field>
+                        </div>
+                    </FormSection>
+
+                    <FormSection
+                        step={3}
+                        title="Catatan Pembayaran"
+                        description="Opsional, untuk referensi pencatatan."
+                    >
+                        <Field
+                            label="Catatan"
+                            htmlFor="payment_note"
+                            optional
+                            error={paymentForm.errors.note}
+                            hint="Opsional. Catat nomor referensi transfer, nama penyetor, atau bukti pembayaran."
+                        >
+                            <textarea
+                                id="payment_note"
+                                rows={2}
+                                maxLength={255}
+                                className="input"
+                                placeholder="cth. Transfer BRI an. Budi, bukti #123"
+                                value={paymentForm.data.note}
+                                onChange={(event) =>
+                                    paymentForm.setData(
+                                        'note',
+                                        event.target.value,
+                                    )
+                                }
+                            />
+                        </Field>
+                    </FormSection>
+                </div>
+            </FormDialog>
+
             {employeePickerOpen &&
                 createPortal(
                     <div
@@ -1198,8 +1974,9 @@ export default function CashAdvancesIndex({
                                                 Pilih Pegawai Kasbon
                                             </h2>
                                             <p className="t-muted mt-0.5 text-xs">
-                                                Cari nama atau NIP. Plafon
-                                                mengikuti gaji pokok pegawai.
+                                                Hanya pegawai aktif. Gaji
+                                                pokok menentukan plafon kasbon
+                                                dan batas cicilan.
                                             </p>
                                         </div>
                                     </div>
@@ -1249,6 +2026,10 @@ export default function CashAdvancesIndex({
                                         {pickerEmployees.length} pegawai
                                     </span>
                                 </div>
+                                <p className="t-muted mt-2 text-[11px]">
+                                    Ketuk satu baris untuk memilih, atau klik
+                                    dua kali untuk langsung memakai pegawai.
+                                </p>
                             </div>
 
                             <div className="min-h-0 flex-1 space-y-2 overflow-y-auto bg-[var(--surface-2)] p-3 sm:p-4">
@@ -1307,7 +2088,28 @@ export default function CashAdvancesIndex({
                                                             Gaji pokok{' '}
                                                             {rupiah(
                                                                 employee.base_salary,
+                                                            )}{' '}
+                                                            · Sisa plafon{' '}
+                                                            {rupiah(
+                                                                Math.max(
+                                                                    employee.base_salary *
+                                                                        (maxPrincipalPercent /
+                                                                            100) -
+                                                                        employeeActiveOutstanding(
+                                                                            employee.id,
+                                                                        ),
+                                                                    0,
+                                                                ),
                                                             )}
+                                                            {employeeActiveOutstanding(
+                                                                employee.id,
+                                                            ) > 0
+                                                                ? ` · Aktif ${rupiah(
+                                                                      employeeActiveOutstanding(
+                                                                          employee.id,
+                                                                      ),
+                                                                  )}`
+                                                                : ''}
                                                         </span>
                                                     </span>
                                                 </span>
@@ -1342,11 +2144,17 @@ export default function CashAdvancesIndex({
                             <div className="flex items-center justify-between gap-2 border-t border-[var(--border)] p-4">
                                 <span className="t-muted truncate text-[11px]">
                                     Dipilih:{' '}
-                                    {employees.find(
-                                        (employee) =>
-                                            String(employee.id) ===
-                                            employeeDraftId,
-                                    )?.name ?? '-'}
+                                    {draftEmployee ? (
+                                        <>
+                                            <strong className="t-strong">
+                                                {draftEmployee.name}
+                                            </strong>{' '}
+                                            · Sisa plafon{' '}
+                                            {rupiah(draftAvailablePlafon)}
+                                        </>
+                                    ) : (
+                                        'Belum ada pegawai dipilih'
+                                    )}
                                 </span>
                                 <div className="flex shrink-0 items-center gap-2">
                                     <button
@@ -1378,31 +2186,75 @@ export default function CashAdvancesIndex({
                 title="Batalkan kasbon ini?"
                 description={
                     cancelTarget
-                        ? `${cancelTarget.employee} · sisa ${rupiah(cancelTarget.outstanding)}`
+                        ? `${cancelTarget.employee} · pokok ${rupiah(
+                              cancelTarget.principal,
+                          )} · sisa ${rupiah(
+                              cancelTarget.outstanding,
+                          )} · ${cashAdvanceMethodLabel(cancelTarget.method)}`
                         : undefined
                 }
-                confirmLabel="Batalkan kasbon"
+                confirmLabel="Batalkan Kasbon"
                 tone="danger"
                 processing={cancelling}
                 onClose={() => {
-                    if (!cancelling) setCancelTarget(null);
+                    if (!cancelling) {
+                        setCancelTarget(null);
+                        setCancelError(null);
+                    }
                 }}
                 onConfirm={() => {
                     if (!cancelTarget) return;
+                    if (!cancelNote.trim()) {
+                        setCancelError('Alasan pembatalan wajib diisi.');
+                        return;
+                    }
+                    setCancelError(null);
                     setCancelling(true);
                     router.post(
                         route('cash-advances.cancel', cancelTarget.id),
-                        {},
+                        { note: cancelNote.trim() },
                         {
                             preserveScroll: true,
+                            headers: {
+                                'Idempotency-Key': cancelKeyRef.current,
+                            },
                             onFinish: () => {
                                 setCancelling(false);
                                 setCancelTarget(null);
+                                setCancelNote('');
+                                cancelKeyRef.current = '';
                             },
                         },
                     );
                 }}
-            />
+            >
+                {cancelTarget && (
+                    <Field
+                        label="Alasan pembatalan"
+                        htmlFor="cancel_note"
+                        required
+                        error={cancelError ?? undefined}
+                        hint={`Wajib. Sisa ${
+                            cancelTarget
+                                ? rupiah(cancelTarget.outstanding)
+                                : 'Rp 0'
+                        } akan dihapus dan tercatat sebagai mutasi pembatalan; riwayat kasbon tetap tersimpan.`}
+                    >
+                        <textarea
+                            id="cancel_note"
+                            rows={3}
+                            maxLength={255}
+                            className="input"
+                            placeholder="cth. Salah input pegawai, atau kasbon sudah dilunasi tunai di luar sistem"
+                            value={cancelNote}
+                            onChange={(event) => {
+                                setCancelNote(event.target.value);
+                                if (cancelError) setCancelError(null);
+                            }}
+                        />
+                    </Field>
+                )}
+            </ConfirmDialog>
         </AuthenticatedLayout>
     );
 }
