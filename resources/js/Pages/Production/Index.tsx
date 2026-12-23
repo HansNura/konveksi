@@ -3,11 +3,7 @@ import CountUp from '@/Components/ui/CountUp';
 import DatePicker from '@/Components/ui/DatePicker';
 import EmptyState from '@/Components/ui/EmptyState';
 import Field from '@/Components/ui/Field';
-import FilterBar, {
-    FilterCheck,
-    FilterReset,
-    FilterSelect,
-} from '@/Components/ui/FilterBar';
+import { FilterCheck, FilterSelect } from '@/Components/ui/FilterBar';
 import FilterCard, { type FilterChip } from '@/Components/ui/FilterCard';
 import FormDialog from '@/Components/ui/FormDialog';
 import FormErrorSummary from '@/Components/ui/FormErrorSummary';
@@ -201,12 +197,9 @@ export default function ProductionIndex({
                 },
             ],
         }));
-    const activeFilters = [
-        query.trim(),
-        statusFilter,
-        tailorFilter,
-        varianceOnly ? 'variance' : '',
-    ].filter(Boolean).length;
+    const activeAdvancedFilters = [statusFilter, tailorFilter].filter(
+        Boolean,
+    ).length;
 
     const filterChips: FilterChip[] = [];
 
@@ -214,6 +207,7 @@ export default function ProductionIndex({
         filterChips.push({
             key: 'query',
             label: `Cari: “${query.trim()}”`,
+            tone: 'neutral',
             onClear: () => setQuery(''),
         });
     }
@@ -221,6 +215,7 @@ export default function ProductionIndex({
         filterChips.push({
             key: 'status',
             label: `Status: ${spkStatus[statusFilter]?.label ?? statusFilter}`,
+            tone: 'info',
             onClear: () => setStatusFilter(''),
         });
     }
@@ -228,6 +223,7 @@ export default function ProductionIndex({
         filterChips.push({
             key: 'tailor',
             label: `Penjahit: ${tailorFilter}`,
+            tone: 'violet',
             onClear: () => setTailorFilter(''),
         });
     }
@@ -235,9 +231,15 @@ export default function ProductionIndex({
         filterChips.push({
             key: 'variance-only',
             label: 'Hanya variance',
+            tone: 'brand',
             onClear: () => setVarianceOnly(false),
         });
     }
+
+    const resetAdvancedFilters = () => {
+        setStatusFilter('');
+        setTailorFilter('');
+    };
 
     const resetFilters = () => {
         setQuery('');
@@ -560,50 +562,50 @@ export default function ProductionIndex({
                     summary={`${filtered.length} dari ${spks.length} SPK`}
                     chips={filterChips}
                     emptyText="Menampilkan semua surat perintah kerja yang tercatat."
-                >
-                    <FilterBar
-                        columns={4}
-                        action={
-                            <FilterReset
-                                onClick={resetFilters}
-                                activeCount={activeFilters}
-                            />
-                        }
-                    >
+                    search={
                         <TableSearch
                             value={query}
                             onChange={setQuery}
                             placeholder="Cari nomor, model, mandor…"
                         />
-                        <FilterSelect
-                            label="Filter status SPK"
-                            value={statusFilter}
-                            onChange={setStatusFilter}
-                            allLabel="Semua status"
-                            options={Object.entries(spkStatus).map(
-                                ([value, meta]) => ({
-                                    value,
-                                    label: meta.label,
-                                }),
-                            )}
-                        />
-                        <FilterSelect
-                            label="Filter penjahit"
-                            value={tailorFilter}
-                            onChange={setTailorFilter}
-                            allLabel="Semua penjahit"
-                            options={employees.map((employee) => ({
-                                value: employee.full_name,
-                                label: employee.full_name,
-                            }))}
-                        />
+                    }
+                    quick={
                         <FilterCheck
                             label="Hanya variance"
                             checked={varianceOnly}
                             onChange={setVarianceOnly}
                         />
-                    </FilterBar>
-                </FilterCard>
+                    }
+                    advancedActiveCount={activeAdvancedFilters}
+                    onClearAdvanced={resetAdvancedFilters}
+                    onReset={resetFilters}
+                    advanced={
+                        <>
+                            <FilterSelect
+                                label="Filter status SPK"
+                                value={statusFilter}
+                                onChange={setStatusFilter}
+                                allLabel="Semua status"
+                                options={Object.entries(spkStatus).map(
+                                    ([value, meta]) => ({
+                                        value,
+                                        label: meta.label,
+                                    }),
+                                )}
+                            />
+                            <FilterSelect
+                                label="Filter penjahit"
+                                value={tailorFilter}
+                                onChange={setTailorFilter}
+                                allLabel="Semua penjahit"
+                                options={employees.map((employee) => ({
+                                    value: employee.full_name,
+                                    label: employee.full_name,
+                                }))}
+                            />
+                        </>
+                    }
+                />
 
                 {pagination.paged.map((spk) => {
                     const status = spkStatus[spk.status] ?? {

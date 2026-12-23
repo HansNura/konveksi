@@ -15,14 +15,18 @@ export default function PageHeader({
     actions?: ReactNode;
 }) {
     return (
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+        <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
             <div className="min-w-0">
                 {breadcrumb && breadcrumb.length > 0 && (
                     <div className="t-muted mb-2 flex flex-wrap items-center gap-2 text-xs">
                         {breadcrumb.map((crumb, index) => (
                             <span
                                 key={`${crumb.label}-${index}`}
-                                className="flex items-center gap-2"
+                                className={`${
+                                    index > 0 && index < breadcrumb.length - 1
+                                        ? 'hidden sm:flex'
+                                        : 'flex'
+                                } items-center gap-2`}
                             >
                                 {index > 0 && <span>/</span>}
                                 {crumb.href ? (
@@ -44,10 +48,14 @@ export default function PageHeader({
                 <h1 className="display t-strong text-2xl font-bold sm:text-3xl">
                     {title}
                 </h1>
-                {subtitle && <p className="t-muted mt-1 text-sm">{subtitle}</p>}
+                {subtitle && (
+                    <p className="t-muted mt-1 text-sm leading-relaxed">
+                        {subtitle}
+                    </p>
+                )}
             </div>
             {actions && (
-                <div className="page-header-actions flex flex-wrap items-center gap-2">
+                <div className="page-header-actions flex w-full flex-wrap items-center gap-2 xl:w-auto xl:justify-end">
                     {actions}
                 </div>
             )}

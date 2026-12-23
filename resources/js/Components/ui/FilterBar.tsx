@@ -1,37 +1,12 @@
 import SearchableSelect from '@/Components/ui/SearchableSelect';
 import type { ReactNode } from 'react';
 
-const columnClasses = {
-    1: 'grid-cols-1 sm:grid-cols-1',
-    2: 'grid-cols-1 sm:grid-cols-2',
-    3: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3',
-    4: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4',
-    5: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-5',
-} as const;
+function displayFilterLabel(label: string): string {
+    const stripped = label.replace(/^Filter\s+/i, '').trim();
 
-export default function FilterBar({
-    columns = 4,
-    action,
-    children,
-}: {
-    columns?: keyof typeof columnClasses;
-    action?: ReactNode;
-    children: ReactNode;
-}) {
-    return (
-        <div className="mb-3 flex flex-col gap-2">
-            <div
-                className={`grid items-start gap-2 [&>*]:min-w-0 ${columnClasses[columns]}`}
-            >
-                {children}
-            </div>
-            {action && (
-                <div className="flex flex-wrap items-center gap-2">
-                    {action}
-                </div>
-            )}
-        </div>
-    );
+    return stripped
+        ? stripped.charAt(0).toUpperCase() + stripped.slice(1)
+        : label;
 }
 
 export function FilterSelect({
@@ -40,40 +15,51 @@ export function FilterSelect({
     onChange,
     options,
     allLabel,
+    icon,
+    className = '',
 }: {
     label: string;
     value: string;
     onChange: (value: string) => void;
     options: { value: string; label: string }[];
     allLabel: string;
+    icon?: ReactNode;
+    className?: string;
 }) {
-    if (options.length > 8) {
-        return (
+    const content =
+        options.length > 8 ? (
             <SearchableSelect
                 value={value}
                 onChange={onChange}
                 placeholder={allLabel}
-                searchPlaceholder={`Cari ${label.toLowerCase()}…`}
-                emptyMessage={`${label} tidak ditemukan`}
+                searchPlaceholder={`Cari ${displayFilterLabel(label).toLowerCase()}…`}
+                emptyMessage={`${displayFilterLabel(label)} tidak ditemukan`}
                 options={[{ value: '', label: allLabel }, ...options]}
             />
+        ) : (
+            <select
+                className="select font-semibold"
+                aria-label={label}
+                value={value}
+                onChange={(event) => onChange(event.target.value)}
+            >
+                <option value="">{allLabel}</option>
+                {options.map((option) => (
+                    <option key={option.value} value={option.value}>
+                        {option.label}
+                    </option>
+                ))}
+            </select>
         );
-    }
 
     return (
-        <select
-            className="select"
-            aria-label={label}
-            value={value}
-            onChange={(event) => onChange(event.target.value)}
-        >
-            <option value="">{allLabel}</option>
-            {options.map((option) => (
-                <option key={option.value} value={option.value}>
-                    {option.label}
-                </option>
-            ))}
-        </select>
+        <div className={`space-y-1.5 ${className}`}>
+            <span className="t-body inline-flex items-center gap-1.5 px-1 text-[11px] font-semibold">
+                {icon && <span className="shrink-0">{icon}</span>}
+                {displayFilterLabel(label)}
+            </span>
+            {content}
+        </div>
     );
 }
 
@@ -81,42 +67,43 @@ export function FilterCheck({
     label,
     checked,
     onChange,
+    icon,
+    className = '',
 }: {
     label: string;
     checked: boolean;
     onChange: (checked: boolean) => void;
-}) {
-    return (
-        <label className="pill flex min-h-[2.875rem] w-full cursor-pointer items-center gap-2.5 px-4 text-xs font-medium transition-colors hover:border-[var(--border-strong)] has-[:checked]:border-[var(--brand)] has-[:checked]:bg-[var(--brand-soft)] has-[:checked]:text-[var(--brand-dark)] sm:min-h-[2.6rem]">
-            <input
-                type="checkbox"
-                checked={checked}
-                onChange={(event) => onChange(event.target.checked)}
-                className="h-4 w-4 shrink-0 rounded accent-[var(--brand)]"
-            />
-            <span className="min-w-0 truncate">{label}</span>
-        </label>
-    );
-}
-
-export function FilterReset({
-    onClick,
-    activeCount = 0,
-}: {
-    onClick: () => void;
-    activeCount?: number;
+    icon?: ReactNode;
+    className?: string;
 }) {
     return (
         <button
             type="button"
-            className="btn btn-ghost btn-xs"
-            onClick={onClick}
-            disabled={activeCount === 0}
+            aria-pressed={checked}
+            onClick={() => onChange(!checked)}
+            className={`inline-flex min-h-[2.875rem] w-full cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-2 text-[11px] font-semibold transition-colors focus-visible:outline-none focus-visible:border-[var(--border-strong)] focus-visible:ring-[3px] focus-visible:ring-[color-mix(in_srgb,var(--brand)_14%,transparent)] sm:min-h-[2.6rem] sm:gap-2 sm:px-4 sm:text-xs ${
+                checked
+                    ? 'border-[var(--brand)] bg-[var(--brand-soft)] text-[var(--brand)]'
+                    : 'border-[var(--border)] bg-[var(--surface-2)] text-[var(--text-2)] hover:border-[var(--border-strong)] hover:bg-[var(--surface-3)]'
+            } ${className}`}
         >
-            Reset filter
-            {activeCount > 0 && (
-                <span className="chip chip-neutral">{activeCount}</span>
+            {icon && (
+                <span
+                    className={
+                        checked ? 'text-[var(--brand)]' : 't-muted'
+                    }
+                >
+                    {icon}
+                </span>
             )}
+            <span>{label}</span>
+            <span
+                className={`hidden h-2 w-2 shrink-0 rounded-full transition-colors sm:block ${
+                    checked
+                        ? 'bg-[var(--brand)]'
+                        : 'bg-[var(--border-strong)]'
+                }`}
+            />
         </button>
     );
 }

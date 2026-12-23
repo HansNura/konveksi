@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Models\IdempotencyKey;
 use Closure;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -19,7 +20,22 @@ class EnsureIdempotency
         }
 
         $scope = $request->route()?->getName() ?: $request->path();
-        $payload = json_encode($request->except(['_token', '_method', '_idempotency_key']), JSON_THROW_ON_ERROR);
+        $params = collect($request->route()?->parameterNames() ?? [])
+            ->mapWithKeys(function (string $name) use ($request) {
+                $value = $request->route($name);
+                if ($value instanceof Model) {
+                    $value = $value->getRouteKey();
+                } elseif (is_object($value)) {
+                    $value = (string) $value;
+                }
+
+                return [$name => $value];
+            })
+            ->all();
+        $payload = json_encode([
+            'input' => $request->except(['_token', '_method', '_idempotency_key']),
+            'params' => $params,
+        ], JSON_THROW_ON_ERROR);
         $hash = hash('sha256', $scope.'|'.Auth::id().'|'.$payload);
         $key = $request->header('Idempotency-Key')
             ?: $request->input('_idempotency_key')
@@ -50,8 +66,10 @@ class EnsureIdempotency
         }
 
         $response = $next($request);
+        $hasErrors =
+            $request->hasSession() && $request->session()->has('errors');
 
-        if ($response->getStatusCode() >= 400) {
+        if ($response->getStatusCode() >= 400 || $hasErrors) {
             IdempotencyKey::where('key', $key)->where('scope', $scope)->delete();
         } else {
             IdempotencyKey::where('key', $key)->where('scope', $scope)

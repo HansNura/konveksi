@@ -101,14 +101,23 @@ html {
 body {
     background: var(--bg);
     color: var(--text);
-    font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+    font-family:
+        'Inter',
+        ui-sans-serif,
+        system-ui,
+        -apple-system,
+        'Segoe UI',
+        sans-serif;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
-    transition: background-color 0.2s ease, color 0.2s ease;
+    transition:
+        background-color 0.2s ease,
+        color 0.2s ease;
 }
 
 .display {
-    font-family: 'Plus Jakarta Sans', 'Inter', ui-sans-serif, system-ui, sans-serif;
+    font-family:
+        'Plus Jakarta Sans', 'Inter', ui-sans-serif, system-ui, sans-serif;
     letter-spacing: -0.015em;
 }
 
@@ -123,11 +132,21 @@ body {
 }
 
 /* ---------- 3. Text helpers (dark-mode aware) ---------- */
-.t-strong { color: var(--text); }
-.t-body   { color: var(--text-2); }
-.t-muted  { color: var(--text-3); }
-.t-brand  { color: var(--brand-dark); }
-.dark .t-brand { color: var(--brand-2); }
+.t-strong {
+    color: var(--text);
+}
+.t-body {
+    color: var(--text-2);
+}
+.t-muted {
+    color: var(--text-3);
+}
+.t-brand {
+    color: var(--brand-dark);
+}
+.dark .t-brand {
+    color: var(--brand-2);
+}
 
 .num {
     font-variant-numeric: tabular-nums;
@@ -139,7 +158,8 @@ body {
     position: absolute;
     inset: 0;
     pointer-events: none;
-    background-image: linear-gradient(
+    background-image:
+        linear-gradient(
             to right,
             rgba(255, 255, 255, 0.045) 1px,
             transparent 1px
@@ -163,7 +183,11 @@ body {
     border: 1px solid var(--border);
     border-radius: 1.5rem;
     box-shadow: var(--shadow-soft);
-    transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.3s ease, transform 0.3s ease;
+    transition:
+        background-color 0.2s ease,
+        border-color 0.2s ease,
+        box-shadow 0.3s ease,
+        transform 0.3s ease;
 }
 
 .card-brand {
@@ -178,7 +202,10 @@ body {
     background: var(--surface-2);
     border: 1px solid var(--border);
     border-radius: 1rem;
-    transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.25s ease;
+    transition:
+        background-color 0.2s ease,
+        border-color 0.2s ease,
+        transform 0.25s ease;
 }
 
 .pill {
@@ -209,7 +236,11 @@ body {
     cursor: pointer;
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
-    transition: background-color 0.2s ease, color 0.2s ease, transform 0.12s ease, opacity 0.2s ease;
+    transition:
+        background-color 0.2s ease,
+        color 0.2s ease,
+        transform 0.12s ease,
+        opacity 0.2s ease;
 }
 
 .btn:active {
@@ -259,7 +290,12 @@ body {
 }
 
 .btn-brand {
-    background: linear-gradient(135deg, var(--brand-2), var(--brand) 55%, var(--brand-dark));
+    background: linear-gradient(
+        135deg,
+        var(--brand-2),
+        var(--brand) 55%,
+        var(--brand-dark)
+    );
     color: #fff;
     box-shadow: var(--glow);
 }
@@ -298,7 +334,9 @@ body {
     cursor: pointer;
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
-    transition: background-color 0.2s ease, color 0.2s ease,
+    transition:
+        background-color 0.2s ease,
+        color 0.2s ease,
         transform 0.2s ease;
 }
 
@@ -334,7 +372,9 @@ body {
     opacity: 0;
     pointer-events: none;
     transform: translate(-50%, -4px);
-    transition: opacity 0.15s ease, transform 0.15s ease;
+    transition:
+        opacity 0.15s ease,
+        transform 0.15s ease;
 }
 
 .topbar-action:hover::after,
@@ -402,15 +442,38 @@ body {
     white-space: nowrap;
 }
 
-.chip-ok     { background: var(--ok-bg);     color: var(--ok); }
-.chip-warn   { background: var(--warn-bg);   color: var(--warn); }
-.chip-bad    { background: var(--bad-bg);    color: var(--bad); }
-.chip-info   { background: var(--info-bg);   color: var(--info); }
-.chip-violet { background: var(--violet-bg); color: var(--violet); }
-.chip-brand  { background: var(--brand-soft); color: var(--brand-dark); }
-.chip-neutral{ background: var(--surface-2); color: var(--text-2); }
+.chip-ok {
+    background: var(--ok-bg);
+    color: var(--ok);
+}
+.chip-warn {
+    background: var(--warn-bg);
+    color: var(--warn);
+}
+.chip-bad {
+    background: var(--bad-bg);
+    color: var(--bad);
+}
+.chip-info {
+    background: var(--info-bg);
+    color: var(--info);
+}
+.chip-violet {
+    background: var(--violet-bg);
+    color: var(--violet);
+}
+.chip-brand {
+    background: var(--brand-soft);
+    color: var(--brand-dark);
+}
+.chip-neutral {
+    background: var(--surface-2);
+    color: var(--text-2);
+}
 
-.dark .chip-brand { color: var(--brand-2); }
+.dark .chip-brand {
+    color: var(--brand-2);
+}
 
 .status {
     display: inline-flex;
@@ -430,11 +493,21 @@ body {
     flex: none;
 }
 
-.status-ok     { color: var(--ok); }
-.status-warn   { color: var(--warn); }
-.status-bad    { color: var(--bad); }
-.status-info   { color: var(--info); }
-.status-muted  { color: var(--text-3); }
+.status-ok {
+    color: var(--ok);
+}
+.status-warn {
+    color: var(--warn);
+}
+.status-bad {
+    color: var(--bad);
+}
+.status-info {
+    color: var(--info);
+}
+.status-muted {
+    color: var(--text-3);
+}
 
 /* ---------- 7. Inputs ---------- */
 .input,
@@ -447,7 +520,9 @@ body {
     padding: 0.5rem 1rem;
     font-size: 0.8125rem;
     color: var(--text);
-    transition: border-color 0.2s ease, background-color 0.2s ease;
+    transition:
+        border-color 0.2s ease,
+        background-color 0.2s ease;
 }
 
 .input::placeholder {
@@ -544,7 +619,9 @@ textarea.input {
     cursor: pointer;
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
-    transition: background-color 0.2s ease, color 0.2s ease;
+    transition:
+        background-color 0.2s ease,
+        color 0.2s ease;
 }
 
 .tab:hover {
@@ -583,7 +660,9 @@ textarea.input {
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
     position: relative;
-    transition: background-color 0.2s ease, color 0.2s ease;
+    transition:
+        background-color 0.2s ease,
+        color 0.2s ease;
 }
 
 .nav-item:hover {
@@ -663,7 +742,7 @@ textarea.input {
     border-collapse: separate;
     border-spacing: 0;
     text-align: left;
-    font-size: 0.875rem;
+    font-size: 0.75rem;
 }
 
 .data thead th {
@@ -671,14 +750,14 @@ textarea.input {
     top: 0;
     z-index: 1;
     height: 2.7rem;
-    font-size: 0.72rem;
-    text-transform: none;
-    letter-spacing: 0.02em;
-    color: var(--text-2);
-    font-weight: 700;
-    padding: 0.62rem 0.85rem;
+    font-size: 0.6875rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-3);
+    font-weight: 600;
+    padding: 0.75rem 0.85rem;
     background: var(--surface-2);
-    border-bottom: 1px solid var(--border);
+    border-bottom: 0;
     white-space: nowrap;
     vertical-align: middle;
     line-height: 1.2;
@@ -695,7 +774,7 @@ textarea.input {
 }
 
 .data tbody td {
-    padding: 0.8rem 0.75rem;
+    padding: 0.875rem 0.75rem;
     color: var(--text-2);
     border-top: 1px solid var(--border);
     vertical-align: middle;
@@ -721,6 +800,27 @@ textarea.input {
 .data tbody tr.is-selected td,
 .data tbody tr.is-selected:hover td {
     background: var(--brand-soft);
+}
+
+/* Refined table (desain/tabel.jsx) */
+.data.table-refined {
+    font-size: 0.75rem;
+}
+
+.data.table-refined thead th {
+    padding-top: 0.75rem;
+    padding-bottom: 0.75rem;
+    border-bottom: 0;
+    color: var(--text-3);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+}
+
+.data.table-refined tbody td {
+    padding-top: 0.875rem;
+    padding-bottom: 0.875rem;
 }
 
 .data .cell-strong {
@@ -788,6 +888,10 @@ textarea.input {
 
     .page-header-actions > .btn {
         flex: 1 1 auto;
+    }
+
+    .page-header-actions > .btn-soft {
+        flex: 0 1 auto;
     }
 
     .btn {
@@ -860,7 +964,9 @@ textarea.input {
         cursor: pointer;
         touch-action: manipulation;
         -webkit-tap-highlight-color: transparent;
-        transition: background-color 0.2s ease, color 0.2s ease,
+        transition:
+            background-color 0.2s ease,
+            color 0.2s ease,
             transform 0.2s ease;
     }
 
@@ -912,7 +1018,9 @@ textarea.input {
         cursor: pointer;
         touch-action: manipulation;
         -webkit-tap-highlight-color: transparent;
-        transition: background-color 0.2s ease, border-color 0.2s ease,
+        transition:
+            background-color 0.2s ease,
+            border-color 0.2s ease,
             transform 0.2s ease;
     }
 
@@ -1066,14 +1174,20 @@ textarea.input {
 
 .progress-hatch {
     background-color: var(--surface-2);
-    background-image: repeating-linear-gradient(45deg, var(--border-strong) 0 1px, transparent 1px 6px);
+    background-image: repeating-linear-gradient(
+        45deg,
+        var(--border-strong) 0 1px,
+        transparent 1px 6px
+    );
 }
 
 .chart-bar {
     min-height: 2px;
     border-radius: 0.55rem;
     animation: chartBarGrow 1.05s cubic-bezier(0.16, 1, 0.3, 1) both;
-    transition: filter 0.2s ease, opacity 0.2s ease;
+    transition:
+        filter 0.2s ease,
+        opacity 0.2s ease;
     will-change: clip-path, opacity;
 }
 
@@ -1091,12 +1205,13 @@ textarea.input {
 .chart-bar-brand {
     background-color: var(--brand);
     background-image: linear-gradient(180deg, var(--brand-2), var(--brand));
+    box-shadow: 0 4px 12px -4px rgba(241, 90, 41, 0.28);
 }
 
 .swatch {
     width: 0.65rem;
     height: 0.65rem;
-    border-radius: 0.25rem;
+    border-radius: 9999px;
     display: inline-block;
     flex: none;
 }
@@ -1119,9 +1234,8 @@ textarea.input {
 }
 
 .chart-line-path {
-    stroke-dasharray: 1;
-    stroke-dashoffset: 1;
-    animation: chartLineDraw 1.15s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    opacity: 0;
+    animation: chartLineFade 0.85s cubic-bezier(0.16, 1, 0.3, 1) 0.05s forwards;
 }
 
 .chart-line-area {
@@ -1129,9 +1243,35 @@ textarea.input {
     animation: chartLineFade 0.9s ease-out 0.15s forwards;
 }
 
-@keyframes chartLineDraw {
+.chart-line-path-brand {
+    filter: drop-shadow(0 5px 6px rgba(241, 90, 41, 0.26));
+}
+
+.chart-node {
+    animation: chartNodeFade 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes chartNodeFade {
+    from {
+        opacity: 0;
+    }
     to {
-        stroke-dashoffset: 0;
+        opacity: 1;
+    }
+}
+
+.chart-tooltip {
+    animation: chartTooltipIn 0.16s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes chartTooltipIn {
+    from {
+        opacity: 0;
+        transform: translateY(4px) scale(0.97);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
     }
 }
 
@@ -1155,11 +1295,21 @@ textarea.input {
     background: linear-gradient(135deg, #52525b, #18181b);
 }
 
-.avatar-brand { background: linear-gradient(135deg, var(--brand-2), var(--brand-dark)); }
-.avatar-info  { background: linear-gradient(135deg, #60a5fa, #1d4ed8); }
-.avatar-ok    { background: linear-gradient(135deg, #34d399, #047857); }
-.avatar-violet{ background: linear-gradient(135deg, #a78bfa, #6d28d9); }
-.avatar-warn  { background: linear-gradient(135deg, #fbbf24, #b45309); }
+.avatar-brand {
+    background: linear-gradient(135deg, var(--brand-2), var(--brand-dark));
+}
+.avatar-info {
+    background: linear-gradient(135deg, #60a5fa, #1d4ed8);
+}
+.avatar-ok {
+    background: linear-gradient(135deg, #34d399, #047857);
+}
+.avatar-violet {
+    background: linear-gradient(135deg, #a78bfa, #6d28d9);
+}
+.avatar-warn {
+    background: linear-gradient(135deg, #fbbf24, #b45309);
+}
 
 /* ---------- 13. Dropdown & modal ---------- */
 .menu {
@@ -1270,9 +1420,15 @@ body.modal-open {
     background: var(--brand);
 }
 
-.toast[data-kind='ok'] .dot   { background: #34d399; }
-.toast[data-kind='bad'] .dot  { background: #f87171; }
-.toast[data-kind='warn'] .dot { background: #fbbf24; }
+.toast[data-kind='ok'] .dot {
+    background: #34d399;
+}
+.toast[data-kind='bad'] .dot {
+    background: #f87171;
+}
+.toast[data-kind='warn'] .dot {
+    background: #fbbf24;
+}
 
 /* ---------- 15. Misc ---------- */
 .no-scrollbar {
@@ -1300,15 +1456,23 @@ body.modal-open {
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
-.theme-icon-sun { display: none; }
-.dark .theme-icon-sun { display: block; }
-.dark .theme-icon-moon { display: none; }
+.theme-icon-sun {
+    display: none;
+}
+.dark .theme-icon-sun {
+    display: block;
+}
+.dark .theme-icon-moon {
+    display: none;
+}
 
 .dropzone {
     border: 1.5px dashed var(--border-strong);
     border-radius: 1rem;
     background: var(--surface-2);
-    transition: border-color 0.2s ease, background-color 0.2s ease;
+    transition:
+        border-color 0.2s ease,
+        background-color 0.2s ease;
 }
 
 .dropzone:hover {
@@ -1338,7 +1502,9 @@ body.modal-open {
     background: var(--surface-2);
     border: 1px solid var(--border);
     border-radius: 1.25rem;
-    transition: transform 0.25s ease, box-shadow 0.3s ease;
+    transition:
+        transform 0.25s ease,
+        box-shadow 0.3s ease;
 }
 
 .priority-card:hover {
@@ -1409,7 +1575,9 @@ input[type='checkbox'] {
     background-repeat: no-repeat;
     background-size: 0.72rem 0.72rem;
     cursor: pointer;
-    transition: background-color 0.15s ease, border-color 0.15s ease,
+    transition:
+        background-color 0.15s ease,
+        border-color 0.15s ease,
         box-shadow 0.15s ease;
 }
 
@@ -1443,56 +1611,123 @@ input[type='checkbox']:disabled {
 
 /* ---------- 16. Motion ---------- */
 @keyframes fadeIn {
-    from { opacity: 0; }
-    to   { opacity: 1; }
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
 }
 
 @keyframes pop {
-    from { opacity: 0; transform: translateY(-4px) scale(0.98); }
-    to   { opacity: 1; transform: translateY(0) scale(1); }
+    from {
+        opacity: 0;
+        transform: translateY(-4px) scale(0.98);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
 }
 
 @keyframes toastIn {
-    to { opacity: 1; transform: translateY(0); }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
 }
 
 @keyframes toastOut {
-    to { opacity: 0; transform: translateY(0.75rem); }
+    to {
+        opacity: 0;
+        transform: translateY(0.75rem);
+    }
 }
 
 @keyframes fadeUp {
-    from { opacity: 0; transform: translateY(8px); }
-    to   { opacity: 1; transform: translateY(0); }
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
 }
 
 @keyframes rowIn {
-    from { opacity: 0; transform: translateY(5px); }
-    to   { opacity: 1; transform: translateY(0); }
+    from {
+        opacity: 0;
+        transform: translateY(5px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
 }
 
 @keyframes modalIn {
-    from { opacity: 0; transform: translateY(10px) scale(0.98); }
-    to   { opacity: 1; transform: translateY(0) scale(1); }
+    from {
+        opacity: 0;
+        transform: translateY(10px) scale(0.98);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
 }
 
 @keyframes flyoutIn {
-    from { opacity: 0; transform: translateX(-8px); }
-    to   { opacity: 1; transform: translateX(0); }
+    from {
+        opacity: 0;
+        transform: translateX(-8px);
+    }
+    to {
+        opacity: 1;
+        transform: translateX(0);
+    }
+}
+
+@keyframes drawerIn {
+    from {
+        opacity: 0;
+        transform: translateX(32px);
+    }
+    to {
+        opacity: 1;
+        transform: translateX(0);
+    }
 }
 
 @keyframes authLeftIn {
-    from { opacity: 0; transform: translateX(-18px); }
-    to   { opacity: 1; transform: translateX(0); }
+    from {
+        opacity: 0;
+        transform: translateX(-18px);
+    }
+    to {
+        opacity: 1;
+        transform: translateX(0);
+    }
 }
 
 @keyframes authRightIn {
-    from { opacity: 0; transform: translateX(18px); }
-    to   { opacity: 1; transform: translateX(0); }
+    from {
+        opacity: 0;
+        transform: translateX(18px);
+    }
+    to {
+        opacity: 1;
+        transform: translateX(0);
+    }
 }
 
 @keyframes growX {
-    from { transform: scaleX(0); }
-    to   { transform: scaleX(1); }
+    from {
+        transform: scaleX(0);
+    }
+    to {
+        transform: scaleX(1);
+    }
 }
 
 .fade-up {
@@ -1503,14 +1738,30 @@ html.motion .data tbody tr {
     animation: rowIn 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
-html.motion .data tbody tr:nth-child(2) { animation-delay: 0.02s; }
-html.motion .data tbody tr:nth-child(3) { animation-delay: 0.04s; }
-html.motion .data tbody tr:nth-child(4) { animation-delay: 0.06s; }
-html.motion .data tbody tr:nth-child(5) { animation-delay: 0.08s; }
-html.motion .data tbody tr:nth-child(6) { animation-delay: 0.1s; }
-html.motion .data tbody tr:nth-child(7) { animation-delay: 0.12s; }
-html.motion .data tbody tr:nth-child(8) { animation-delay: 0.14s; }
-html.motion .data tbody tr:nth-child(9) { animation-delay: 0.16s; }
+html.motion .data tbody tr:nth-child(2) {
+    animation-delay: 0.02s;
+}
+html.motion .data tbody tr:nth-child(3) {
+    animation-delay: 0.04s;
+}
+html.motion .data tbody tr:nth-child(4) {
+    animation-delay: 0.06s;
+}
+html.motion .data tbody tr:nth-child(5) {
+    animation-delay: 0.08s;
+}
+html.motion .data tbody tr:nth-child(6) {
+    animation-delay: 0.1s;
+}
+html.motion .data tbody tr:nth-child(7) {
+    animation-delay: 0.12s;
+}
+html.motion .data tbody tr:nth-child(8) {
+    animation-delay: 0.14s;
+}
+html.motion .data tbody tr:nth-child(9) {
+    animation-delay: 0.16s;
+}
 
 html.motion .modal.open .modal-panel {
     animation: modalIn 0.24s cubic-bezier(0.2, 0.8, 0.2, 1) both;
@@ -1518,6 +1769,14 @@ html.motion .modal.open .modal-panel {
 
 html.motion .flyout-backdrop {
     animation: fadeIn 0.18s ease both;
+}
+
+html.motion .detail-drawer-panel {
+    animation: drawerIn 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+html.motion .detail-drawer-backdrop {
+    animation: fadeIn 0.2s ease both;
 }
 
 html.motion .breeze-panel {
@@ -1546,7 +1805,8 @@ html.motion p[role='alert'] {
 .reveal {
     opacity: 0;
     transform: translateY(14px);
-    transition: opacity 0.55s cubic-bezier(0.2, 0.8, 0.2, 1),
+    transition:
+        opacity 0.55s cubic-bezier(0.2, 0.8, 0.2, 1),
         transform 0.55s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
@@ -1587,7 +1847,9 @@ html.motion p[role='alert'] {
     }
 
     .chip {
-        transition: background-color 0.18s ease, color 0.18s ease;
+        transition:
+            background-color 0.18s ease,
+            color 0.18s ease;
     }
 }
 
@@ -1606,23 +1868,46 @@ html.motion .dot-pulse {
 }
 
 @keyframes sheetUp {
-    from { transform: translateY(48px); opacity: 0.5; }
-    to   { transform: translateY(0); opacity: 1; }
+    from {
+        transform: translateY(48px);
+        opacity: 0.5;
+    }
+    to {
+        transform: translateY(0);
+        opacity: 1;
+    }
 }
 
 @keyframes barGrow {
-    from { transform: scaleY(0); }
-    to   { transform: scaleY(1); }
+    from {
+        transform: scaleY(0);
+    }
+    to {
+        transform: scaleY(1);
+    }
 }
 
 @keyframes panelIn {
-    from { opacity: 0; transform: translateY(8px); }
-    to   { opacity: 1; transform: translateY(0); }
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
 }
 
 @keyframes breathe {
-    0%, 100% { transform: scale(1); opacity: 1; }
-    50%      { transform: scale(1.45); opacity: 0.55; }
+    0%,
+    100% {
+        transform: scale(1);
+        opacity: 1;
+    }
+    50% {
+        transform: scale(1.45);
+        opacity: 0.55;
+    }
 }
 
 html:not(.motion) .reveal {
@@ -1653,9 +1938,13 @@ html:not(.motion) *::after {
 
 /* ---------- 17. Print ---------- */
 @media print {
-    .no-print { display: none !important; }
+    .no-print {
+        display: none !important;
+    }
 
-    body { background: #fff; }
+    body {
+        background: #fff;
+    }
 
     .reveal {
         opacity: 1 !important;
@@ -1670,7 +1959,9 @@ html:not(.motion) *::after {
         border-color: #ddd !important;
     }
 
-    .data thead th { background: #f3f4f6 !important; }
+    .data thead th {
+        background: #f3f4f6 !important;
+    }
 }
 
 /* ---------- Pagination tabel ---------- */
@@ -1707,3 +1998,203 @@ html:not(.motion) *::after {
 
 @tailwind components;
 @tailwind utilities;
+
+/* ---------- Preview skeleton loading & action toast ---------- */
+@keyframes skeleton-shimmer {
+    0% {
+        background-position: 200% 0;
+    }
+    100% {
+        background-position: -200% 0;
+    }
+}
+
+@keyframes skeleton-progress-sweep {
+    0% {
+        left: -45%;
+        width: 45%;
+    }
+    55% {
+        left: 55%;
+        width: 55%;
+    }
+    100% {
+        left: 110%;
+        width: 45%;
+    }
+}
+
+@keyframes skeleton-dot-bounce {
+    0%,
+    80%,
+    100% {
+        transform: translateY(0);
+        opacity: 0.45;
+    }
+    40% {
+        transform: translateY(-4px);
+        opacity: 1;
+    }
+}
+
+@keyframes skeleton-preview-in {
+    0% {
+        opacity: 0;
+        transform: translateY(8px) scale(0.985);
+    }
+    100% {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+@keyframes skeleton-accent-shift {
+    0% {
+        background-position: 0% 50%;
+    }
+    100% {
+        background-position: 200% 50%;
+    }
+}
+
+@keyframes skeleton-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@keyframes skeleton-ping {
+    0% {
+        transform: scale(1);
+        opacity: 0.45;
+    }
+    75%,
+    100% {
+        transform: scale(1.9);
+        opacity: 0;
+    }
+}
+
+@keyframes action-toast-in {
+    0% {
+        opacity: 0;
+        transform: translateX(12px) translateY(-4px);
+    }
+    100% {
+        opacity: 1;
+        transform: translateX(0) translateY(0);
+    }
+}
+
+.skeleton-enter {
+    animation: skeleton-preview-in 0.35s ease-out both;
+}
+
+.skeleton-reveal {
+    animation: skeleton-preview-in 0.4s ease-out both;
+}
+
+.skeleton-accent {
+    background: linear-gradient(
+        90deg,
+        var(--brand-2),
+        var(--brand),
+        #fbbf24,
+        var(--brand),
+        var(--brand-2)
+    );
+    background-size: 200% 100%;
+    animation: skeleton-accent-shift 2.4s linear infinite;
+}
+
+.skeleton-progress-track {
+    background: color-mix(in srgb, var(--brand) 10%, transparent);
+}
+
+.skeleton-progress-indicator {
+    position: absolute;
+    top: 0;
+    left: -45%;
+    width: 45%;
+    background: linear-gradient(
+        90deg,
+        transparent,
+        var(--brand),
+        var(--brand-2),
+        transparent
+    );
+    box-shadow: 0 0 12px color-mix(in srgb, var(--brand) 55%, transparent);
+    animation: skeleton-progress-sweep 1.4s ease-in-out infinite;
+}
+
+.skeleton-preview .bg-slate-100,
+.skeleton-preview .bg-slate-200 {
+    background-image: linear-gradient(
+        90deg,
+        #e2e8f0 20%,
+        #f8fafc 45%,
+        #e2e8f0 70%
+    ) !important;
+    background-size: 200% 100% !important;
+    background-color: transparent !important;
+    animation: skeleton-shimmer 1.6s ease-in-out infinite;
+}
+
+.skeleton-preview .bg-slate-200 {
+    background-image: linear-gradient(
+        90deg,
+        #cbd5e1 20%,
+        #f1f5f9 45%,
+        #cbd5e1 70%
+    ) !important;
+}
+
+.skeleton-dot {
+    animation: skeleton-dot-bounce 1.15s ease-in-out infinite;
+}
+
+.skeleton-spin {
+    animation: skeleton-spin 0.9s linear infinite;
+}
+
+.skeleton-ping {
+    animation: skeleton-ping 1.3s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+/* Ikuti toggle Animasi aplikasi; menang atas aturan reduced-motion global. */
+html.motion .skeleton-enter {
+    animation: skeleton-preview-in 0.35s ease-out both !important;
+}
+
+html.motion .skeleton-reveal {
+    animation: skeleton-preview-in 0.4s ease-out both !important;
+}
+
+html.motion .skeleton-accent {
+    animation: skeleton-accent-shift 2.4s linear infinite !important;
+}
+
+html.motion .skeleton-progress-indicator {
+    animation: skeleton-progress-sweep 1.4s ease-in-out infinite !important;
+}
+
+html.motion .skeleton-preview .bg-slate-100,
+html.motion .skeleton-preview .bg-slate-200 {
+    animation: skeleton-shimmer 1.6s ease-in-out infinite !important;
+}
+
+html.motion .skeleton-dot {
+    animation: skeleton-dot-bounce 1.15s ease-in-out infinite !important;
+}
+
+html.motion .skeleton-spin {
+    animation: skeleton-spin 0.9s linear infinite !important;
+}
+
+html.motion .skeleton-ping {
+    animation: skeleton-ping 1.3s cubic-bezier(0, 0, 0.2, 1) infinite !important;
+}
+
+html.motion .action-toast {
+    animation: action-toast-in 0.28s ease-out both !important;
+}

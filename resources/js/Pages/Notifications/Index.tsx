@@ -1,6 +1,5 @@
 import CountUp from '@/Components/ui/CountUp';
 import EmptyState from '@/Components/ui/EmptyState';
-import FilterBar, { FilterReset } from '@/Components/ui/FilterBar';
 import FilterCard, { type FilterChip } from '@/Components/ui/FilterCard';
 import FormErrorSummary from '@/Components/ui/FormErrorSummary';
 import KpiGrid from '@/Components/ui/KpiGrid';
@@ -71,16 +70,13 @@ export default function NotificationsIndex({
             notification.created_at.slice(0, 10) ===
             new Date().toISOString().slice(0, 10),
     ).length;
-    const activeFilters = [
-        query.trim(),
-        filter === 'unread' ? 'unread' : '',
-    ].filter(Boolean).length;
     const filterChips: FilterChip[] = [];
 
     if (query.trim()) {
         filterChips.push({
             key: 'query',
             label: `Cari: “${query.trim()}”`,
+            tone: 'neutral',
             onClear: () => setQuery(''),
         });
     }
@@ -88,6 +84,7 @@ export default function NotificationsIndex({
         filterChips.push({
             key: 'unread',
             label: 'Belum dibaca',
+            tone: 'brand',
             onClear: () => setFilter('all'),
         });
     }
@@ -258,21 +255,15 @@ export default function NotificationsIndex({
                 summary={`${filtered.length} dari ${notifications.length} notifikasi`}
                 chips={filterChips}
                 emptyText="Menampilkan semua notifikasi."
-            >
-                <FilterBar
-                    columns={2}
-                    action={
-                        <FilterReset
-                            onClick={resetFilters}
-                            activeCount={activeFilters}
-                        />
-                    }
-                >
+                search={
                     <TableSearch
                         value={query}
                         onChange={setQuery}
                         placeholder="Cari judul atau pesan…"
+                        label="Cari notifikasi"
                     />
+                }
+                quick={
                     <div
                         className="pill inline-flex w-fit max-w-full items-center gap-1 justify-self-start p-1"
                         role="tablist"
@@ -302,8 +293,9 @@ export default function NotificationsIndex({
                             )}
                         </button>
                     </div>
-                </FilterBar>
-            </FilterCard>
+                }
+                onReset={resetFilters}
+            />
 
             {filtered.length === 0 ? (
                 <section className="card p-5 sm:p-6">

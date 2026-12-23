@@ -2,7 +2,6 @@ import ChartLine from '@/Components/ui/ChartLine';
 import CountUp from '@/Components/ui/CountUp';
 import DateRangePicker from '@/Components/ui/DateRangePicker';
 import EmptyState from '@/Components/ui/EmptyState';
-import FilterBar, { FilterReset } from '@/Components/ui/FilterBar';
 import FilterCard, { type FilterChip } from '@/Components/ui/FilterCard';
 import FormErrorSummary from '@/Components/ui/FormErrorSummary';
 import KpiGrid from '@/Components/ui/KpiGrid';
@@ -158,6 +157,13 @@ export default function AuditIndex({
         search: filters.search ?? '',
     };
     const activeFilters = Object.values(applied).filter(Boolean).length;
+    const activeAdvancedFilters = [
+        applied.module,
+        applied.action,
+        applied.date_from,
+        applied.date_to,
+        applied.user_id,
+    ].filter(Boolean).length;
     const pendingChanges =
         module !== applied.module ||
         action !== applied.action ||
@@ -251,6 +257,23 @@ export default function AuditIndex({
         router.get(route('audit.index'), params, { preserveState: true });
     };
 
+    const resetAdvancedFilters = () => {
+        setModule('');
+        setAction('');
+        setDateFrom('');
+        setDateTo('');
+        setUserId('');
+        setDateError(null);
+        applyFilters({
+            ...applied,
+            module: '',
+            action: '',
+            date_from: '',
+            date_to: '',
+            user_id: '',
+        });
+    };
+
     /**
      * Chip mewakili filter yang sudah terpasang di server, jadi menghapus chip
      * juga mengirim ulang permintaan tanpa filter tersebut — bukan hanya
@@ -292,6 +315,7 @@ export default function AuditIndex({
         filterChips.push({
             key: 'module',
             label: `Modul: ${applied.module}`,
+            tone: 'violet',
             onClear: () => clearFilter('module'),
         });
     }
@@ -299,6 +323,7 @@ export default function AuditIndex({
         filterChips.push({
             key: 'action',
             label: `Aksi: ${applied.action}`,
+            tone: 'info',
             onClear: () => clearFilter('action'),
         });
     }
@@ -306,6 +331,7 @@ export default function AuditIndex({
         filterChips.push({
             key: 'date-from',
             label: `Dari: ${shortDate(`${applied.date_from}T00:00:00`)}`,
+            tone: 'neutral',
             onClear: () => clearFilter('date_from'),
         });
     }
@@ -313,6 +339,7 @@ export default function AuditIndex({
         filterChips.push({
             key: 'date-to',
             label: `Sampai: ${shortDate(`${applied.date_to}T00:00:00`)}`,
+            tone: 'neutral',
             onClear: () => clearFilter('date_to'),
         });
     }
@@ -320,6 +347,7 @@ export default function AuditIndex({
         filterChips.push({
             key: 'user',
             label: `User: ${selectedUser}`,
+            tone: 'brand',
             onClear: () => clearFilter('user_id'),
         });
     }
@@ -327,6 +355,7 @@ export default function AuditIndex({
         filterChips.push({
             key: 'search',
             label: `Cari: “${applied.search.trim()}”`,
+            tone: 'neutral',
             onClear: () => clearFilter('search'),
         });
     }
@@ -437,88 +466,89 @@ export default function AuditIndex({
                         summary={`${filteredLogs.length} dari ${total} baris`}
                         chips={filterChips}
                         emptyText="Menampilkan semua log audit tanpa filter."
-                    >
-                        <FilterBar
-                            columns={5}
-                            action={
-                                <>
-                                    <button
-                                        type="submit"
-                                        className="btn btn-ink btn-sm"
-                                    >
-                                        Terapkan
-                                    </button>
-                                    {pendingChanges && (
-                                        <span className="chip chip-warn">
-                                            Perubahan belum diterapkan
-                                        </span>
-                                    )}
-                                    <FilterReset
-                                        onClick={resetFilters}
-                                        activeCount={activeFilters}
-                                    />
-                                </>
-                            }
-                        >
-                            <AuditFilterSelect
-                                label="Filter modul"
-                                value={module}
-                                onChange={setModule}
-                                allLabel="Semua modul"
-                                options={moduleOptions}
-                            />
-                            <AuditFilterSelect
-                                label="Filter aksi"
-                                value={action}
-                                onChange={setAction}
-                                allLabel="Semua aksi"
-                                options={actionOptions}
-                            />
+                        search={
                             <TableSearch
                                 value={search}
                                 onChange={setSearch}
                                 placeholder="Cari record, IP, atau user…"
                                 label="Cari record, IP, atau user"
                             />
-                            <div
-                                id="audit-date-range"
-                                role="group"
-                                tabIndex={-1}
-                                aria-label="Rentang tanggal log audit"
-                            >
-                                <DateRangePicker
-                                    label="Rentang tanggal log"
-                                    value={{
-                                        start: dateFrom,
-                                        end: dateTo,
-                                    }}
-                                    onChange={({ start, end }) => {
-                                        setDateFrom(start);
-                                        setDateTo(end);
-                                        setDateError(null);
-                                    }}
-                                    error={Boolean(dateError)}
-                                    fullWidth
+                        }
+                        advanced={
+                            <>
+                                <AuditFilterSelect
+                                    label="Filter modul"
+                                    value={module}
+                                    onChange={setModule}
+                                    allLabel="Semua modul"
+                                    options={moduleOptions}
                                 />
-                            </div>
-                            <AuditFilterSelect
-                                label="Filter user"
-                                value={userId}
-                                onChange={setUserId}
-                                allLabel="Semua user"
-                                options={userOptions}
-                            />
-                            <p
-                                className="t-muted text-[11px] sm:col-span-2 lg:col-span-5"
-                                aria-live="polite"
-                            >
-                                Kosongkan rentang tanggal untuk semua periode.
-                                Tanggal mulai tidak boleh melewati tanggal akhir
-                                — pilihan tanggal sudah dibatasi agar tidak
-                                keliru.
-                            </p>
-                        </FilterBar>
-                    </FilterCard>
+                                <AuditFilterSelect
+                                    label="Filter aksi"
+                                    value={action}
+                                    onChange={setAction}
+                                    allLabel="Semua aksi"
+                                    options={actionOptions}
+                                />
+                                <div
+                                    id="audit-date-range"
+                                    className="sm:col-span-2"
+                                    role="group"
+                                    tabIndex={-1}
+                                    aria-label="Rentang tanggal log audit"
+                                >
+                                    <DateRangePicker
+                                        label="Rentang tanggal log"
+                                        value={{
+                                            start: dateFrom,
+                                            end: dateTo,
+                                        }}
+                                        onChange={({ start, end }) => {
+                                            setDateFrom(start);
+                                            setDateTo(end);
+                                            setDateError(null);
+                                        }}
+                                        error={Boolean(dateError)}
+                                        fullWidth
+                                    />
+                                </div>
+                                <AuditFilterSelect
+                                    label="Filter user"
+                                    value={userId}
+                                    onChange={setUserId}
+                                    allLabel="Semua user"
+                                    options={userOptions}
+                                />
+                                <p
+                                    className="t-muted text-[11px] sm:col-span-2 lg:col-span-3"
+                                    aria-live="polite"
+                                >
+                                    Kosongkan rentang tanggal untuk semua
+                                    periode. Tanggal mulai tidak boleh melewati
+                                    tanggal akhir — pilihan tanggal sudah
+                                    dibatasi agar tidak keliru.
+                                </p>
+                            </>
+                        }
+                        advancedActiveCount={activeAdvancedFilters}
+                        onClearAdvanced={resetAdvancedFilters}
+                        onReset={resetFilters}
+                        footerActions={
+                            <>
+                                <button
+                                    type="submit"
+                                    className="btn btn-ink btn-sm"
+                                >
+                                    Terapkan
+                                </button>
+                                {pendingChanges && (
+                                    <span className="chip chip-warn">
+                                        Perubahan belum diterapkan
+                                    </span>
+                                )}
+                            </>
+                        }
+                    />
                 </div>
             </form>
 

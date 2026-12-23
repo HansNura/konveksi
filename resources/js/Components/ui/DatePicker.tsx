@@ -117,6 +117,8 @@ type Props = {
     disabled?: boolean;
     fullWidth?: boolean;
     showLabel?: boolean;
+    placeholder?: string;
+    clearable?: boolean;
 };
 
 export default function DatePicker({
@@ -129,8 +131,11 @@ export default function DatePicker({
     disabled = false,
     fullWidth = false,
     showLabel = true,
+    placeholder = 'Pilih tanggal',
+    clearable = false,
 }: Props) {
-    const selected = parseISO(value);
+    const hasValue = /^\d{4}-\d{2}-\d{2}$/.test(value);
+    const selected = hasValue ? parseISO(value) : normalize(new Date());
     const minDate = min ? parseISO(min) : null;
     const maxDate = max ? parseISO(max) : null;
     const today = normalize(new Date());
@@ -340,7 +345,9 @@ export default function DatePicker({
                 disabled={disabled}
                 aria-haspopup="dialog"
                 aria-expanded={open}
-                aria-label={`${label}: ${shortDate(selected)}`}
+                aria-label={`${label}: ${
+                    hasValue ? shortDate(selected) : placeholder
+                }`}
             >
                 <span className="flex min-w-0 flex-1 items-center gap-2.5">
                     <span
@@ -359,16 +366,22 @@ export default function DatePicker({
                             </span>
                         )}
                         <span
-                            className={`t-strong block truncate font-bold ${
+                            className={`block truncate font-bold ${
                                 showLabel ? 'mt-0.5' : ''
-                            } text-xs`}
+                            } text-xs ${
+                                hasValue ? 't-strong' : 't-muted'
+                            }`}
                         >
-                            {shortDate(selected)}
+                            {hasValue ? shortDate(selected) : placeholder}
                         </span>
                     </span>
                 </span>
                 <span className="flex shrink-0 items-center gap-1.5">
-                    <span className="chip chip-brand text-[10px]">{badge}</span>
+                    {hasValue && (
+                        <span className="chip chip-brand text-[10px]">
+                            {badge}
+                        </span>
+                    )}
                     <ChevronDown
                         className={`t-muted h-3.5 w-3.5 transition-transform ${
                             open ? 'rotate-180' : ''
@@ -399,7 +412,20 @@ export default function DatePicker({
                                 <span className="chip chip-brand">
                                     Satu Tanggal
                                 </span>
-                                <div className="flex items-center gap-1">
+                                <div className="flex flex-wrap items-center gap-1">
+                                    {clearable && hasValue && (
+                                        <button
+                                            type="button"
+                                            className="rounded-full border border-[var(--border)] bg-[var(--surface-2)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-2)] transition-colors hover:text-[var(--text)]"
+                                            onClick={() => {
+                                                onChange('');
+                                                setOpen(false);
+                                                setError(false);
+                                            }}
+                                        >
+                                            Semua tanggal
+                                        </button>
+                                    )}
                                     <button
                                         type="button"
                                         className="rounded-full border border-[var(--border)] bg-[var(--surface-2)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-2)] transition-colors hover:text-[var(--text)] disabled:cursor-not-allowed disabled:opacity-40"

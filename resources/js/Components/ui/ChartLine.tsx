@@ -83,10 +83,14 @@ export default function ChartLine({
     data,
     height = 190,
     format = number,
+    unit,
+    defaultIndex,
 }: {
     data: ChartPoint[];
     height?: number;
     format?: (value: number) => string;
+    unit?: string;
+    defaultIndex?: number;
 }) {
     const gradientId = useId().replace(/:/g, '');
     const [lineStyle, setLineStyle] = useState<'smooth' | 'linear'>('smooth');
@@ -108,7 +112,9 @@ export default function ChartLine({
 
     const series = data[0].values.map((value, index) => ({
         index,
-        name: value.name ?? `Seri ${index + 1}`,
+        name:
+            value.name ??
+            (data[0].values.length === 1 ? 'Nilai' : `Seri ${index + 1}`),
         kind: value.kind,
     }));
     const visibleSeries = series.filter(
@@ -130,7 +136,7 @@ export default function ChartLine({
         max >= 10 ? format(Math.round(tick)) : format(tick);
     const activeIndex =
         selected === null
-            ? data.length - 1
+            ? Math.min(defaultIndex ?? data.length - 1, data.length - 1)
             : Math.min(selected, data.length - 1);
     const activePoint = data[activeIndex];
     const activeValues = visibleSeries.map((item) => ({
@@ -141,10 +147,6 @@ export default function ChartLine({
         (sum, value) => sum + value.value,
         0,
     );
-    const net =
-        activeValues.length === 2
-            ? activeValues[0].value - activeValues[1].value
-            : null;
     const dataKey = data
         .map(
             (point) =>
@@ -198,20 +200,34 @@ export default function ChartLine({
         });
     };
 
+    const seriesColor = (kind: 'brand' | 'ink') =>
+        kind === 'brand' ? 'var(--brand)' : 'var(--ink)';
+
     return (
         <div
-            className="relative rounded-2xl border p-4 sm:p-5"
+            className="relative overflow-hidden rounded-3xl border p-4 sm:p-6"
             style={{
                 background: 'var(--surface-2)',
                 borderColor: 'var(--border)',
+                boxShadow:
+                    'inset 0 1px 0 0 color-mix(in srgb, var(--surface) 80%, transparent)',
             }}
         >
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <div
+                className="pointer-events-none absolute -right-24 -top-24 h-48 w-48 rounded-full blur-3xl"
+                style={{
+                    background:
+                        'color-mix(in srgb, var(--brand) 7%, transparent)',
+                }}
+            />
+
+            <div className="relative z-10 mb-4 flex flex-wrap items-center justify-between gap-2.5 sm:mb-5">
                 <div
                     className="inline-flex items-center rounded-full border p-1"
                     style={{
                         background: 'var(--surface)',
                         borderColor: 'var(--border)',
+                        boxShadow: 'var(--shadow-pill)',
                     }}
                     role="group"
                     aria-label="Gaya garis grafik"
@@ -225,7 +241,7 @@ export default function ChartLine({
                         <button
                             key={value}
                             type="button"
-                            className={`rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${
+                            className={`cursor-pointer rounded-full px-3 py-1 text-[11px] font-semibold transition-all ${
                                 lineStyle === value
                                     ? 'bg-[var(--ink)] text-[var(--ink-text)]'
                                     : 't-muted hover:text-[var(--text)]'
@@ -238,7 +254,7 @@ export default function ChartLine({
                     ))}
                 </div>
 
-                {hasLegend && (
+                {hasLegend ? (
                     <div className="flex flex-wrap items-center gap-2 text-[11px]">
                         {series.map((item) => {
                             const isHidden = hiddenSeries.has(item.index);
@@ -247,7 +263,7 @@ export default function ChartLine({
                                 <button
                                     key={item.index}
                                     type="button"
-                                    className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-medium transition-opacity hover:opacity-80 ${
+                                    className={`flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 font-medium transition-all hover:-translate-y-0.5 hover:opacity-90 ${
                                         isHidden
                                             ? 'opacity-40'
                                             : 't-strong opacity-100'
@@ -255,6 +271,7 @@ export default function ChartLine({
                                     style={{
                                         background: 'var(--surface)',
                                         borderColor: 'var(--border)',
+                                        boxShadow: 'var(--shadow-pill)',
                                     }}
                                     aria-pressed={!isHidden}
                                     onClick={() => toggleSeries(item.index)}
@@ -264,7 +281,7 @@ export default function ChartLine({
                                         style={{
                                             background:
                                                 item.kind === 'brand'
-                                                    ? 'var(--brand)'
+                                                    ? 'linear-gradient(90deg, var(--brand), var(--brand-2))'
                                                     : 'var(--ink)',
                                         }}
                                     />
@@ -273,13 +290,38 @@ export default function ChartLine({
                             );
                         })}
                     </div>
+                ) : (
+                    <span
+                        className="t-strong inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-[11px] font-medium"
+                        style={{
+                            background: 'var(--surface)',
+                            borderColor: 'var(--border)',
+                            boxShadow: 'var(--shadow-pill)',
+                        }}
+                    >
+                        <span
+                            className="h-1 w-3 rounded-full"
+                            style={{
+                                background: seriesColor(
+                                    series[0]?.kind ?? 'brand',
+                                ),
+                            }}
+                        />
+                        {series[0]?.name ?? 'Data'}
+                    </span>
                 )}
             </div>
 
-            <div className="flex items-stretch gap-3" style={{ height }}>
+            <div
+                className="relative z-10 flex items-stretch gap-3"
+                style={{ height }}
+            >
                 <div
-                    className="t-muted num flex shrink-0 flex-col justify-between pr-1 text-right text-[10px] font-medium"
-                    style={{ height: canvasHeight }}
+                    className="t-muted num flex shrink-0 flex-col justify-between border-r pr-2.5 text-right text-[10px] font-medium sm:pr-3"
+                    style={{
+                        height: canvasHeight,
+                        borderColor: 'var(--border)',
+                    }}
                 >
                     {ticks.map((tick, index) => (
                         <span key={index}>{formatAxis(tick)}</span>
@@ -290,7 +332,15 @@ export default function ChartLine({
                     <div
                         className="flex flex-col"
                         style={{
-                            minWidth: `${Math.max(260, data.length * 48)}px`,
+                            minWidth: `${Math.max(
+                                260,
+                                data.length *
+                                    (data.length > 20
+                                        ? 18
+                                        : data.length > 14
+                                          ? 30
+                                          : 48),
+                            )}px`,
                         }}
                     >
                         <div
@@ -371,7 +421,7 @@ export default function ChartLine({
                                         x2="1000"
                                         y1={topY + (index / 5) * plotHeight}
                                         y2={topY + (index / 5) * plotHeight}
-                                        stroke="var(--border)"
+                                        stroke="color-mix(in srgb, var(--text) 12%, transparent)"
                                         strokeDasharray="4 4"
                                         strokeWidth="1"
                                         vectorEffect="non-scaling-stroke"
@@ -387,7 +437,9 @@ export default function ChartLine({
                                     vectorEffect="non-scaling-stroke"
                                 />
 
-                                {visibleSeries.map((item) => {
+                                {[...visibleSeries]
+                                    .reverse()
+                                    .map((item) => {
                                     const points = pointsFor(item.index);
                                     const line = buildPath(points, lineStyle);
                                     const first = points[0];
@@ -407,22 +459,23 @@ export default function ChartLine({
                                                 d={line}
                                                 fill="none"
                                                 style={{
-                                                    stroke:
-                                                        item.kind === 'brand'
-                                                            ? 'var(--brand)'
-                                                            : 'var(--ink)',
+                                                    stroke: seriesColor(
+                                                        item.kind,
+                                                    ),
                                                 }}
                                                 strokeWidth={
                                                     item.kind === 'brand'
-                                                        ? 3
+                                                        ? 3.2
                                                         : 2.5
                                                 }
                                                 strokeLinecap="round"
                                                 strokeLinejoin="round"
-                                                strokeDasharray="1"
-                                                pathLength={1}
                                                 vectorEffect="non-scaling-stroke"
-                                                className="chart-line-path"
+                                                className={`chart-line-path ${
+                                                    item.kind === 'brand'
+                                                        ? 'chart-line-path-brand'
+                                                        : ''
+                                                }`}
                                             />
                                         </g>
                                     );
@@ -431,11 +484,12 @@ export default function ChartLine({
 
                             {selected !== null && (
                                 <span
-                                    className="pointer-events-none absolute top-0 z-[5] border-l border-dashed opacity-60"
+                                    className="pointer-events-none absolute top-0 z-[5] border-l border-dashed"
                                     style={{
                                         left: `${((activeIndex + 0.5) / data.length) * 100}%`,
                                         height: plotHeight,
                                         borderColor: 'var(--brand)',
+                                        opacity: 0.5,
                                     }}
                                 />
                             )}
@@ -488,41 +542,42 @@ export default function ChartLine({
                                     {selected !== null &&
                                         activeIndex === pointIndex && (
                                             <span
-                                                className="pointer-events-none absolute inset-y-0 left-1/2 w-[68%] -translate-x-1/2 rounded-xl"
+                                                className="pointer-events-none absolute inset-y-0 left-1/2 w-[68%] -translate-x-1/2 rounded-2xl transition-all"
                                                 style={{
                                                     background:
-                                                        'color-mix(in srgb, var(--brand) 6%, transparent)',
+                                                        'color-mix(in srgb, var(--brand) 7%, transparent)',
+                                                    boxShadow:
+                                                        'inset 0 0 0 1px color-mix(in srgb, var(--brand) 16%, transparent)',
                                                 }}
                                             />
                                         )}
 
-                                    {visibleSeries.map((item) => {
+                                    {[...visibleSeries]
+                                        .reverse()
+                                        .map((item) => {
                                         const coordinate = pointsFor(
                                             item.index,
                                         )[pointIndex];
                                         const isActive =
                                             activeIndex === pointIndex;
+                                        const color = seriesColor(item.kind);
 
                                         return (
                                             <span
                                                 key={item.index}
-                                                className="pointer-events-none absolute left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border-2"
+                                                className="chart-node pointer-events-none absolute left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 transition-all duration-200"
                                                 style={{
                                                     top: coordinate.y,
                                                     width: isActive ? 10 : 7,
                                                     height: isActive ? 10 : 7,
                                                     background: isActive
-                                                        ? item.kind === 'brand'
-                                                            ? 'var(--brand)'
-                                                            : 'var(--ink)'
+                                                        ? color
                                                         : 'var(--surface)',
-                                                    borderColor:
-                                                        item.kind === 'brand'
-                                                            ? 'var(--brand)'
-                                                            : 'var(--ink)',
+                                                    borderColor: color,
                                                     boxShadow: isActive
-                                                        ? '0 0 0 5px color-mix(in srgb, var(--brand) 16%, transparent)'
+                                                        ? `0 0 0 6px color-mix(in srgb, ${color} 18%, transparent)`
                                                         : undefined,
+                                                    animationDelay: `${pointIndex * 45 + item.index * 15}ms`,
                                                 }}
                                             />
                                         );
@@ -532,7 +587,11 @@ export default function ChartLine({
                         </div>
 
                         <div
-                            className="grid h-8 items-center text-center text-[11px]"
+                            className={`grid h-8 items-center text-center ${
+                                data.length > 20
+                                    ? 'text-[10px]'
+                                    : 'text-[11px]'
+                            }`}
                             style={{
                                 gridTemplateColumns: `repeat(${data.length}, minmax(0, 1fr))`,
                             }}
@@ -541,9 +600,13 @@ export default function ChartLine({
                                 <button
                                     key={point.label}
                                     type="button"
-                                    className={`cursor-pointer truncate rounded-full px-1 py-1 transition-colors ${
+                                    className={`cursor-pointer truncate rounded-full py-1 transition-all ${
+                                        data.length > 20
+                                            ? 'px-0.5'
+                                            : 'px-1'
+                                    } ${
                                         activeIndex === pointIndex
-                                            ? 't-brand font-bold'
+                                            ? 'bg-[var(--brand-soft)] font-bold text-[var(--brand)]'
                                             : 't-muted font-medium hover:text-[var(--text)]'
                                     }`}
                                     aria-label={`Pilih ${point.label}`}
@@ -560,7 +623,7 @@ export default function ChartLine({
                 </div>
             </div>
 
-            <div className="t-muted mt-3 flex flex-wrap items-center justify-between gap-2 text-[10px]">
+            <div className="t-muted relative z-10 mt-3 flex flex-wrap items-center justify-between gap-2 text-[10px]">
                 <span className="flex items-center gap-1.5">
                     <MousePointerClick
                         className="h-3.5 w-3.5"
@@ -568,41 +631,52 @@ export default function ChartLine({
                     />
                     Arahkan kursor atau ketuk titik untuk melihat detail.
                 </span>
-                {activeValues.length > 1 && (
-                    <span className="num">Total {format(activeTotal)}</span>
-                )}
+                <span className="flex items-center gap-2">
+                    {activeValues.length > 1 && (
+                        <span className="num">Total {format(activeTotal)}</span>
+                    )}
+                    {unit && (
+                        <span className="t-body num rounded-md bg-[var(--surface-3)] px-2 py-0.5 font-semibold">
+                            {unit}
+                        </span>
+                    )}
+                </span>
             </div>
 
             {activeValues.length > 0 && (
-                <div className="mt-3 border-t border-[var(--border)] pt-3 sm:hidden">
-                    <div className="mb-2 flex items-center justify-between gap-2">
+                <div className="relative z-10 mt-4 border-t border-[var(--border)] pt-4 sm:hidden">
+                    <div className="mb-2.5 flex items-center justify-between gap-2">
                         <span className="t-strong text-xs font-bold">
-                            {activePoint.label}
+                            {activePoint.fullLabel ?? activePoint.label}
                         </span>
-                        <span className="t-muted text-[10px]">
+                        <span className="t-muted text-[10px] font-medium">
                             Ketuk titik untuk detail
                         </span>
                     </div>
-                    <div className="flex flex-wrap gap-x-4 gap-y-1">
+                    <div
+                        className="grid gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3 shadow-sm"
+                        style={{
+                            gridTemplateColumns: `repeat(${Math.min(
+                                Math.max(activeValues.length, 1),
+                                3,
+                            )}, minmax(0, 1fr))`,
+                        }}
+                    >
                         {activeValues.map((item) => (
-                            <span
-                                key={item.index}
-                                className="flex items-center gap-1.5 text-[11px]"
-                            >
-                                <span
-                                    className="h-1.5 w-1.5 rounded-full"
-                                    style={{
-                                        background:
-                                            item.kind === 'brand'
-                                                ? 'var(--brand)'
-                                                : 'var(--ink)',
-                                    }}
-                                />
-                                <span className="t-muted">{item.name}</span>
-                                <span className="num t-strong font-bold">
+                            <div key={item.index}>
+                                <span className="t-muted flex items-center gap-1 text-[10px]">
+                                    <span
+                                        className="h-1.5 w-1.5 rounded-full"
+                                        style={{
+                                            background: seriesColor(item.kind),
+                                        }}
+                                    />
+                                    {item.name}
+                                </span>
+                                <span className="t-strong num mt-0.5 block text-xs font-bold">
                                     {format(item.value)}
                                 </span>
-                            </span>
+                            </div>
                         ))}
                     </div>
                 </div>
@@ -613,7 +687,7 @@ export default function ChartLine({
                 typeof document !== 'undefined' &&
                 createPortal(
                     <div
-                        className="pointer-events-none fixed z-50 min-w-[175px] rounded-2xl border border-white/10 p-3.5 text-white shadow-2xl"
+                        className="chart-tooltip pointer-events-none fixed z-50 min-w-[175px] rounded-2xl border border-white/10 p-3.5 text-white shadow-2xl"
                         style={{
                             left: tooltip.left,
                             top: tooltip.top,
@@ -624,10 +698,7 @@ export default function ChartLine({
                     >
                         <div className="mb-2 flex items-center justify-between gap-3 border-b border-white/10 pb-2">
                             <span className="text-xs font-bold">
-                                {activePoint.label}
-                            </span>
-                            <span className="num text-[10px] text-gray-300">
-                                {format(activeTotal)}
+                                {activePoint.fullLabel ?? activePoint.label}
                             </span>
                         </div>
                         <div className="space-y-1.5 text-[11px]">
@@ -636,14 +707,13 @@ export default function ChartLine({
                                     key={value.index}
                                     className="flex items-center justify-between gap-4"
                                 >
-                                    <span className="flex items-center gap-1.5 text-gray-300">
+                                    <span className="flex items-center gap-2 text-gray-300">
                                         <span
                                             className="h-1.5 w-1.5 rounded-full"
                                             style={{
-                                                background:
-                                                    value.kind === 'brand'
-                                                        ? 'var(--brand)'
-                                                        : 'var(--ink)',
+                                                background: seriesColor(
+                                                    value.kind,
+                                                ),
                                             }}
                                         />
                                         {value.name}
@@ -653,25 +723,6 @@ export default function ChartLine({
                                     </span>
                                 </div>
                             ))}
-                            {net !== null && (
-                                <div className="mt-1 flex items-center justify-between gap-4 border-t border-white/10 pt-1.5">
-                                    <span className="text-[10px] text-gray-400">
-                                        Selisih
-                                    </span>
-                                    <span
-                                        className="num font-bold"
-                                        style={{
-                                            color:
-                                                net >= 0
-                                                    ? 'var(--ok)'
-                                                    : 'var(--brand-2)',
-                                        }}
-                                    >
-                                        {net >= 0 ? '+' : '−'}
-                                        {format(Math.abs(net))}
-                                    </span>
-                                </div>
-                            )}
                         </div>
                     </div>,
                     document.body,
