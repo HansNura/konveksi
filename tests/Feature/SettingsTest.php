@@ -7,7 +7,7 @@ use App\Models\User;
 use Database\Seeders\InitialSetupSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
@@ -50,9 +50,11 @@ class SettingsTest extends TestCase
         $this->assertSame('Pabrik Konveksi WildShell', $setting->company_name);
         $this->assertSame('#f15a29', $setting->primary_color);
         $this->assertNotNull($setting->logo_path);
-        $this->assertFileExists(public_path($setting->logo_path));
+        $this->assertStringStartsWith('storage/branding/', $setting->logo_path);
+        $storedPath = substr($setting->logo_path, strlen('storage/'));
+        $this->assertTrue(Storage::disk('public')->exists($storedPath));
 
-        File::delete(public_path($setting->logo_path));
+        Storage::disk('public')->delete($storedPath);
     }
 
     public function test_branding_is_shared_to_inertia_pages(): void

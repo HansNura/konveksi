@@ -6,6 +6,7 @@ use App\Models\AppSetting;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -81,19 +82,30 @@ class SettingController extends Controller
 
     private function storeFile($file, string $prefix): string
     {
-        $directory = public_path('uploads/branding');
-        File::ensureDirectoryExists($directory);
-
         $extension = strtolower($file->getClientOriginalExtension());
         $filename = $prefix.'-'.now()->format('YmdHis').'-'.str()->random(6).'.'.$extension;
-        $file->move($directory, $filename);
+        $stored = Storage::disk('public')->putFileAs('branding', $file, $filename);
 
-        return 'uploads/branding/'.$filename;
+        if ($stored === false) {
+            throw new \RuntimeException('Gagal menyimpan file branding.');
+        }
+
+        return 'storage/branding/'.$filename;
     }
 
     private function deleteFile(?string $path): void
     {
-        if ($path && str_starts_with($path, 'uploads/branding/')) {
+        if (! $path) {
+            return;
+        }
+
+        if (str_starts_with($path, 'storage/branding/')) {
+            Storage::disk('public')->delete(substr($path, strlen('storage/')));
+
+            return;
+        }
+
+        if (str_starts_with($path, 'uploads/branding/')) {
             File::delete(public_path($path));
         }
     }
