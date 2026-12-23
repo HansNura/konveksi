@@ -148,6 +148,7 @@ class ReportExportController extends Controller
     {
         $payroll->load('items.employee');
         $audit->log('EXPORT', 'PAYROLL', (string) $payroll->id, ['type' => 'csv']);
+        $safeNumber = str_replace(['/', '\\'], '-', $payroll->payroll_number);
 
         return response()->streamDownload(function () use ($payroll) {
             $out = fopen('php://output', 'w');
@@ -170,6 +171,6 @@ class ReportExportController extends Controller
                 ]);
             }
             fclose($out);
-        }, 'payroll-'.$payroll->payroll_number.'.csv', ['Content-Type' => 'text/csv']);
+        }, 'payroll-'.$safeNumber.'.csv', ['Content-Type' => 'text/csv']);
     }
 }

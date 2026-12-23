@@ -68,6 +68,19 @@ class PayrollSlipTest extends TestCase
         $this->assertStringContainsString('slip-gaji-', (string) $download->headers->get('content-disposition'));
     }
 
+    public function test_payroll_csv_export_uses_safe_filename(): void
+    {
+        $admin = $this->admin();
+        $payroll = $this->approvedPayroll($admin);
+
+        $response = $this->actingAs($admin)->get(route('payroll.export', $payroll));
+
+        $response->assertOk();
+        $disposition = (string) $response->headers->get('content-disposition');
+        $this->assertStringContainsString('attachment', $disposition);
+        $this->assertStringContainsString('payroll-PR-', $disposition);
+    }
+
     private function approvedPayroll(User $admin): Payroll
     {
         $this->actingAs($admin)->post(route('payroll.generate'), [
