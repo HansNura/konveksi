@@ -37,6 +37,13 @@ class PieceRateController extends Controller
         return back()->with('success', 'Tarif borongan diperbarui.');
     }
 
+    public function destroy(PieceRateRate $pieceRate): RedirectResponse
+    {
+        $pieceRate->delete();
+
+        return back()->with('success', 'Tarif borongan dihapus.');
+    }
+
     private function validated(Request $request): array
     {
         return $request->validate([

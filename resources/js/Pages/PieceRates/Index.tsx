@@ -1,12 +1,12 @@
+import ActionMenu from '@/Components/ui/ActionMenu';
 import ChartBars from '@/Components/ui/ChartBars';
+import ChartCard from '@/Components/ui/ChartCard';
+import ConfirmDialog from '@/Components/ui/ConfirmDialog';
 import CountUp from '@/Components/ui/CountUp';
 import DatePicker from '@/Components/ui/DatePicker';
 import EmptyState from '@/Components/ui/EmptyState';
 import Field from '@/Components/ui/Field';
-import FilterBar, {
-    FilterReset,
-    FilterSelect,
-} from '@/Components/ui/FilterBar';
+import { FilterSelect } from '@/Components/ui/FilterBar';
 import FilterCard, { type FilterChip } from '@/Components/ui/FilterCard';
 import FormDialog from '@/Components/ui/FormDialog';
 import FormErrorSummary from '@/Components/ui/FormErrorSummary';
@@ -17,29 +17,29 @@ import PageHeader from '@/Components/ui/PageHeader';
 import SearchableSelect, {
     type SearchableSelectOption,
 } from '@/Components/ui/SearchableSelect';
-import SectionHeader from '@/Components/ui/SectionHeader';
 import StatCard from '@/Components/ui/StatCard';
+import TableCard from '@/Components/ui/TableCard';
 import TablePagination from '@/Components/ui/TablePagination';
 import TableSearch, { useDebouncedValue } from '@/Components/ui/TableSearch';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { today } from '@/lib/date';
 import { compactRupiah, rupiah } from '@/lib/format';
 import { usePagination } from '@/lib/usePagination';
-import { Head, useForm } from '@inertiajs/react';
-import { BarChart3, Coins, Plus } from 'lucide-react';
+import { Head, router, useForm } from '@inertiajs/react';
+import {
+    BarChart3,
+    Coins,
+    Eye,
+    Pencil,
+    Plus,
+    Trash2,
+} from 'lucide-react';
 import { FormEvent, useMemo, useState } from 'react';
+import PieceRateDetailDrawer, {
+    type PieceRateDetail,
+} from './Partials/PieceRateDetailDrawer';
 
-type Rate = {
-    id: number;
-    name: string;
-    operation: string;
-    item_id?: number;
-    size?: string;
-    rate_per_pcs: number;
-    reject_deduction_rate: number;
-    effective_date: string;
-    is_active: boolean;
-};
+type Rate = PieceRateDetail;
 type Item = {
     id: number;
     sku: string;
@@ -84,12 +84,31 @@ export default function PieceRatesIndex({
     canManage: boolean;
 }) {
     const [editing, setEditing] = useState<Rate | null>(null);
+    const [detail, setDetail] = useState<Rate | null>(null);
+    const [openRowId, setOpenRowId] = useState<number | null>(null);
+    const [rateToDelete, setRateToDelete] = useState<Rate | null>(null);
+    const [deleting, setDeleting] = useState(false);
     const [formOpen, setFormOpen] = useState(false);
     const [formError, setFormError] = useState<string | null>(null);
     const [query, setQuery] = useState('');
     const [operationFilter, setOperationFilter] = useState('');
     const [itemFilter, setItemFilter] = useState('');
     const [activeFilter, setActiveFilter] = useState('');
+
+    const itemLabelById = useMemo(
+        () =>
+            new Map(
+                items.map((item) => [
+                    item.id,
+                    `${item.sku} · ${item.name}`,
+                ]),
+            ),
+        [items],
+    );
+    const modelLabelFor = (itemId?: number | null) =>
+        itemId
+            ? (itemLabelById.get(itemId) ?? 'Model tidak ditemukan')
+            : 'Semua model';
 
     const debouncedQuery = useDebouncedValue(query);
     const filtered = useMemo(() => {
@@ -98,7 +117,7 @@ export default function PieceRatesIndex({
         return rates.filter((rate) => {
             if (
                 needle &&
-                ![rate.name, rate.size]
+                ![rate.name, rate.size, modelLabelFor(rate.item_id)]
                     .filter(Boolean)
                     .some((value) =>
                         String(value).toLowerCase().includes(needle),
@@ -117,7 +136,14 @@ export default function PieceRatesIndex({
 
             return true;
         });
-    }, [rates, debouncedQuery, operationFilter, itemFilter, activeFilter]);
+    }, [
+        rates,
+        debouncedQuery,
+        operationFilter,
+        itemFilter,
+        activeFilter,
+        itemLabelById,
+    ]);
     const pagination = usePagination(filtered);
     const activeCount = rates.filter((rate) => rate.is_active).length;
     const averageRate = rates.length
@@ -138,8 +164,7 @@ export default function PieceRatesIndex({
             values: [{ value: average, kind: 'brand' as const }],
         };
     });
-    const activeFilters = [
-        query.trim(),
+    const activeAdvancedFilters = [
         operationFilter,
         itemFilter,
         activeFilter,
@@ -151,6 +176,7 @@ export default function PieceRatesIndex({
         filterChips.push({
             key: 'query',
             label: `Cari: “${query.trim()}”`,
+            tone: 'neutral',
             onClear: () => setQuery(''),
         });
     }
@@ -158,6 +184,7 @@ export default function PieceRatesIndex({
         filterChips.push({
             key: 'operation',
             label: `Operasi: ${operationFilter}`,
+            tone: 'violet',
             onClear: () => setOperationFilter(''),
         });
     }
@@ -173,6 +200,7 @@ export default function PieceRatesIndex({
                     ? `${selectedItem.sku} · ${selectedItem.name}`
                     : itemFilter
             }`,
+            tone: 'info',
             onClear: () => setItemFilter(''),
         });
     }
@@ -180,9 +208,16 @@ export default function PieceRatesIndex({
         filterChips.push({
             key: 'active',
             label: `Status: ${activeFilter === '1' ? 'Aktif' : 'Nonaktif'}`,
+            tone: activeFilter === '1' ? 'ok' : 'neutral',
             onClear: () => setActiveFilter(''),
         });
     }
+
+    const resetAdvancedFilters = () => {
+        setOperationFilter('');
+        setItemFilter('');
+        setActiveFilter('');
+    };
 
     const resetFilters = () => {
         setQuery('');
@@ -324,11 +359,40 @@ export default function PieceRatesIndex({
         setFormOpen(true);
     };
 
+    const isRowSelected = (id: number) =>
+        detail?.id === id || openRowId === id;
+
+    const menuOpenChange = (id: number) => (open: boolean) =>
+        setOpenRowId((current) => {
+            if (open) return id;
+
+            return current === id ? null : current;
+        });
+
     const openCreate = () => {
         setEditing(null);
         setFormError(null);
         form.reset();
         setFormOpen(true);
+    };
+
+    const deleteRate = () => {
+        if (!rateToDelete) return;
+
+        const targetId = rateToDelete.id;
+
+        router.delete(route('piece-rates.destroy', targetId), {
+            preserveScroll: true,
+            onStart: () => setDeleting(true),
+            onSuccess: () =>
+                setDetail((current) =>
+                    current?.id === targetId ? null : current,
+                ),
+            onFinish: () => {
+                setDeleting(false);
+                setRateToDelete(null);
+            },
+        });
     };
 
     return (
@@ -340,26 +404,32 @@ export default function PieceRatesIndex({
                 subtitle="Tarif per operasi, model, dan ukuran."
                 breadcrumb={[{ label: 'SDM' }, { label: 'Tarif Borongan' }]}
                 actions={
-                    canManage ? (
-                        <button
-                            type="button"
-                            className="btn btn-ink btn-sm"
-                            onClick={openCreate}
-                        >
-                            <Plus className="h-3.5 w-3.5" />
-                            Tarif Baru
-                        </button>
-                    ) : undefined
+                    <>
+                        <span className="chip chip-brand">
+                            {rates.length} tarif
+                        </span>
+                        {canManage && (
+                            <button
+                                type="button"
+                                className="btn btn-ink btn-sm"
+                                onClick={openCreate}
+                            >
+                                <Plus className="h-3.5 w-3.5" />
+                                Tambah Tarif
+                            </button>
+                        )}
+                    </>
                 }
             />
 
-            <div className="flex flex-col gap-5">
+            <div className="mt-5 flex flex-col gap-5">
                 <KpiGrid>
                     <StatCard
                         label="Total tarif"
                         value={<CountUp value={rates.length} />}
                         icon={Coins}
                         tone="brand"
+                        hint="tarif borongan tercatat"
                     />
                     <StatCard
                         label="Tarif aktif"
@@ -378,187 +448,284 @@ export default function PieceRatesIndex({
                         }
                         icon={Coins}
                         tone="info"
+                        hint="per pcs"
                     />
                     <StatCard
                         label="Operasi"
                         value={<CountUp value={operations.length} />}
                         icon={BarChart3}
                         tone="violet"
+                        hint="jenis operasi produksi"
                     />
                 </KpiGrid>
 
-                <section className="card min-w-0 p-5 sm:p-6">
-                    <SectionHeader
+                {rates.length > 0 && (
+                    <ChartCard
                         title="Rata-rata Tarif per Operasi"
                         description="Tarif aktif yang dipakai payroll borongan."
-                    />
-                    <ChartBars
-                        data={chartData}
-                        height={160}
-                        format={compactRupiah}
-                    />
-                </section>
+                    >
+                        <ChartBars
+                            data={chartData}
+                            height={160}
+                            format={compactRupiah}
+                        />
+                    </ChartCard>
+                )}
 
                 <FilterCard
                     title="Filter Tarif Borongan"
-                    description="Saring tarif berdasarkan operasi, model, dan status."
+                    description="Saring tarif berdasarkan operasi, model, status, atau nama tarif."
                     summary={`${filtered.length} dari ${rates.length} tarif`}
                     chips={filterChips}
                     emptyText="Menampilkan seluruh tarif borongan."
-                >
-                    <FilterBar
-                        columns={4}
-                        action={
-                            <FilterReset
-                                onClick={resetFilters}
-                                activeCount={activeFilters}
-                            />
-                        }
-                    >
+                    search={
                         <TableSearch
                             value={query}
                             onChange={setQuery}
-                            placeholder="Cari nama tarif / ukuran…"
+                            placeholder="Cari nama tarif, model, atau ukuran…"
+                            label="Cari tarif"
                         />
-                        <FilterSelect
-                            label="Filter operasi"
-                            value={operationFilter}
-                            onChange={setOperationFilter}
-                            allLabel="Semua operasi"
-                            options={operations.map((operation) => ({
-                                value: operation,
-                                label: operation,
-                            }))}
+                    }
+                    advancedActiveCount={activeAdvancedFilters}
+                    onClearAdvanced={resetAdvancedFilters}
+                    onReset={resetFilters}
+                    advanced={
+                        <>
+                            <FilterSelect
+                                label="Operasi"
+                                value={operationFilter}
+                                onChange={setOperationFilter}
+                                allLabel="Semua operasi"
+                                options={operations.map((operation) => ({
+                                    value: operation,
+                                    label: operation,
+                                }))}
+                            />
+                            <FilterSelect
+                                label="Model"
+                                value={itemFilter}
+                                onChange={setItemFilter}
+                                allLabel="Semua model"
+                                options={items.map((item) => ({
+                                    value: String(item.id),
+                                    label: `${item.sku} · ${item.name}`,
+                                }))}
+                            />
+                            <FilterSelect
+                                label="Status tarif"
+                                value={activeFilter}
+                                onChange={setActiveFilter}
+                                allLabel="Semua status"
+                                options={[
+                                    { value: '1', label: 'Aktif' },
+                                    { value: '0', label: 'Nonaktif' },
+                                ]}
+                            />
+                        </>
+                    }
+                />
+
+                <TableCard
+                    title="Daftar Tarif Borongan"
+                    description={`${filtered.length} dari ${rates.length} tarif borongan`}
+                    hint="Klik baris atau ikon ⋯ di kolom Aksi untuk membuka drawer detail."
+                    footer={
+                        <TablePagination
+                            page={pagination.page}
+                            pageCount={pagination.pageCount}
+                            total={pagination.total}
+                            perPage={pagination.perPage}
+                            start={pagination.start}
+                            onPageChange={pagination.setPage}
+                            onPerPageChange={pagination.setPerPage}
+                            label="tarif"
                         />
-                        <FilterSelect
-                            label="Filter model"
-                            value={itemFilter}
-                            onChange={setItemFilter}
-                            allLabel="Semua model"
-                            options={items.map((item) => ({
-                                value: String(item.id),
-                                label: `${item.sku} · ${item.name}`,
-                            }))}
+                    }
+                >
+                    {filtered.length === 0 ? (
+                        <EmptyState
+                            icon={Coins}
+                            title="Belum ada tarif borongan"
+                            description="Tambahkan tarif per operasi agar upah borongan dapat dihitung otomatis."
                         />
-                        <FilterSelect
-                            label="Filter status tarif"
-                            value={activeFilter}
-                            onChange={setActiveFilter}
-                            allLabel="Semua status"
-                            options={[
-                                { value: '1', label: 'Aktif' },
-                                { value: '0', label: 'Nonaktif' },
-                            ]}
-                        />
-                    </FilterBar>
-                </FilterCard>
-
-                <section className="card min-w-0 p-5 sm:p-6">
-                    <SectionHeader
-                        title="Daftar Tarif"
-                        description={`${filtered.length} dari ${rates.length} tarif borongan`}
-                    />
-
-                    <p className="table-hint">
-                        Geser ke samping untuk kolom lain →
-                    </p>
-
-                    <div className="table-wrap">
-                        <table className="data">
-                            <thead>
-                                <tr>
-                                    <th scope="col">Nama</th>
-                                    <th scope="col">Operasi</th>
-                                    <th scope="col" className="text-right">
-                                        Tarif
-                                    </th>
-                                    <th scope="col" className="text-right">
-                                        Reject
-                                    </th>
-                                    <th scope="col">Efektif</th>
-                                    <th scope="col" className="text-right">
-                                        Aksi
-                                    </th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {pagination.paged.map((rate) => (
-                                    <tr key={rate.id}>
-                                        <td>
-                                            <p className="t-strong font-semibold">
-                                                {rate.name}
-                                            </p>
-                                            <span className="t-muted text-[11px]">
-                                                {rate.is_active
-                                                    ? 'Aktif'
-                                                    : 'Nonaktif'}
-                                                {rate.size
-                                                    ? ` · Ukuran ${rate.size}`
-                                                    : ''}
-                                            </span>
-                                        </td>
-                                        <td>
-                                            <span className="chip chip-neutral">
-                                                {rate.operation}
-                                            </span>
-                                        </td>
-                                        <td className="num t-strong whitespace-nowrap text-right font-semibold">
-                                            Rp{' '}
-                                            {Number(
-                                                rate.rate_per_pcs,
-                                            ).toLocaleString('id-ID')}
-                                        </td>
-                                        <td className="num t-body whitespace-nowrap text-right">
-                                            Rp{' '}
-                                            {Number(
-                                                rate.reject_deduction_rate,
-                                            ).toLocaleString('id-ID')}
-                                        </td>
-                                        <td className="t-body whitespace-nowrap">
-                                            {rate.effective_date}
-                                        </td>
-                                        <td className="text-right">
-                                            {canManage && (
-                                                <button
-                                                    type="button"
-                                                    className="btn btn-ghost btn-xs"
-                                                    onClick={() =>
-                                                        startEdit(rate)
-                                                    }
-                                                >
-                                                    Ubah
-                                                </button>
-                                            )}
-                                        </td>
-                                    </tr>
-                                ))}
-
-                                {filtered.length === 0 && (
+                    ) : (
+                        <div className="table-wrap">
+                            <table className="data table-refined">
+                                <thead>
                                     <tr>
-                                        <td colSpan={6}>
-                                            <EmptyState
-                                                icon={Coins}
-                                                title="Belum ada tarif borongan"
-                                                description="Tambahkan tarif per operasi agar upah borongan dapat dihitung otomatis."
-                                            />
-                                        </td>
+                                        <th scope="col">Nama</th>
+                                        <th scope="col">Operasi</th>
+                                        <th scope="col" className="text-right">
+                                            Tarif
+                                        </th>
+                                        <th scope="col" className="text-right">
+                                            Reject
+                                        </th>
+                                        <th scope="col">Efektif</th>
+                                        <th scope="col" className="text-right">
+                                            Aksi
+                                        </th>
                                     </tr>
-                                )}
-                            </tbody>
-                        </table>
-                    </div>
-                    <TablePagination
-                        page={pagination.page}
-                        pageCount={pagination.pageCount}
-                        total={pagination.total}
-                        perPage={pagination.perPage}
-                        start={pagination.start}
-                        onPageChange={pagination.setPage}
-                        onPerPageChange={pagination.setPerPage}
-                        label="tarif"
-                    />
-                </section>
+                                </thead>
+                                <tbody>
+                                    {pagination.paged.map((rate) => (
+                                        <tr
+                                            key={rate.id}
+                                            onClick={() => setDetail(rate)}
+                                            className={`cursor-pointer ${
+                                                isRowSelected(rate.id)
+                                                    ? 'is-selected'
+                                                    : ''
+                                            }`}
+                                        >
+                                            <td className="whitespace-nowrap">
+                                                <div className="flex items-center gap-2.5">
+                                                    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[var(--surface-2)] text-[var(--text-2)]">
+                                                        <Coins className="h-3.5 w-3.5" />
+                                                    </span>
+                                                    <span>
+                                                        <span className="t-strong block font-semibold">
+                                                            {rate.name}
+                                                        </span>
+                                                        <span className="t-muted block text-[11px]">
+                                                            {modelLabelFor(
+                                                                rate.item_id,
+                                                            )}{' '}
+                                                            ·{' '}
+                                                            {rate.size
+                                                                ? `Ukuran ${rate.size}`
+                                                                : 'Semua ukuran'}
+                                                        </span>
+                                                    </span>
+                                                </div>
+                                            </td>
+                                            <td>
+                                                <span className="chip chip-neutral">
+                                                    {rate.operation}
+                                                </span>
+                                            </td>
+                                            <td className="whitespace-nowrap text-right">
+                                                <span className="num t-strong block font-semibold">
+                                                    {rupiah(
+                                                        rate.rate_per_pcs,
+                                                    )}
+                                                </span>
+                                                <span className="t-muted block text-[11px]">
+                                                    {rate.is_active
+                                                        ? 'Aktif'
+                                                        : 'Nonaktif'}
+                                                </span>
+                                            </td>
+                                            <td className="num t-body whitespace-nowrap text-right">
+                                                {rupiah(
+                                                    rate.reject_deduction_rate,
+                                                )}
+                                            </td>
+                                            <td className="t-body whitespace-nowrap">
+                                                {readableDate(
+                                                    rate.effective_date,
+                                                )}
+                                            </td>
+                                            <td
+                                                className="text-right"
+                                                onClick={(event) =>
+                                                    event.stopPropagation()
+                                                }
+                                            >
+                                                <ActionMenu
+                                                    ariaLabel={`Aksi tarif ${rate.name}`}
+                                                    headerMeta={rate.operation}
+                                                    onOpenChange={menuOpenChange(
+                                                        rate.id,
+                                                    )}
+                                                    items={[
+                                                        {
+                                                            key: 'detail',
+                                                            label: 'Detail',
+                                                            icon: (
+                                                                <Eye className="h-3.5 w-3.5" />
+                                                            ),
+                                                            iconClass:
+                                                                'bg-[var(--info-bg)] text-[var(--info)]',
+                                                            onClick: () =>
+                                                                setDetail(rate),
+                                                        },
+                                                        ...(canManage
+                                                            ? [
+                                                                  {
+                                                                      key: 'edit',
+                                                                      label: 'Ubah',
+                                                                      icon: (
+                                                                          <Pencil className="h-3.5 w-3.5" />
+                                                                      ),
+                                                                      iconClass:
+                                                                          'bg-[var(--brand-soft)] text-[var(--brand)]',
+                                                                      onClick:
+                                                                          () =>
+                                                                              startEdit(
+                                                                                  rate,
+                                                                              ),
+                                                                  },
+                                                                  {
+                                                                      key: 'delete',
+                                                                      label: 'Hapus',
+                                                                      icon: (
+                                                                          <Trash2 className="h-3.5 w-3.5" />
+                                                                      ),
+                                                                      iconClass:
+                                                                          'bg-[var(--bad-bg)] text-[var(--bad)]',
+                                                                      tone: 'danger' as const,
+                                                                      dividerBefore:
+                                                                          true,
+                                                                      onClick:
+                                                                          () =>
+                                                                              setRateToDelete(
+                                                                                  rate,
+                                                                              ),
+                                                                  },
+                                                              ]
+                                                            : []),
+                                                    ]}
+                                                />
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
+                </TableCard>
             </div>
+
+            {detail && (
+                <PieceRateDetailDrawer
+                    rate={detail}
+                    modelLabel={modelLabelFor(detail.item_id)}
+                    canManage={canManage}
+                    onClose={() => setDetail(null)}
+                    onEdit={(rate) => {
+                        setDetail(null);
+                        startEdit(rate);
+                    }}
+                />
+            )}
+
+            <ConfirmDialog
+                open={rateToDelete !== null}
+                title="Hapus tarif borongan?"
+                description={
+                    rateToDelete
+                        ? `Tarif ${rateToDelete.name} (${rateToDelete.operation}) akan dihapus permanen. Riwayat upah yang sudah tercatat tidak berubah.`
+                        : undefined
+                }
+                confirmLabel="Hapus Tarif"
+                tone="danger"
+                processing={deleting}
+                onConfirm={deleteRate}
+                onClose={() => {
+                    if (!deleting) setRateToDelete(null);
+                }}
+            />
 
             {canManage && (
                 <FormDialog

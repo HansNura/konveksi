@@ -1,12 +1,10 @@
+import ActionMenu from '@/Components/ui/ActionMenu';
+import ConfirmDialog from '@/Components/ui/ConfirmDialog';
 import CountUp from '@/Components/ui/CountUp';
 import DatePicker from '@/Components/ui/DatePicker';
 import EmptyState from '@/Components/ui/EmptyState';
 import Field from '@/Components/ui/Field';
-import FilterBar, {
-    FilterCheck,
-    FilterReset,
-    FilterSelect,
-} from '@/Components/ui/FilterBar';
+import { FilterCheck, FilterSelect } from '@/Components/ui/FilterBar';
 import FilterCard, { type FilterChip } from '@/Components/ui/FilterCard';
 import FormDialog from '@/Components/ui/FormDialog';
 import FormErrorSummary from '@/Components/ui/FormErrorSummary';
@@ -14,22 +12,32 @@ import FormGuide from '@/Components/ui/FormGuide';
 import FormSection from '@/Components/ui/FormSection';
 import KpiGrid from '@/Components/ui/KpiGrid';
 import PageHeader from '@/Components/ui/PageHeader';
-import PageTabs from '@/Components/ui/PageTabs';
-import SearchableSelect, {
-    type SearchableSelectOption,
-} from '@/Components/ui/SearchableSelect';
-import SectionHeader from '@/Components/ui/SectionHeader';
 import StatCard from '@/Components/ui/StatCard';
+import TableCard from '@/Components/ui/TableCard';
 import TablePagination from '@/Components/ui/TablePagination';
 import TableSearch, { useDebouncedValue } from '@/Components/ui/TableSearch';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { today } from '@/lib/date';
 import { compactRupiah, rupiah } from '@/lib/format';
-import { usePageTab } from '@/lib/usePageTab';
 import { usePagination } from '@/lib/usePagination';
-import { Head, useForm } from '@inertiajs/react';
-import { History, Layers, Lock, Plus, Scale, Wallet } from 'lucide-react';
+import { Head, router, useForm } from '@inertiajs/react';
+import {
+    Eye,
+    History,
+    Layers,
+    Lock,
+    Pencil,
+    Plus,
+    Scale,
+    Trash2,
+    Wallet,
+} from 'lucide-react';
 import { FormEvent, useMemo, useState } from 'react';
+import {
+    SalaryLevelDetailDrawer,
+    type SalaryLevelDetail,
+} from './Partials/SalaryDetailDrawers';
+import SalaryPageTabs from './Partials/SalaryPageTabs';
 
 type Level = {
     id: number;
@@ -39,14 +47,14 @@ type Level = {
     monthly_amount: number;
     effective_date?: string;
     is_active: boolean;
+    employee_count?: number;
 };
 
-type Division = {
-    id: number;
-    code: string;
-    name: string;
-    rates: Record<string, { amount: number; effective_date?: string }>;
-};
+const amountRangeOptions = [
+    { value: 'LOW', label: 'Di bawah Rp1.000.000' },
+    { value: 'MID', label: 'Rp1.000.000 – Rp1.500.000' },
+    { value: 'HIGH', label: 'Di atas Rp1.500.000' },
+];
 
 const monthNames = [
     'Jan',
@@ -92,25 +100,28 @@ function MoneyBadge({ label, value }: { label: string; value: number }) {
     );
 }
 
-export default function SalaryLevelsIndex({
+export default function SalaryLevelsPage({
     levels,
-    divisions,
     canManage,
 }: {
     levels: Level[];
-    divisions: Division[];
     canManage: boolean;
 }) {
-    const activeTab = usePageTab(['levels', 'allowances'] as const, 'levels');
-    const [editing, setEditing] = useState<Level | null>(null);
+    const [detail, setDetail] = useState<Level | null>(null);
+    const [openRowId, setOpenRowId] = useState<number | null>(null);
+    const [levelToDelete, setLevelToDelete] = useState<Level | null>(null);
+    const [deleting, setDeleting] = useState(false);
+    const [editing, setEditing] = useState<SalaryLevelDetail | null>(null);
+    const [detailsLevel, setDetailsLevel] = useState<Level | null>(null);
+    const [detailsOpen, setDetailsOpen] = useState(false);
+    const [detailsError, setDetailsError] = useState<string | null>(null);
     const [query, setQuery] = useState('');
     const [typeFilter, setTypeFilter] = useState('');
-    const [emptyOnly, setEmptyOnly] = useState(false);
+    const [activeOnly, setActiveOnly] = useState(false);
+    const [amountRange, setAmountRange] = useState('');
     const [levelOpen, setLevelOpen] = useState(false);
-    const [rateOpen, setRateOpen] = useState(false);
     const [editOpen, setEditOpen] = useState(false);
     const [levelError, setLevelError] = useState<string | null>(null);
-    const [rateError, setRateError] = useState<string | null>(null);
     const [editError, setEditError] = useState<string | null>(null);
     const levelForm = useForm({
         code: '',
@@ -120,11 +131,12 @@ export default function SalaryLevelsIndex({
         effective_date: today(),
         sort_order: '',
     });
-    const rateForm = useForm({
-        division_id: String(divisions[0]?.id ?? ''),
-        position_level: 'STAFF',
-        monthly_amount: '',
-        effective_date: today(),
+    const detailsForm = useForm({
+        code: '',
+        name: '',
+        level_type: 'GRADE',
+        sort_order: '',
+        is_active: true,
     });
     const editForm = useForm({
         monthly_amount: '',
@@ -132,27 +144,8 @@ export default function SalaryLevelsIndex({
         notes: '',
     });
 
-    const divisionOptions: SearchableSelectOption[] = useMemo(
-        () =>
-            divisions.map((division) => {
-                const supervisor = division.rates.PJ_SPV?.amount ?? 0;
-                const staff = division.rates.STAFF?.amount ?? 0;
-
-                return {
-                    value: String(division.id),
-                    label: division.name,
-                    description:
-                        supervisor > 0 || staff > 0
-                            ? `PJ/SPV ${compactRupiah(supervisor)} · Staf ${compactRupiah(staff)}`
-                            : 'Tarif tunjangan belum diatur',
-                    meta: division.code,
-                };
-            }),
-        [divisions],
-    );
-
     const debouncedQuery = useDebouncedValue(query);
-    const filteredLevels = useMemo(() => {
+    const filtered = useMemo(() => {
         const needle = debouncedQuery.trim().toLowerCase();
 
         return levels.filter((level) => {
@@ -165,106 +158,111 @@ export default function SalaryLevelsIndex({
                 return false;
             }
             if (typeFilter && level.level_type !== typeFilter) return false;
-
-            return true;
-        });
-    }, [levels, debouncedQuery, typeFilter]);
-    const filteredDivisions = useMemo(() => {
-        const needle = debouncedQuery.trim().toLowerCase();
-
-        return divisions.filter((division) => {
+            if (activeOnly && !level.is_active) return false;
             if (
-                needle &&
-                ![division.code, division.name].some((value) =>
-                    value.toLowerCase().includes(needle),
-                )
+                amountRange === 'LOW' &&
+                level.monthly_amount >= 1_000_000
             ) {
                 return false;
             }
             if (
-                emptyOnly &&
-                (division.rates.PJ_SPV?.amount ?? 0) > 0 &&
-                (division.rates.STAFF?.amount ?? 0) > 0
+                amountRange === 'MID' &&
+                (level.monthly_amount < 1_000_000 ||
+                    level.monthly_amount > 1_500_000)
+            ) {
+                return false;
+            }
+            if (
+                amountRange === 'HIGH' &&
+                level.monthly_amount <= 1_500_000
             ) {
                 return false;
             }
 
             return true;
         });
-    }, [divisions, debouncedQuery, emptyOnly]);
-    const levelPagination = usePagination(filteredLevels);
-    const divisionPagination = usePagination(filteredDivisions);
-    const totalMonthly = levels.reduce(
-        (total, level) => total + level.monthly_amount,
-        0,
+    }, [levels, debouncedQuery, typeFilter, activeOnly, amountRange]);
+    const pagination = usePagination(filtered);
+    const gradeCount = useMemo(
+        () => levels.filter((level) => level.level_type === 'GRADE').length,
+        [levels],
     );
-    const averageMonthly = levels.length ? totalMonthly / levels.length : 0;
-    const maxMonthly = levels.reduce(
-        (max, level) => Math.max(max, level.monthly_amount),
-        0,
+    const stageCount = useMemo(
+        () => levels.filter((level) => level.level_type === 'STAGE').length,
+        [levels],
     );
-    const levelActiveFilters = [query.trim(), typeFilter].filter(
-        Boolean,
-    ).length;
-    const allowanceActiveFilters = [
-        query.trim(),
-        emptyOnly ? 'empty' : '',
-    ].filter(Boolean).length;
+    const averageMonthly = useMemo(() => {
+        const total = levels.reduce(
+            (sum, level) => sum + level.monthly_amount,
+            0,
+        );
 
-    const levelChips: FilterChip[] = [];
+        return levels.length ? total / levels.length : 0;
+    }, [levels]);
+
+    const filterChips: FilterChip[] = [];
 
     if (query.trim()) {
-        levelChips.push({
+        filterChips.push({
             key: 'query',
             label: `Cari: “${query.trim()}”`,
+            tone: 'neutral',
             onClear: () => setQuery(''),
         });
     }
     if (typeFilter) {
-        levelChips.push({
+        filterChips.push({
             key: 'type',
             label: `Tipe: ${typeFilter}`,
+            tone: 'info',
             onClear: () => setTypeFilter(''),
         });
     }
-
-    const allowanceChips: FilterChip[] = [];
-
-    if (query.trim()) {
-        allowanceChips.push({
-            key: 'query',
-            label: `Cari: “${query.trim()}”`,
-            onClear: () => setQuery(''),
+    if (activeOnly) {
+        filterChips.push({
+            key: 'active-only',
+            label: 'Hanya jenjang aktif',
+            tone: 'ok',
+            onClear: () => setActiveOnly(false),
         });
     }
-    if (emptyOnly) {
-        allowanceChips.push({
-            key: 'empty-only',
-            label: 'Divisi dengan tarif kosong',
-            onClear: () => setEmptyOnly(false),
+    if (amountRange) {
+        const selectedRange = amountRangeOptions.find(
+            (option) => option.value === amountRange,
+        );
+        filterChips.push({
+            key: 'amount-range',
+            label: `Nominal: ${selectedRange?.label ?? amountRange}`,
+            tone: 'brand',
+            onClear: () => setAmountRange(''),
         });
     }
 
-    const resetLevelFilters = () => {
+    const resetAdvancedFilters = () => {
+        setTypeFilter('');
+        setAmountRange('');
+    };
+
+    const resetFilters = () => {
         setQuery('');
         setTypeFilter('');
+        setActiveOnly(false);
+        setAmountRange('');
     };
 
-    const resetAllowanceFilters = () => {
-        setQuery('');
-        setEmptyOnly(false);
-    };
+    const isRowSelected = (id: number) => detail?.id === id || openRowId === id;
+
+    const menuOpenChange = (id: number) => (open: boolean) =>
+        setOpenRowId((current) => {
+            if (open) return id;
+
+            return current === id ? null : current;
+        });
 
     const closeLevelForm = () => {
         setLevelOpen(false);
         setLevelError(null);
         levelForm.reset();
-    };
-
-    const closeRateForm = () => {
-        setRateOpen(false);
-        setRateError(null);
-        rateForm.reset();
     };
 
     const closeEditForm = () => {
@@ -274,16 +272,51 @@ export default function SalaryLevelsIndex({
         editForm.reset();
     };
 
+    const closeDetailsForm = () => {
+        setDetailsOpen(false);
+        setDetailsLevel(null);
+        setDetailsError(null);
+        detailsForm.reset();
+    };
+
+    const openDetailsForm = (level: SalaryLevelDetail) => {
+        setDetailsLevel(level as Level);
+        setDetailsError(null);
+        detailsForm.setData({
+            code: level.code,
+            name: level.name,
+            level_type: level.level_type,
+            sort_order: '',
+            is_active: level.is_active ?? true,
+        });
+        setDetailsOpen(true);
+    };
+
+    const submitDetails = (event: FormEvent) => {
+        event.preventDefault();
+        if (!detailsLevel) return;
+
+        if (!detailsForm.data.code.trim()) {
+            setDetailsError('Kode jenjang wajib diisi, misalnya GRADE_E.');
+            return;
+        }
+
+        if (!detailsForm.data.name.trim()) {
+            setDetailsError('Nama jenjang wajib diisi.');
+            return;
+        }
+
+        setDetailsError(null);
+        detailsForm.put(route('salary-levels.details.update', detailsLevel.id), {
+            preserveScroll: true,
+            onSuccess: () => closeDetailsForm(),
+        });
+    };
+
     const openLevelForm = () => {
         setLevelError(null);
         levelForm.reset();
         setLevelOpen(true);
-    };
-
-    const openRateForm = () => {
-        setRateError(null);
-        rateForm.reset();
-        setRateOpen(true);
     };
 
     const submitLevel = (event: FormEvent) => {
@@ -323,38 +356,6 @@ export default function SalaryLevelsIndex({
         });
     };
 
-    const submitRate = (event: FormEvent) => {
-        event.preventDefault();
-
-        if (!rateForm.data.division_id) {
-            setRateError('Pilih divisi terlebih dahulu.');
-            return;
-        }
-
-        if (rateForm.data.monthly_amount.trim() === '') {
-            setRateError('Nominal tunjangan wajib diisi.');
-            return;
-        }
-
-        if (Number(rateForm.data.monthly_amount) < 0) {
-            setRateError('Nominal tunjangan tidak boleh negatif.');
-            return;
-        }
-
-        if (!rateForm.data.effective_date) {
-            setRateError('Tentukan tanggal efektif tarif.');
-            return;
-        }
-
-        setRateError(null);
-        rateForm.post(route('salary-levels.rates'), {
-            onSuccess: () => {
-                setRateOpen(false);
-                rateForm.reset('monthly_amount');
-            },
-        });
-    };
-
     const submitEdit = (event: FormEvent) => {
         event.preventDefault();
         if (!editing) return;
@@ -384,7 +385,7 @@ export default function SalaryLevelsIndex({
         });
     };
 
-    const startEdit = (level: Level) => {
+    const startEdit = (level: SalaryLevelDetail) => {
         setEditing(level);
         setEditError(null);
         editForm.setData({
@@ -395,129 +396,125 @@ export default function SalaryLevelsIndex({
         setEditOpen(true);
     };
 
-    const selectedDivision = divisions.find(
-        (division) => String(division.id) === rateForm.data.division_id,
-    );
-    const currentRate =
-        selectedDivision?.rates[rateForm.data.position_level] ?? null;
-    const positionLabel =
-        rateForm.data.position_level === 'PJ_SPV' ? 'PJ/SPV' : 'Staf';
+    const deleteLevel = () => {
+        if (!levelToDelete) return;
+
+        const targetId = levelToDelete.id;
+
+        router.delete(route('salary-levels.destroy', targetId), {
+            preserveScroll: true,
+            onStart: () => setDeleting(true),
+            onSuccess: () =>
+                setDetail((current) =>
+                    current?.id === targetId ? null : current,
+                ),
+            onFinish: () => {
+                setDeleting(false);
+                setLevelToDelete(null);
+            },
+        });
+    };
 
     return (
         <AuthenticatedLayout>
-            <Head title="Jenjang & Gaji" />
+            <Head title="Jenjang & Grade" />
 
             <PageHeader
-                title="Jenjang, Grade & Tunjangan"
+                title="Jenjang & Grade"
                 subtitle="Nominal dinamis dengan riwayat efektif per tanggal."
-                breadcrumb={[{ label: 'SDM' }, { label: 'Jenjang & Gaji' }]}
+                breadcrumb={[
+                    { label: 'SDM' },
+                    { label: 'Jenjang & Gaji' },
+                    { label: 'Jenjang & Grade' },
+                ]}
                 actions={
                     <>
                         <span className="chip chip-brand">
                             {levels.length} jenjang
                         </span>
-                        <span className="chip chip-neutral">
-                            {divisions.length} divisi
-                        </span>
+                        {canManage && (
+                            <button
+                                type="button"
+                                className="btn btn-ink btn-sm"
+                                onClick={openLevelForm}
+                            >
+                                <Plus className="h-3.5 w-3.5" />
+                                Tambah Jenjang
+                            </button>
+                        )}
                     </>
                 }
             />
 
-            <div className="mb-5">
-                <PageTabs
-                    ariaLabel="Tampilan jenjang dan gaji"
-                    tabs={[
-                        {
-                            label: 'Jenjang & Grade',
-                            href: route('salary-levels.index', {
-                                tab: 'levels',
-                            }),
-                            active: activeTab === 'levels',
-                        },
-                        {
-                            label: 'Tunjangan Divisi',
-                            href: route('salary-levels.index', {
-                                tab: 'allowances',
-                            }),
-                            active: activeTab === 'allowances',
-                        },
-                    ]}
+            <SalaryPageTabs active="levels" />
+
+            <KpiGrid>
+                <StatCard
+                    label="Total jenjang"
+                    value={<CountUp value={levels.length} />}
+                    icon={Layers}
+                    tone="brand"
+                    hint={`${filtered.length} setelah filter`}
                 />
-            </div>
+                <StatCard
+                    label="Grade"
+                    value={<CountUp value={gradeCount} />}
+                    icon={Scale}
+                    tone="info"
+                    hint="skala upah utama"
+                />
+                <StatCard
+                    label="Stage"
+                    value={<CountUp value={stageCount} />}
+                    icon={History}
+                    tone="violet"
+                    hint="tahapan bertingkat"
+                />
+                <StatCard
+                    label="Rata-rata nominal"
+                    value={
+                        <CountUp
+                            value={averageMonthly}
+                            format={compactRupiah}
+                        />
+                    }
+                    icon={Wallet}
+                    tone="ok"
+                    hint="nominal bulanan"
+                />
+            </KpiGrid>
 
-            <div className="mb-5 overflow-x-auto pb-1">
-                <KpiGrid>
-                    <StatCard
-                        label="Total jenjang"
-                        value={<CountUp value={levels.length} />}
-                        icon={Layers}
-                        tone="brand"
-                        hint={`${filteredLevels.length} setelah filter`}
-                    />
-                    <StatCard
-                        label="Grade aktif"
-                        value={
-                            <CountUp
-                                value={
-                                    levels.filter(
-                                        (level) => level.level_type === 'GRADE',
-                                    ).length
-                                }
-                            />
-                        }
-                        icon={Scale}
-                        tone="info"
-                    />
-                    <StatCard
-                        label="Rata-rata nominal"
-                        value={
-                            <CountUp
-                                value={averageMonthly}
-                                format={compactRupiah}
-                            />
-                        }
-                        icon={Wallet}
-                        tone="ok"
-                    />
-                    <StatCard
-                        label="Nominal tertinggi"
-                        value={
-                            <CountUp
-                                value={maxMonthly}
-                                format={compactRupiah}
-                            />
-                        }
-                        icon={Wallet}
-                        tone="violet"
-                    />
-                </KpiGrid>
-            </div>
-
-            <div className="flex flex-col gap-5">
-                <div hidden={activeTab !== 'levels'}>
-                    <FilterCard
-                        title="Filter Jenjang"
-                        description="Saring jenjang/grade pada tab ini."
-                        summary={`${filteredLevels.length} dari ${levels.length} jenjang`}
-                        chips={levelChips}
-                        emptyText="Menampilkan seluruh jenjang dan grade."
-                    >
-                        <FilterBar
-                            columns={2}
-                            action={
-                                <FilterReset
-                                    onClick={resetLevelFilters}
-                                    activeCount={levelActiveFilters}
-                                />
-                            }
-                        >
-                            <TableSearch
-                                value={query}
-                                onChange={setQuery}
-                                placeholder="Cari kode atau nama jenjang…"
-                            />
+            <div className="mt-5 flex flex-col gap-5">
+                <FilterCard
+                    title="Filter Jenjang"
+                    description="Saring jenjang/grade berdasarkan kode, nama, atau tipe."
+                    summary={`${filtered.length} dari ${levels.length} jenjang`}
+                    chips={filterChips}
+                    emptyText="Menampilkan seluruh jenjang dan grade."
+                    search={
+                        <TableSearch
+                            value={query}
+                            onChange={setQuery}
+                            placeholder="Cari kode atau nama jenjang…"
+                            label="Cari jenjang"
+                        />
+                    }
+                    quick={
+                        <FilterCheck
+                            label="Hanya yang aktif"
+                            checked={activeOnly}
+                            onChange={setActiveOnly}
+                        />
+                    }
+                    advancedActiveCount={
+                        (typeFilter ? 1 : 0) + (amountRange ? 1 : 0)
+                    }
+                    onClearAdvanced={resetAdvancedFilters}
+                    onReset={resetFilters}
+                    advanced={
+                        <>
                             <FilterSelect
-                                label="Filter tipe jenjang"
+                                label="Tipe jenjang"
                                 value={typeFilter}
                                 onChange={setTypeFilter}
                                 allLabel="Semua tipe"
@@ -526,37 +523,35 @@ export default function SalaryLevelsIndex({
                                     { value: 'STAGE', label: 'Stage' },
                                 ]}
                             />
-                        </FilterBar>
-                    </FilterCard>
-                </div>
+                            <FilterSelect
+                                label="Rentang nominal"
+                                value={amountRange}
+                                onChange={setAmountRange}
+                                allLabel="Semua nominal"
+                                options={amountRangeOptions}
+                            />
+                        </>
+                    }
+                />
 
-                <section
-                    className="card min-w-0 p-5 sm:p-6"
-                    hidden={activeTab !== 'levels'}
+                <TableCard
+                    title="Daftar Jenjang / Grade"
+                    description={`${filtered.length} dari ${levels.length} jenjang`}
+                    hint="Klik baris atau ikon ⋯ di kolom Aksi untuk membuka drawer detail."
+                    footer={
+                        <TablePagination
+                            page={pagination.page}
+                            pageCount={pagination.pageCount}
+                            total={pagination.total}
+                            perPage={pagination.perPage}
+                            start={pagination.start}
+                            onPageChange={pagination.setPage}
+                            onPerPageChange={pagination.setPerPage}
+                            label="jenjang"
+                        />
+                    }
                 >
-                    <SectionHeader
-                        title="Master Jenjang / Grade"
-                        description="Kode, tipe, dan nominal bulanan."
-                        action={
-                            <>
-                                <span className="chip chip-neutral">
-                                    {levels.length} data
-                                </span>
-                                {canManage && (
-                                    <button
-                                        type="button"
-                                        className="btn btn-ink btn-sm"
-                                        onClick={openLevelForm}
-                                    >
-                                        <Plus className="h-3.5 w-3.5" />
-                                        Tambah Jenjang
-                                    </button>
-                                )}
-                            </>
-                        }
-                    />
-
-                    {filteredLevels.length === 0 ? (
+                    {filtered.length === 0 ? (
                         <EmptyState
                             icon={Layers}
                             title="Belum ada jenjang"
@@ -564,12 +559,14 @@ export default function SalaryLevelsIndex({
                         />
                     ) : (
                         <div className="table-wrap">
-                            <table className="data">
+                            <table className="data table-refined">
                                 <thead>
                                     <tr>
-                                        <th scope="col">Kode</th>
-                                        <th scope="col">Nama</th>
+                                        <th scope="col">Jenjang</th>
                                         <th scope="col">Tipe</th>
+                                        <th scope="col" className="text-right">
+                                            Pegawai
+                                        </th>
                                         <th scope="col" className="text-right">
                                             Nominal
                                         </th>
@@ -579,40 +576,135 @@ export default function SalaryLevelsIndex({
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {levelPagination.paged.map((level) => (
+                                    {pagination.paged.map((level) => (
                                         <tr
                                             key={level.id}
-                                            className={
-                                                editing?.id === level.id
+                                            onClick={() => setDetail(level)}
+                                            className={`cursor-pointer ${
+                                                isRowSelected(level.id)
                                                     ? 'is-selected'
-                                                    : undefined
-                                            }
+                                                    : ''
+                                            }`}
                                         >
-                                            <td className="num t-strong whitespace-nowrap font-semibold">
-                                                {level.code}
+                                            <td className="whitespace-nowrap">
+                                                <div className="flex items-center gap-2.5">
+                                                    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[var(--surface-2)] text-[var(--text-2)]">
+                                                        <Layers className="h-3.5 w-3.5" />
+                                                    </span>
+                                                    <span>
+                                                        <span className="t-strong block font-semibold">
+                                                            {level.name}
+                                                        </span>
+                                                        <span className="t-muted num block text-[11px]">
+                                                            {level.code}
+                                                        </span>
+                                                    </span>
+                                                </div>
                                             </td>
-                                            <td>{level.name}</td>
                                             <td>
                                                 <span className="chip chip-neutral">
                                                     {level.level_type}
                                                 </span>
                                             </td>
-                                            <td className="num t-strong whitespace-nowrap text-right font-semibold">
-                                                {rupiah(level.monthly_amount)}
+                                            <td className="whitespace-nowrap text-right">
+                                                <span className="num t-strong block font-semibold">
+                                                    {level.employee_count ?? 0}
+                                                </span>
+                                                <span className="t-muted block text-[11px]">
+                                                    pegawai aktif
+                                                </span>
                                             </td>
                                             <td className="text-right">
-                                                {canManage && (
-                                                    <button
-                                                        type="button"
-                                                        className="btn btn-ghost btn-xs"
-                                                        aria-label={`Ubah nominal ${level.name}`}
-                                                        onClick={() =>
-                                                            startEdit(level)
-                                                        }
-                                                    >
-                                                        Ubah nominal
-                                                    </button>
+                                                <span className="num t-strong block whitespace-nowrap font-semibold">
+                                                    {rupiah(
+                                                        level.monthly_amount,
+                                                    )}
+                                                </span>
+                                                {level.effective_date && (
+                                                    <span className="t-muted block text-[11px]">
+                                                        Efektif{' '}
+                                                        {readableDate(
+                                                            level.effective_date,
+                                                        )}
+                                                    </span>
                                                 )}
+                                            </td>
+                                            <td
+                                                className="text-right"
+                                                onClick={(event) =>
+                                                    event.stopPropagation()
+                                                }
+                                            >
+                                                <ActionMenu
+                                                    ariaLabel={`Aksi jenjang ${level.name}`}
+                                                    headerMeta={level.code}
+                                                    onOpenChange={menuOpenChange(
+                                                        level.id,
+                                                    )}
+                                                    items={[
+                                                        {
+                                                            key: 'detail',
+                                                            label: 'Detail',
+                                                            icon: (
+                                                                <Eye className="h-3.5 w-3.5" />
+                                                            ),
+                                                            iconClass:
+                                                                'bg-[var(--info-bg)] text-[var(--info)]',
+                                                            onClick: () =>
+                                                                setDetail(
+                                                                    level,
+                                                                ),
+                                                        },
+                                                        ...(canManage
+                                                            ? [
+                                                                  {
+                                                                      key: 'edit-details',
+                                                                      label: 'Ubah data',
+                                                                      icon: (
+                                                                          <Pencil className="h-3.5 w-3.5" />
+                                                                      ),
+                                                                      iconClass:
+                                                                          'bg-[var(--brand-soft)] text-[var(--brand)]',
+                                                                      onClick:
+                                                                          () =>
+                                                                              openDetailsForm(
+                                                                                  level,
+                                                                              ),
+                                                                  },
+                                                                  {
+                                                                      key: 'edit',
+                                                                      label: 'Ubah nominal',
+                                                                      icon: (
+                                                                          <History className="h-3.5 w-3.5" />
+                                                                      ),
+                                                                      iconClass:
+                                                                          'bg-[var(--info-bg)] text-[var(--info)]',
+                                                                      onClick:
+                                                                          () =>
+                                                                              startEdit(
+                                                                                  level,
+                                                                              ),
+                                                                  },
+                                                                  {
+                                                                      key: 'delete',
+                                                                      label: 'Hapus',
+                                                                      icon: (
+                                                                          <Trash2 className="h-3.5 w-3.5" />
+                                                                      ),
+                                                                      iconClass:
+                                                                          'bg-[var(--bad-bg)] text-[var(--bad)]',
+                                                                      tone: 'danger' as const,
+                                                                      dividerBefore: true,
+                                                                      onClick:
+                                                                          () =>
+                                                                              setLevelToDelete(
+                                                                                  level,
+                                                                              ),
+                                                                  },
+                                                              ]
+                                                            : []),
+                                                    ]}
+                                                />
                                             </td>
                                         </tr>
                                     ))}
@@ -620,135 +712,223 @@ export default function SalaryLevelsIndex({
                             </table>
                         </div>
                     )}
-                    <TablePagination
-                        page={levelPagination.page}
-                        pageCount={levelPagination.pageCount}
-                        total={levelPagination.total}
-                        perPage={levelPagination.perPage}
-                        start={levelPagination.start}
-                        onPageChange={levelPagination.setPage}
-                        onPerPageChange={levelPagination.setPerPage}
-                        label="jenjang"
-                    />
-                </section>
-
-                <div className="flex min-w-0 flex-col gap-5">
-                    <div hidden={activeTab !== 'allowances'}>
-                        <FilterCard
-                            title="Filter Tunjangan Divisi"
-                            description="Saring divisi pada tab Tunjangan Divisi."
-                            summary={`${filteredDivisions.length} dari ${divisions.length} divisi`}
-                            chips={allowanceChips}
-                            emptyText="Menampilkan seluruh divisi."
-                        >
-                            <FilterBar
-                                columns={2}
-                                action={
-                                    <FilterReset
-                                        onClick={resetAllowanceFilters}
-                                        activeCount={allowanceActiveFilters}
-                                    />
-                                }
-                            >
-                                <TableSearch
-                                    value={query}
-                                    onChange={setQuery}
-                                    placeholder="Cari kode atau nama divisi…"
-                                />
-                                <FilterCheck
-                                    label="Divisi dengan tarif kosong"
-                                    checked={emptyOnly}
-                                    onChange={setEmptyOnly}
-                                />
-                            </FilterBar>
-                        </FilterCard>
-                    </div>
-
-                    <section
-                        className="card min-w-0 p-5 sm:p-6"
-                        hidden={activeTab !== 'allowances'}
-                    >
-                        <SectionHeader
-                            title="Tunjangan Jabatan per Divisi"
-                            description="Tarif bulanan PJ/SPV dan staf tiap divisi."
-                            action={
-                                <>
-                                    <span className="chip chip-neutral">
-                                        {divisions.length} divisi
-                                    </span>
-                                    {canManage && (
-                                        <button
-                                            type="button"
-                                            className="btn btn-ink btn-sm"
-                                            onClick={openRateForm}
-                                        >
-                                            <Plus className="h-3.5 w-3.5" />
-                                            Atur Tarif
-                                        </button>
-                                    )}
-                                </>
-                            }
-                        />
-
-                        {filteredDivisions.length === 0 ? (
-                            <EmptyState
-                                icon={Scale}
-                                title="Belum ada divisi"
-                                description="Tunjangan jabatan dihitung per divisi yang aktif."
-                            />
-                        ) : (
-                            <div className="table-wrap">
-                                <table className="data">
-                                    <thead>
-                                        <tr>
-                                            <th scope="col">Divisi</th>
-                                            <th scope="col">PJ/SPV</th>
-                                            <th scope="col">Staf</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {divisionPagination.paged.map(
-                                            (division) => (
-                                                <tr key={division.id}>
-                                                    <td className="t-strong font-semibold">
-                                                        {division.name}
-                                                    </td>
-                                                    <td className="num whitespace-nowrap">
-                                                        {rupiah(
-                                                            division.rates
-                                                                .PJ_SPV
-                                                                ?.amount ?? 0,
-                                                        )}
-                                                    </td>
-                                                    <td className="num whitespace-nowrap">
-                                                        {rupiah(
-                                                            division.rates.STAFF
-                                                                ?.amount ?? 0,
-                                                        )}
-                                                    </td>
-                                                </tr>
-                                            ),
-                                        )}
-                                    </tbody>
-                                </table>
-                            </div>
-                        )}
-                        <TablePagination
-                            page={divisionPagination.page}
-                            pageCount={divisionPagination.pageCount}
-                            total={divisionPagination.total}
-                            perPage={divisionPagination.perPage}
-                            start={divisionPagination.start}
-                            onPageChange={divisionPagination.setPage}
-                            onPerPageChange={divisionPagination.setPerPage}
-                            label="divisi"
-                        />
-                    </section>
-                </div>
+                </TableCard>
             </div>
+
+            {detail && (
+                <SalaryLevelDetailDrawer
+                    level={detail}
+                    canManage={canManage}
+                    onClose={() => setDetail(null)}
+                    onEdit={(level) => {
+                        setDetail(null);
+                        startEdit(level);
+                    }}
+                    onEditDetails={(level) => {
+                        setDetail(null);
+                        openDetailsForm(level);
+                    }}
+                />
+            )}
+
+            <ConfirmDialog
+                open={levelToDelete !== null}
+                title="Hapus jenjang?"
+                description={
+                    levelToDelete
+                        ? `Jenjang ${levelToDelete.code} · ${levelToDelete.name} beserta riwayat nominalnya akan dihapus permanen. Jenjang yang masih dipakai pegawai tidak dapat dihapus.`
+                        : undefined
+                }
+                confirmLabel="Hapus Jenjang"
+                tone="danger"
+                processing={deleting}
+                onConfirm={deleteLevel}
+                onClose={() => {
+                    if (!deleting) setLevelToDelete(null);
+                }}
+            />
 
             {canManage && (
                 <>
+                    <FormDialog
+                        open={detailsOpen && detailsLevel !== null}
+                        size="form"
+                        title={
+                            detailsLevel
+                                ? `Form Ubah Data ${detailsLevel.name}`
+                                : 'Form Ubah Data Jenjang'
+                        }
+                        description="Perbarui kode, nama, tipe, urutan, dan status jenjang. Nominal diubah lewat Ubah nominal agar riwayatnya tetap tercatat."
+                        submitLabel="Simpan Data"
+                        processing={detailsForm.processing}
+                        onClose={closeDetailsForm}
+                        onSubmit={submitDetails}
+                    >
+                        <div className="space-y-4 sm:space-y-5">
+                            {detailsError && (
+                                <FormErrorSummary
+                                    errors={[detailsError]}
+                                    title="Data jenjang belum dapat disimpan"
+                                />
+                            )}
+                            <FormErrorSummary
+                                errors={detailsForm.errors}
+                                title="Periksa isian jenjang"
+                            />
+
+                            <FormSection
+                                step={1}
+                                title="Identitas Jenjang"
+                                description="Kode dan nama dipakai di daftar pegawai, laporan, dan slip gaji."
+                            >
+                                <div className="grid gap-4 md:grid-cols-12">
+                                    <div className="md:col-span-4">
+                                        <Field
+                                            label="Kode jenjang"
+                                            htmlFor="details-code"
+                                            required
+                                            error={detailsForm.errors.code}
+                                            hint="Huruf kapital, maks 30 karakter."
+                                        >
+                                            <input
+                                                id="details-code"
+                                                className="input font-mono uppercase"
+                                                placeholder="cth. GRADE_E"
+                                                value={detailsForm.data.code}
+                                                onChange={(event) =>
+                                                    detailsForm.setData(
+                                                        'code',
+                                                        event.target.value,
+                                                    )
+                                                }
+                                            />
+                                        </Field>
+                                    </div>
+                                    <div className="md:col-span-5">
+                                        <Field
+                                            label="Nama tampilan"
+                                            htmlFor="details-name"
+                                            required
+                                            error={detailsForm.errors.name}
+                                            hint="Nama yang dibaca user di daftar pegawai."
+                                        >
+                                            <input
+                                                id="details-name"
+                                                className="input"
+                                                placeholder="cth. Grade E"
+                                                value={detailsForm.data.name}
+                                                onChange={(event) =>
+                                                    detailsForm.setData(
+                                                        'name',
+                                                        event.target.value,
+                                                    )
+                                                }
+                                            />
+                                        </Field>
+                                    </div>
+                                    <div className="md:col-span-3">
+                                        <Field
+                                            label="Tipe"
+                                            htmlFor="details-type"
+                                            required
+                                            error={
+                                                detailsForm.errors.level_type
+                                            }
+                                            hint="Grade untuk skala upah utama, Stage untuk tahapan."
+                                        >
+                                            <select
+                                                id="details-type"
+                                                className="select"
+                                                value={
+                                                    detailsForm.data.level_type
+                                                }
+                                                onChange={(event) =>
+                                                    detailsForm.setData(
+                                                        'level_type',
+                                                        event.target.value,
+                                                    )
+                                                }
+                                            >
+                                                <option value="GRADE">
+                                                    Grade
+                                                </option>
+                                                <option value="STAGE">
+                                                    Stage
+                                                </option>
+                                            </select>
+                                        </Field>
+                                    </div>
+                                </div>
+                            </FormSection>
+
+                            <FormSection
+                                step={2}
+                                title="Urutan & Status"
+                                description="Urutan tampil dan apakah jenjang masih aktif dipakai."
+                            >
+                                <div className="grid gap-4 md:grid-cols-12">
+                                    <div className="md:col-span-5">
+                                        <Field
+                                            label="Urutan tampil"
+                                            htmlFor="details-sort"
+                                            optional
+                                            error={
+                                                detailsForm.errors.sort_order
+                                            }
+                                            hint="Angka kecil tampil lebih dulu. Kosongkan untuk urutan 0."
+                                        >
+                                            <input
+                                                id="details-sort"
+                                                className="input num"
+                                                type="number"
+                                                min="0"
+                                                inputMode="numeric"
+                                                placeholder="cth. 1"
+                                                value={
+                                                    detailsForm.data.sort_order
+                                                }
+                                                onChange={(event) =>
+                                                    detailsForm.setData(
+                                                        'sort_order',
+                                                        event.target.value,
+                                                    )
+                                                }
+                                            />
+                                        </Field>
+                                    </div>
+                                    <div className="md:col-span-7">
+                                        <label className="flex items-start gap-2.5 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-3 text-xs">
+                                            <input
+                                                type="checkbox"
+                                                className="mt-0.5"
+                                                checked={
+                                                    detailsForm.data.is_active
+                                                }
+                                                onChange={(event) =>
+                                                    detailsForm.setData(
+                                                        'is_active',
+                                                        event.target.checked,
+                                                    )
+                                                }
+                                            />
+                                            <span>
+                                                <span className="t-strong block font-semibold">
+                                                    Jenjang aktif
+                                                </span>
+                                                <span className="t-muted mt-0.5 block text-[11px] leading-relaxed">
+                                                    Nonaktif menyembunyikan
+                                                    jenjang dari pilihan baru,
+                                                    tetapi data pegawai dan
+                                                    riwayatnya tetap tersimpan.
+                                                </span>
+                                            </span>
+                                        </label>
+                                    </div>
+                                </div>
+                            </FormSection>
+                        </div>
+                    </FormDialog>
+
                     <FormDialog
                         open={levelOpen}
                         size="form"
@@ -1030,278 +1210,6 @@ export default function SalaryLevelsIndex({
                                                 yang sama akan memperbarui
                                                 nominal pada tanggal tersebut,
                                                 bukan menambah baris baru.
-                                            </p>
-                                        </div>
-                                    </div>
-                                </div>
-                            </FormSection>
-                        </div>
-                    </FormDialog>
-
-                    <FormDialog
-                        open={rateOpen}
-                        size="form"
-                        title="Form Tarif Tunjangan Jabatan"
-                        description="Atur tunjangan bulanan satu divisi untuk tingkat PJ/SPV atau staf."
-                        submitLabel="Simpan Tarif Tunjangan"
-                        processing={rateForm.processing}
-                        onClose={closeRateForm}
-                        onSubmit={submitRate}
-                        headerExtra={
-                            <MoneyBadge
-                                label={`Tarif ${positionLabel}`}
-                                value={
-                                    Number(rateForm.data.monthly_amount) || 0
-                                }
-                            />
-                        }
-                        footerNote={
-                            <span className="flex items-center gap-1.5">
-                                <Scale className="h-3.5 w-3.5 shrink-0" />
-                                Divisi aktif:{' '}
-                                <strong className="t-strong">
-                                    {selectedDivision?.name ?? '-'}
-                                </strong>
-                                {` · ${positionLabel}`}
-                            </span>
-                        }
-                    >
-                        <div className="space-y-4 sm:space-y-5">
-                            {rateError && (
-                                <FormErrorSummary
-                                    errors={[rateError]}
-                                    title="Tarif belum dapat disimpan"
-                                />
-                            )}
-
-                            <FormErrorSummary
-                                errors={rateForm.errors}
-                                title="Periksa isian tarif tunjangan"
-                            />
-
-                            <FormGuide
-                                title="Panduan singkat"
-                                description="Tiga langkah: pilih divisi, isi nominal, lalu tetapkan tanggal berlaku."
-                                steps={[
-                                    {
-                                        title: 'Pilih divisi & tingkat jabatan',
-                                        description:
-                                            'Satu tarif berlaku untuk satu divisi dan satu tingkat jabatan.',
-                                    },
-                                    {
-                                        title: 'Isi nominal bulanan',
-                                        description:
-                                            'Nominal ini ditambahkan ke gaji pegawai tiap bulan.',
-                                    },
-                                    {
-                                        title: 'Tetapkan tanggal efektif',
-                                        description:
-                                            'Tarif lama tetap dipakai sampai tanggal efektif baru tercatat.',
-                                    },
-                                ]}
-                                note="Tarif disimpan sebagai riwayat per tanggal efektif, sehingga payroll periode lama tidak ikut berubah."
-                            />
-
-                            <FormSection
-                                step={1}
-                                title="Divisi & Tingkat Jabatan"
-                                description="Tentukan divisi dan tingkat jabatan yang menerima tunjangan."
-                            >
-                                <div className="grid gap-4 md:grid-cols-12">
-                                    <div className="md:col-span-7">
-                                        <Field
-                                            label="Divisi"
-                                            htmlFor="rate-division"
-                                            required
-                                            error={rateForm.errors.division_id}
-                                            hint="Tunjangan berlaku untuk seluruh pegawai di divisi ini."
-                                        >
-                                            <SearchableSelect
-                                                id="rate-division"
-                                                value={
-                                                    rateForm.data.division_id
-                                                }
-                                                onChange={(value) =>
-                                                    rateForm.setData(
-                                                        'division_id',
-                                                        value,
-                                                    )
-                                                }
-                                                options={divisionOptions}
-                                                placeholder="Pilih divisi"
-                                                searchPlaceholder="Cari nama atau kode divisi…"
-                                                emptyMessage="Divisi tidak ditemukan"
-                                                clearable={false}
-                                                invalid={
-                                                    !!rateForm.errors
-                                                        .division_id
-                                                }
-                                                describedBy={
-                                                    rateForm.errors.division_id
-                                                        ? 'rate-division-error'
-                                                        : undefined
-                                                }
-                                            />
-                                        </Field>
-                                    </div>
-                                    <div className="md:col-span-5">
-                                        <Field
-                                            label="Tingkat jabatan"
-                                            htmlFor="rate-level"
-                                            required
-                                            error={
-                                                rateForm.errors.position_level
-                                            }
-                                            hint="PJ/SPV untuk penanggung jawab, Staf untuk pelaksana."
-                                        >
-                                            <select
-                                                id="rate-level"
-                                                className="select"
-                                                value={
-                                                    rateForm.data.position_level
-                                                }
-                                                onChange={(e) =>
-                                                    rateForm.setData(
-                                                        'position_level',
-                                                        e.target.value,
-                                                    )
-                                                }
-                                            >
-                                                <option value="PJ_SPV">
-                                                    PJ/SPV
-                                                </option>
-                                                <option value="STAFF">
-                                                    Staf
-                                                </option>
-                                            </select>
-                                        </Field>
-                                    </div>
-                                </div>
-
-                                <div className="mt-3 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-3">
-                                    <p className="t-muted text-[10px] font-semibold uppercase tracking-wide">
-                                        Tarif berlaku sekarang
-                                    </p>
-                                    <p className="num t-strong mt-0.5 text-sm font-bold">
-                                        {rupiah(currentRate?.amount ?? 0)}
-                                    </p>
-                                    <p className="t-muted mt-0.5 text-[10px] leading-relaxed">
-                                        {currentRate?.effective_date
-                                            ? `Efektif sejak ${readableDate(
-                                                  currentRate.effective_date,
-                                              )}.`
-                                            : 'Belum ada tarif tercatat untuk kombinasi ini.'}
-                                    </p>
-                                </div>
-                            </FormSection>
-
-                            <FormSection
-                                step={2}
-                                title="Nominal Tunjangan"
-                                description="Isi tunjangan bulanan untuk kombinasi yang dipilih."
-                            >
-                                <div className="grid gap-4 md:grid-cols-12">
-                                    <div className="md:col-span-7">
-                                        <Field
-                                            label="Nominal bulanan (Rp)"
-                                            htmlFor="rate-amount"
-                                            required
-                                            error={
-                                                rateForm.errors.monthly_amount
-                                            }
-                                            hint="Nilai 0 berarti tunjangan tidak diberikan."
-                                        >
-                                            <input
-                                                id="rate-amount"
-                                                className="input num"
-                                                type="number"
-                                                min="0"
-                                                inputMode="numeric"
-                                                placeholder="cth. 750000"
-                                                value={
-                                                    rateForm.data.monthly_amount
-                                                }
-                                                aria-invalid={
-                                                    !!rateForm.errors
-                                                        .monthly_amount
-                                                }
-                                                aria-describedby={
-                                                    rateForm.errors
-                                                        .monthly_amount
-                                                        ? 'rate-amount-error'
-                                                        : undefined
-                                                }
-                                                onChange={(e) =>
-                                                    rateForm.setData(
-                                                        'monthly_amount',
-                                                        e.target.value,
-                                                    )
-                                                }
-                                            />
-                                        </Field>
-                                    </div>
-                                    <div className="md:col-span-5">
-                                        <div className="flex items-start gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-3">
-                                            <History className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--text-3)]" />
-                                            <p className="t-muted text-[11px] leading-relaxed">
-                                                Nominal tunjangan ditambahkan ke
-                                                gaji bulanan pegawai dengan
-                                                tingkat jabatan yang sama.
-                                            </p>
-                                        </div>
-                                    </div>
-                                </div>
-                            </FormSection>
-
-                            <FormSection
-                                step={3}
-                                title="Masa Berlaku Tarif"
-                                description="Tentukan kapan tarif ini mulai dipakai payroll."
-                            >
-                                <div className="grid gap-4 md:grid-cols-12">
-                                    <div className="md:col-span-5">
-                                        <Field
-                                            label="Tanggal efektif"
-                                            required
-                                            error={
-                                                rateForm.errors.effective_date
-                                            }
-                                            hint="Format tampilan: 13 Des 2026."
-                                        >
-                                            <DatePicker
-                                                label="Tanggal efektif tarif"
-                                                value={
-                                                    rateForm.data.effective_date
-                                                }
-                                                onChange={(value) =>
-                                                    rateForm.setData(
-                                                        'effective_date',
-                                                        value,
-                                                    )
-                                                }
-                                                fullWidth
-                                                showLabel={false}
-                                            />
-                                            <p className="t-muted mt-1.5 flex items-center justify-between px-1 text-[11px]">
-                                                <span>Berlaku mulai:</span>
-                                                <span className="num font-semibold">
-                                                    {readableDate(
-                                                        rateForm.data
-                                                            .effective_date,
-                                                    )}
-                                                </span>
-                                            </p>
-                                        </Field>
-                                    </div>
-                                    <div className="md:col-span-7">
-                                        <div className="flex items-start gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-3">
-                                            <History className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--text-3)]" />
-                                            <p className="t-muted text-[11px] leading-relaxed">
-                                                Model riwayat: nilai lama tetap
-                                                dipakai sampai tanggal efektif
-                                                baru tercatat. Tanggal yang sama
-                                                akan memperbarui tarif pada
-                                                tanggal tersebut.
                                             </p>
                                         </div>
                                     </div>
