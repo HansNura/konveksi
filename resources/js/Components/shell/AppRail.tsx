@@ -1,6 +1,6 @@
 import { menuIsActive, type NavMenu, type Navigation } from '@/lib/navigation';
 import { Link, router } from '@inertiajs/react';
-import { LogOut, Moon, Settings, Sparkles, Sun } from 'lucide-react';
+import { LogOut, Moon, Sparkles, Sun, UserRound } from 'lucide-react';
 
 export default function AppRail({
     nav,
@@ -95,7 +95,7 @@ export default function AppRail({
                     data-label="Profil & pengaturan"
                     aria-label="Profil & pengaturan"
                 >
-                    <Settings className="nav-icon h-4 w-4" />
+                    <UserRound className="nav-icon h-4 w-4" />
                 </Link>
                 <Link
                     href={route('logout')}
