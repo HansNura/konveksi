@@ -1,11 +1,9 @@
+import ActionMenu from '@/Components/ui/ActionMenu';
 import ConfirmDialog from '@/Components/ui/ConfirmDialog';
 import CountUp from '@/Components/ui/CountUp';
 import EmptyState from '@/Components/ui/EmptyState';
 import Field from '@/Components/ui/Field';
-import FilterBar, {
-    FilterReset,
-    FilterSelect,
-} from '@/Components/ui/FilterBar';
+import { FilterCheck, FilterSelect } from '@/Components/ui/FilterBar';
 import FilterCard, { type FilterChip } from '@/Components/ui/FilterCard';
 import FormDialog from '@/Components/ui/FormDialog';
 import FormErrorSummary from '@/Components/ui/FormErrorSummary';
@@ -16,75 +14,34 @@ import PageHeader from '@/Components/ui/PageHeader';
 import SearchableSelect, {
     type SearchableSelectOption,
 } from '@/Components/ui/SearchableSelect';
-import SectionHeader from '@/Components/ui/SectionHeader';
 import StatCard from '@/Components/ui/StatCard';
+import TableCard from '@/Components/ui/TableCard';
 import TablePagination from '@/Components/ui/TablePagination';
 import TableSearch, { useDebouncedValue } from '@/Components/ui/TableSearch';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
+import { dateTime } from '@/lib/format';
 import { usePagination } from '@/lib/usePagination';
 import { Head, router, useForm } from '@inertiajs/react';
-import { Plus, ShieldCheck, UserCheck, UserX, Users } from 'lucide-react';
+import {
+    Ban,
+    Check,
+    Eye,
+    KeyRound,
+    Pencil,
+    Plus,
+    ShieldCheck,
+    UserCheck,
+    UserX,
+    Users,
+} from 'lucide-react';
 import { FormEvent, useMemo, useState } from 'react';
-
-type UserRow = {
-    id: number;
-    name: string;
-    username: string;
-    email: string;
-    roles: string[];
-    is_active: boolean;
-    is_direksi: boolean;
-    last_login_at?: string;
-};
-
-/** Ringkasan cakupan tiap peran agar user bisa membedakan saat memilih. */
-const roleHints: Record<string, { description: string; group: string }> = {
-    SUPER_ADMIN: {
-        description: 'Akses penuh seluruh modul dan pengaturan sistem',
-        group: 'Akses sistem',
-    },
-    ADMIN: {
-        description: 'Operasional harian, SDM, dan persetujuan',
-        group: 'Administrator',
-    },
-    ADMIN_GUDANG: {
-        description: 'Inventori, penerimaan, dan pengeluaran barang',
-        group: 'Administrator',
-    },
-    ADMIN_ABSENSI: {
-        description: 'Presensi, jadwal kerja, dan impor mesin',
-        group: 'Administrator',
-    },
-    GUDANG: {
-        description: 'Stok gudang tanpa akses pengaturan',
-        group: 'Operasional',
-    },
-    MANDOR: {
-        description: 'Produksi, SPK, dan pengajuan lembur',
-        group: 'Operasional',
-    },
-    DIREKSI: {
-        description: 'Laporan, payroll, dan persetujuan akhir',
-        group: 'Pimpinan',
-    },
-};
-
-/** Aturan sandi mengikuti validasi server: min 8, huruf besar/kecil, angka. */
-function passwordIssue(value: string): string | null {
-    if (value.length < 8) {
-        return 'Sandi minimal 8 karakter.';
-    }
-
-    if (!/[a-z]/.test(value) || !/[A-Z]/.test(value)) {
-        return 'Sandi harus memuat huruf besar dan huruf kecil.';
-    }
-
-    if (!/[0-9]/.test(value)) {
-        return 'Sandi harus memuat minimal satu angka.';
-    }
-
-    return null;
-}
+import UserDetailDrawer from './Partials/UserDetailDrawer';
+import {
+    passwordIssue,
+    roleHints,
+    roleLabel,
+    type UserRow,
+} from './Partials/userMeta';
 
 export default function UsersIndex({
     users,
@@ -94,6 +51,8 @@ export default function UsersIndex({
     roles: string[];
 }) {
     const [editing, setEditing] = useState<UserRow | null>(null);
+    const [detail, setDetail] = useState<UserRow | null>(null);
+    const [openRowId, setOpenRowId] = useState<number | null>(null);
     const [formOpen, setFormOpen] = useState(false);
     const [formError, setFormError] = useState<string | null>(null);
     const [deactivating, setDeactivating] = useState<UserRow | null>(null);
@@ -108,6 +67,7 @@ export default function UsersIndex({
     const [query, setQuery] = useState('');
     const [roleFilter, setRoleFilter] = useState('');
     const [statusFilter, setStatusFilter] = useState('');
+    const [neverLoginOnly, setNeverLoginOnly] = useState(false);
     const debouncedQuery = useDebouncedValue(query);
 
     const filtered = useMemo(() => {
@@ -125,14 +85,21 @@ export default function UsersIndex({
             if (roleFilter && !user.roles.includes(roleFilter)) return false;
             if (statusFilter === '1' && !user.is_active) return false;
             if (statusFilter === '0' && user.is_active) return false;
+            if (neverLoginOnly && user.last_login_at) return false;
 
             return true;
         });
-    }, [users, debouncedQuery, roleFilter, statusFilter]);
+    }, [
+        users,
+        debouncedQuery,
+        roleFilter,
+        statusFilter,
+        neverLoginOnly,
+    ]);
     const pagination = usePagination(filtered);
     const activeCount = users.filter((user) => user.is_active).length;
     const neverLogin = users.filter((user) => !user.last_login_at).length;
-    const activeFilters = [query.trim(), roleFilter, statusFilter].filter(
+    const activeAdvancedFilters = [roleFilter, statusFilter].filter(
         Boolean,
     ).length;
 
@@ -142,13 +109,15 @@ export default function UsersIndex({
         filterChips.push({
             key: 'query',
             label: `Cari: “${query.trim()}”`,
+            tone: 'neutral',
             onClear: () => setQuery(''),
         });
     }
     if (roleFilter) {
         filterChips.push({
             key: 'role',
-            label: `Peran: ${roleFilter}`,
+            label: `Peran: ${roleLabel(roleFilter)}`,
+            tone: 'violet',
             onClear: () => setRoleFilter(''),
         });
     }
@@ -156,14 +125,29 @@ export default function UsersIndex({
         filterChips.push({
             key: 'status',
             label: `Status: ${statusFilter === '1' ? 'Aktif' : 'Nonaktif'}`,
+            tone: statusFilter === '1' ? 'ok' : 'neutral',
             onClear: () => setStatusFilter(''),
         });
     }
+    if (neverLoginOnly) {
+        filterChips.push({
+            key: 'never-login',
+            label: 'Belum pernah login',
+            tone: 'brand',
+            onClear: () => setNeverLoginOnly(false),
+        });
+    }
+
+    const resetAdvancedFilters = () => {
+        setRoleFilter('');
+        setStatusFilter('');
+    };
 
     const resetFilters = () => {
         setQuery('');
         setRoleFilter('');
         setStatusFilter('');
+        setNeverLoginOnly(false);
     };
 
     const form = useForm({
@@ -183,7 +167,7 @@ export default function UsersIndex({
 
                 return {
                     value: role,
-                    label: role.replaceAll('_', ' '),
+                    label: roleLabel(role),
                     description: hint?.description,
                     group: hint?.group,
                 };
@@ -324,9 +308,34 @@ export default function UsersIndex({
         });
     };
 
+    const isRowSelected = (id: number) =>
+        detail?.id === id || openRowId === id;
+
+    const menuOpenChange = (id: number) => (open: boolean) =>
+        setOpenRowId((current) => {
+            if (open) return id;
+
+            return current === id ? null : current;
+        });
+
+    const activateUser = (user: UserRow) => {
+        router.post(
+            route('users.activate', user.id),
+            {},
+            {
+                preserveScroll: true,
+                onSuccess: () =>
+                    setDetail((current) =>
+                        current?.id === user.id ? null : current,
+                    ),
+            },
+        );
+    };
+
     const confirmDeactivate = () => {
         if (!deactivating) return;
         router.delete(route('users.destroy', deactivating.id), {
+            preserveScroll: true,
             onStart: () => setDeleting(true),
             onFinish: () => {
                 setDeleting(false);
@@ -344,24 +353,30 @@ export default function UsersIndex({
                 subtitle="Admin tidak dapat mengelola akun Direksi."
                 breadcrumb={[{ label: 'SDM' }, { label: 'Pengguna' }]}
                 actions={
-                    <button
-                        type="button"
-                        className="btn btn-ink btn-sm"
-                        onClick={openCreate}
-                    >
-                        <Plus className="h-3.5 w-3.5" />
-                        Tambah Pengguna
-                    </button>
+                    <>
+                        <span className="chip chip-brand">
+                            {users.length} akun
+                        </span>
+                        <button
+                            type="button"
+                            className="btn btn-ink btn-sm"
+                            onClick={openCreate}
+                        >
+                            <Plus className="h-3.5 w-3.5" />
+                            Tambah Pengguna
+                        </button>
+                    </>
                 }
             />
 
-            <div className="flex flex-col gap-5">
+            <div className="mt-5 flex flex-col gap-5">
                 <KpiGrid>
                     <StatCard
                         label="Total akun"
                         value={<CountUp value={users.length} />}
                         icon={Users}
                         tone="brand"
+                        hint="akun terdaftar"
                     />
                     <StatCard
                         label="Aktif"
@@ -375,204 +390,307 @@ export default function UsersIndex({
                         value={<CountUp value={neverLogin} />}
                         icon={UserX}
                         tone="warn"
+                        hint="perlu diingatkan"
                     />
                     <StatCard
                         label="Peran tersedia"
                         value={<CountUp value={roles.length} />}
                         icon={ShieldCheck}
                         tone="info"
-                        footer={
-                            <div className="flex flex-wrap gap-1">
-                                {roles.slice(0, 3).map((role) => (
-                                    <span
-                                        key={role}
-                                        className="chip chip-neutral"
-                                    >
-                                        {role}
-                                    </span>
-                                ))}
-                            </div>
-                        }
+                        hint="peran akses yang dapat diberikan"
                     />
                 </KpiGrid>
 
                 <FilterCard
                     title="Filter Pengguna"
-                    description="Saring akun pengguna berdasarkan peran dan status."
+                    description="Saring akun pengguna berdasarkan peran, status, dan riwayat login."
                     summary={`${filtered.length} dari ${users.length} akun`}
                     chips={filterChips}
                     emptyText="Menampilkan seluruh akun pengguna."
-                >
-                    <FilterBar
-                        columns={3}
-                        action={
-                            <FilterReset
-                                onClick={resetFilters}
-                                activeCount={activeFilters}
-                            />
-                        }
-                    >
+                    search={
                         <TableSearch
                             value={query}
                             onChange={setQuery}
                             placeholder="Cari nama, username, email…"
+                            label="Cari pengguna"
                         />
-                        <FilterSelect
-                            label="Filter peran"
-                            value={roleFilter}
-                            onChange={setRoleFilter}
-                            allLabel="Semua peran"
-                            options={roles.map((role) => ({
-                                value: role,
-                                label: role,
-                            }))}
+                    }
+                    quick={
+                        <FilterCheck
+                            label="Belum pernah login"
+                            checked={neverLoginOnly}
+                            onChange={setNeverLoginOnly}
+                            icon={<UserX className="h-3.5 w-3.5" />}
                         />
-                        <FilterSelect
-                            label="Filter status akun"
-                            value={statusFilter}
-                            onChange={setStatusFilter}
-                            allLabel="Semua status"
-                            options={[
-                                { value: '1', label: 'Aktif' },
-                                { value: '0', label: 'Nonaktif' },
-                            ]}
+                    }
+                    advancedActiveCount={activeAdvancedFilters}
+                    onClearAdvanced={resetAdvancedFilters}
+                    onReset={resetFilters}
+                    advanced={
+                        <>
+                            <FilterSelect
+                                label="Peran"
+                                value={roleFilter}
+                                onChange={setRoleFilter}
+                                allLabel="Semua peran"
+                                options={roles.map((role) => ({
+                                    value: role,
+                                    label: roleLabel(role),
+                                }))}
+                            />
+                            <FilterSelect
+                                label="Status akun"
+                                value={statusFilter}
+                                onChange={setStatusFilter}
+                                allLabel="Semua status"
+                                options={[
+                                    { value: '1', label: 'Aktif' },
+                                    { value: '0', label: 'Nonaktif' },
+                                ]}
+                            />
+                        </>
+                    }
+                />
+
+                <TableCard
+                    title="Daftar Pengguna"
+                    description={`${filtered.length} dari ${users.length} akun`}
+                    hint="Klik baris atau ikon ⋯ di kolom Aksi untuk membuka drawer detail pengguna."
+                    footer={
+                        <TablePagination
+                            page={pagination.page}
+                            pageCount={pagination.pageCount}
+                            total={pagination.total}
+                            perPage={pagination.perPage}
+                            start={pagination.start}
+                            onPageChange={pagination.setPage}
+                            onPerPageChange={pagination.setPerPage}
+                            label="akun"
                         />
-                    </FilterBar>
-                </FilterCard>
-
-                <section className="card min-w-0 p-5 sm:p-6">
-                    <SectionHeader
-                        title="Daftar Pengguna"
-                        description={`${filtered.length} dari ${users.length} akun`}
-                    />
-
-                    <p className="table-hint">
-                        Geser ke samping untuk kolom lain →
-                    </p>
-
-                    <div className="table-wrap">
-                        <table className="data">
-                            <thead>
-                                <tr>
-                                    <th scope="col">Nama</th>
-                                    <th scope="col">Username</th>
-                                    <th scope="col">Peran</th>
-                                    <th scope="col">Status</th>
-                                    <th scope="col" className="text-right">
-                                        Aksi
-                                    </th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {pagination.paged.map((user) => (
-                                    <tr key={user.id}>
-                                        <td>
-                                            <p className="t-strong font-semibold">
-                                                {user.name}
-                                            </p>
-                                            <p
-                                                className="t-muted break-all text-[11px]"
-                                                title={user.email}
-                                            >
-                                                {user.email}
-                                            </p>
-                                        </td>
-                                        <td className="t-body font-mono text-[11px]">
-                                            {user.username}
-                                        </td>
-                                        <td>
-                                            <div className="flex flex-wrap items-center gap-1">
-                                                <span className="chip chip-brand">
-                                                    {user.roles.join(', ')}
-                                                </span>
-                                                {user.is_direksi && (
-                                                    <span className="chip chip-neutral">
-                                                        Direksi
-                                                    </span>
-                                                )}
-                                            </div>
-                                        </td>
-                                        <td>
-                                            <span
-                                                className={`status ${
-                                                    user.is_active
-                                                        ? 'status-ok'
-                                                        : 'status-muted'
-                                                }`}
-                                            >
-                                                <span className="dot" />
-                                                {user.is_active
-                                                    ? 'Aktif'
-                                                    : 'Nonaktif'}
-                                            </span>
-                                        </td>
-                                        <td className="text-right">
-                                            {!user.is_direksi && (
-                                                <div className="flex items-center justify-end gap-1">
-                                                    <button
-                                                        type="button"
-                                                        className="btn btn-ghost btn-xs"
-                                                        onClick={() =>
-                                                            startEdit(user)
-                                                        }
-                                                    >
-                                                        Ubah
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        className="btn btn-ghost btn-xs"
-                                                        onClick={() =>
-                                                            openResetForm(user)
-                                                        }
-                                                    >
-                                                        Reset sandi
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        className="btn btn-ghost btn-xs"
-                                                        style={{
-                                                            color: 'var(--bad)',
-                                                        }}
-                                                        onClick={() =>
-                                                            setDeactivating(
-                                                                user,
-                                                            )
-                                                        }
-                                                    >
-                                                        Nonaktifkan
-                                                    </button>
-                                                </div>
-                                            )}
-                                        </td>
-                                    </tr>
-                                ))}
-
-                                {filtered.length === 0 && (
+                    }
+                >
+                    {filtered.length === 0 ? (
+                        <EmptyState
+                            icon={Users}
+                            title="Belum ada pengguna"
+                            description="Tambahkan akun pengguna beserta perannya melalui tombol Tambah Pengguna."
+                        />
+                    ) : (
+                        <div className="table-wrap">
+                            <table className="data table-refined">
+                                <thead>
                                     <tr>
-                                        <td colSpan={5}>
-                                            <EmptyState
-                                                icon={Users}
-                                                title="Belum ada pengguna"
-                                                description="Tambahkan akun pengguna beserta perannya melalui tombol Tambah Pengguna."
-                                            />
-                                        </td>
+                                        <th scope="col">Pengguna</th>
+                                        <th scope="col">Username</th>
+                                        <th scope="col">Peran</th>
+                                        <th scope="col">Status</th>
+                                        <th scope="col" className="text-right">
+                                            Aksi
+                                        </th>
                                     </tr>
-                                )}
-                            </tbody>
-                        </table>
-                    </div>
-                    <TablePagination
-                        page={pagination.page}
-                        pageCount={pagination.pageCount}
-                        total={pagination.total}
-                        perPage={pagination.perPage}
-                        start={pagination.start}
-                        onPageChange={pagination.setPage}
-                        onPerPageChange={pagination.setPerPage}
-                        label="akun"
-                    />
-                </section>
+                                </thead>
+                                <tbody>
+                                    {pagination.paged.map((user) => (
+                                        <tr
+                                            key={user.id}
+                                            onClick={() => setDetail(user)}
+                                            className={`cursor-pointer ${
+                                                isRowSelected(user.id)
+                                                    ? 'is-selected'
+                                                    : ''
+                                            }`}
+                                        >
+                                            <td>
+                                                <div className="flex items-center gap-2.5">
+                                                    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[var(--surface-2)] text-[var(--text-2)]">
+                                                        <Users className="h-3.5 w-3.5" />
+                                                    </span>
+                                                    <span className="min-w-0">
+                                                        <span className="t-strong block font-semibold">
+                                                            {user.name}
+                                                        </span>
+                                                        <span
+                                                            className="t-muted block break-all text-[11px]"
+                                                            title={user.email}
+                                                        >
+                                                            {user.email}
+                                                        </span>
+                                                    </span>
+                                                </div>
+                                            </td>
+                                            <td className="whitespace-nowrap">
+                                                <span className="t-body num block font-mono text-[11px]">
+                                                    {user.username}
+                                                </span>
+                                                <span className="t-muted block text-[11px]">
+                                                    {user.last_login_at
+                                                        ? `Masuk ${dateTime(
+                                                              user.last_login_at,
+                                                          )}`
+                                                        : 'Belum pernah login'}
+                                                </span>
+                                            </td>
+                                            <td>
+                                                <div className="flex flex-wrap items-center gap-1">
+                                                    {user.roles.map((role) => (
+                                                        <span
+                                                            key={role}
+                                                            className="chip chip-brand"
+                                                        >
+                                                            {roleLabel(role)}
+                                                        </span>
+                                                    ))}
+                                                    {user.roles.length === 0 && (
+                                                        <span className="t-muted text-[11px]">
+                                                            Tanpa peran
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            </td>
+                                            <td>
+                                                <span
+                                                    className={`status ${
+                                                        user.is_active
+                                                            ? 'status-ok'
+                                                            : 'status-muted'
+                                                    }`}
+                                                >
+                                                    <span className="dot" />
+                                                    {user.is_active
+                                                        ? 'Aktif'
+                                                        : 'Nonaktif'}
+                                                </span>
+                                            </td>
+                                            <td
+                                                className="text-right"
+                                                onClick={(event) =>
+                                                    event.stopPropagation()
+                                                }
+                                            >
+                                                <ActionMenu
+                                                    ariaLabel={`Aksi pengguna ${user.name}`}
+                                                    headerMeta={user.username}
+                                                    onOpenChange={menuOpenChange(
+                                                        user.id,
+                                                    )}
+                                                    items={[
+                                                        {
+                                                            key: 'detail',
+                                                            label: 'Detail',
+                                                            icon: (
+                                                                <Eye className="h-3.5 w-3.5" />
+                                                            ),
+                                                            iconClass:
+                                                                'bg-[var(--info-bg)] text-[var(--info)]',
+                                                            onClick: () =>
+                                                                setDetail(
+                                                                    user,
+                                                                ),
+                                                        },
+                                                        ...(user.can_manage
+                                                            ? [
+                                                                  {
+                                                                      key: 'edit',
+                                                                      label: 'Ubah akun',
+                                                                      icon: (
+                                                                          <Pencil className="h-3.5 w-3.5" />
+                                                                      ),
+                                                                      iconClass:
+                                                                          'bg-[var(--brand-soft)] text-[var(--brand)]',
+                                                                      onClick:
+                                                                          () =>
+                                                                              startEdit(
+                                                                                  user,
+                                                                              ),
+                                                                  },
+                                                                  {
+                                                                      key: 'reset',
+                                                                      label: 'Reset sandi',
+                                                                      icon: (
+                                                                          <KeyRound className="h-3.5 w-3.5" />
+                                                                      ),
+                                                                      iconClass:
+                                                                          'bg-[var(--violet-bg)] text-[var(--violet)]',
+                                                                      onClick:
+                                                                          () =>
+                                                                              openResetForm(
+                                                                                  user,
+                                                                              ),
+                                                                  },
+                                                              ]
+                                                            : []),
+                                                        ...(user.can_manage &&
+                                                        !user.is_active
+                                                            ? [
+                                                                  {
+                                                                      key: 'activate',
+                                                                      label: 'Aktifkan akun',
+                                                                      icon: (
+                                                                          <Check className="h-3.5 w-3.5" />
+                                                                      ),
+                                                                      iconClass:
+                                                                          'bg-[var(--ok-bg)] text-[var(--ok)]',
+                                                                      onClick:
+                                                                          () =>
+                                                                              activateUser(
+                                                                                  user,
+                                                                              ),
+                                                                  },
+                                                              ]
+                                                            : []),
+                                                        ...(user.can_delete &&
+                                                        user.is_active
+                                                            ? [
+                                                                  {
+                                                                      key: 'deactivate',
+                                                                      label: 'Nonaktifkan',
+                                                                      icon: (
+                                                                          <Ban className="h-3.5 w-3.5" />
+                                                                      ),
+                                                                      iconClass:
+                                                                          'bg-[var(--bad-bg)] text-[var(--bad)]',
+                                                                      tone: 'danger' as const,
+                                                                      dividerBefore:
+                                                                          true,
+                                                                      onClick:
+                                                                          () =>
+                                                                              setDeactivating(
+                                                                                  user,
+                                                                              ),
+                                                                  },
+                                                              ]
+                                                            : []),
+                                                    ]}
+                                                />
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
+                </TableCard>
             </div>
+
+            {detail && (
+                <UserDetailDrawer
+                    user={detail}
+                    onClose={() => setDetail(null)}
+                    onEdit={(user) => {
+                        setDetail(null);
+                        startEdit(user);
+                    }}
+                    onResetPassword={(user) => {
+                        setDetail(null);
+                        openResetForm(user);
+                    }}
+                    onDeactivate={(user) => {
+                        setDetail(null);
+                        setDeactivating(user);
+                    }}
+                    onActivate={(user) => activateUser(user)}
+                />
+            )}
 
             <FormDialog
                 open={formOpen}
@@ -597,7 +715,9 @@ export default function UsersIndex({
                                 Peran
                             </span>
                             <span className="t-strong block text-xs font-bold">
-                                {form.data.role || 'Belum dipilih'}
+                                {form.data.role
+                                    ? roleLabel(form.data.role)
+                                    : 'Belum dipilih'}
                             </span>
                         </span>
                     </div>
@@ -857,6 +977,7 @@ export default function UsersIndex({
                                             type="password"
                                             className="input"
                                             autoComplete="new-password"
+                                            placeholder="Minimal 8 karakter, ada huruf besar, kecil & angka"
                                             value={form.data.password}
                                             aria-invalid={
                                                 !!form.errors.password
@@ -891,6 +1012,7 @@ export default function UsersIndex({
                                             type="password"
                                             className="input"
                                             autoComplete="new-password"
+                                            placeholder="Ketik ulang sandi awal yang sama"
                                             value={
                                                 form.data.password_confirmation
                                             }
@@ -934,7 +1056,7 @@ export default function UsersIndex({
                 title="Form Reset Sandi Pengguna"
                 description={
                     resetTarget
-                        ? `Tetapkan sandi baru untuk akun ${resetTarget.username}.`
+                        ? `Tetapkan sandi baru untuk ${resetTarget.name} (${resetTarget.username}). Sandi lama langsung tidak berlaku.`
                         : undefined
                 }
                 submitLabel="Reset Sandi"
@@ -966,6 +1088,24 @@ export default function UsersIndex({
                         title="Periksa isian sandi"
                     />
 
+                    <FormGuide
+                        title="Panduan reset sandi"
+                        description="Dua langkah singkat: isi sandi baru, lalu ketik ulang untuk memastikan tidak ada salah ketik."
+                        steps={[
+                            {
+                                title: 'Isi sandi baru',
+                                description:
+                                    'Minimal 8 karakter, kombinasi huruf besar, huruf kecil, dan angka.',
+                            },
+                            {
+                                title: 'Ulangi sandi baru',
+                                description:
+                                    'Harus sama persis dengan sandi baru di kolom sebelumnya.',
+                            },
+                        ]}
+                        note="Setelah direset, pengguna wajib mengganti sandi saat login berikutnya dan penghitung gagal login dibersihkan."
+                    />
+
                     <Field
                         label="Sandi baru"
                         htmlFor="reset-password"
@@ -978,6 +1118,7 @@ export default function UsersIndex({
                             type="password"
                             className="input"
                             autoComplete="new-password"
+                            placeholder="Minimal 8 karakter, ada huruf besar, kecil & angka"
                             value={resetForm.data.password}
                             aria-invalid={!!resetForm.errors.password}
                             aria-describedby={
@@ -1003,6 +1144,7 @@ export default function UsersIndex({
                             type="password"
                             className="input"
                             autoComplete="new-password"
+                            placeholder="Ketik ulang sandi baru yang sama"
                             value={resetForm.data.password_confirmation}
                             aria-invalid={
                                 !!resetForm.errors.password_confirmation
@@ -1034,14 +1176,18 @@ export default function UsersIndex({
                 title="Nonaktifkan pengguna?"
                 description={
                     deactivating
-                        ? `${deactivating.username} tidak akan bisa masuk lagi sampai diaktifkan ulang.`
+                        ? `${deactivating.name} (${deactivating.username} · ${roleLabel(
+                              deactivating.roles[0] ?? 'TANPA PERAN',
+                          )}) tidak akan bisa login sampai diaktifkan ulang. Riwayat tetap tersimpan.`
                         : undefined
                 }
-                confirmLabel="Nonaktifkan"
+                confirmLabel="Nonaktifkan Akun"
                 tone="danger"
                 processing={deleting}
                 onConfirm={confirmDeactivate}
-                onClose={() => setDeactivating(null)}
+                onClose={() => {
+                    if (!deleting) setDeactivating(null);
+                }}
             />
         </AuthenticatedLayout>
     );

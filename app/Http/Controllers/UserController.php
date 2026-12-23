@@ -29,7 +29,12 @@ class UserController extends Controller
                 'roles' => $user->getRoleNames()->values(),
                 'is_active' => $user->is_active,
                 'is_direksi' => $user->hasRole('DIREKSI'),
-                'last_login_at' => $user->last_login_at,
+                'can_manage' => request()->user()?->can('update', $user) ?? false,
+                'can_delete' => request()->user()?->can('delete', $user) ?? false,
+                'must_change_password' => (bool) $user->must_change_password,
+                'failed_login_attempts' => (int) $user->failed_login_attempts,
+                'locked_until' => $user->locked_until?->toDateTimeString(),
+                'last_login_at' => $user->last_login_at?->toDateTimeString(),
             ]),
             'roles' => array_values(array_filter(
                 self::ROLES,
@@ -101,6 +106,14 @@ class UserController extends Controller
         ]);
 
         return back()->with('success', 'Sandi direset. Pengguna wajib mengganti sandi saat login.');
+    }
+
+    public function activate(User $user): RedirectResponse
+    {
+        Gate::authorize('update', $user);
+        $user->update(['is_active' => true]);
+
+        return back()->with('success', 'Akun pengguna diaktifkan.');
     }
 
     public function destroy(Request $request, User $user): RedirectResponse
