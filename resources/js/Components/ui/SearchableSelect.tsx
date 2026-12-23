@@ -275,7 +275,10 @@ export default function SearchableSelect({
                     else openPanel();
                 }}
                 onKeyDown={(event) => {
-                    if (disabled) return;
+                    if (disabled || event.target !== event.currentTarget) {
+                        return;
+                    }
+
                     if (event.key === 'Enter' || event.key === 'ArrowDown') {
                         event.preventDefault();
                         openPanel();

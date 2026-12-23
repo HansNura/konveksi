@@ -292,25 +292,27 @@ export default function DeliveryFormDialog({
             form.data.destination_address.trim() === '' ||
             form.data.destination_address === previousAddress;
 
-        form.setData({
+        form.setData((current) => ({
+            ...current,
             customer_id: value,
             destination_address: shouldReplaceAddress
                 ? (next?.shipping_address ?? '')
-                : form.data.destination_address,
-        });
+                : current.destination_address,
+        }));
     };
 
     const changeWarehouse = (value: string) => {
-        const nextItems = form.data.items.map((line) => {
-            if (!line.item_id) return line;
-
-            return availableQty(line.item_id, value) > 0 ? line : blankLine();
-        });
-
-        form.setData({
+        form.setData((current) => ({
+            ...current,
             warehouse_id: value,
-            items: nextItems,
-        });
+            items: current.items.map((line) => {
+                if (!line.item_id) return line;
+
+                return availableQty(line.item_id, value) > 0
+                    ? line
+                    : blankLine();
+            }),
+        }));
         setLineErrors({});
     };
 
