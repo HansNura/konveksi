@@ -24,6 +24,7 @@ class AttendanceController extends Controller
 
         return Inertia::render('Attendance/Index', [
             'month' => $month,
+            'canManage' => $request->user()?->hasAnyRole(['ADMIN', 'ADMIN_ABSENSI']) ?? false,
             'employees' => Employee::with(['jobRole.division'])
                 ->where('is_active', true)
                 ->orderBy('full_name')
@@ -34,7 +35,7 @@ class AttendanceController extends Controller
                     'full_name' => $employee->full_name,
                     'division' => $employee->jobRole?->division?->name,
                 ]),
-            'logs' => AttendanceLog::with('employee')
+            'logs' => AttendanceLog::with(['employee.jobRole.division', 'correctedBy'])
                 ->whereBetween('log_date', [$start->toDateString(), $end->toDateString()])
                 ->orderByDesc('log_date')
                 ->get()
@@ -43,6 +44,7 @@ class AttendanceController extends Controller
                     'employee_id' => $log->employee_id,
                     'employee' => $log->employee?->full_name,
                     'nip' => $log->employee?->nip,
+                    'division' => $log->employee?->jobRole?->division?->name,
                     'log_date' => $log->log_date,
                     'scan_in' => $log->scan_in,
                     'scan_out' => $log->scan_out,
@@ -54,7 +56,13 @@ class AttendanceController extends Controller
                     'absence_weight' => (float) $log->absence_weight,
                     'custom_point_override' => $log->custom_point_override,
                     'custom_point_note' => $log->custom_point_note,
-                    'is_locked' => $log->is_locked,
+                    'correction_reason' => $log->correction_reason,
+                    'presence_source' => $log->presence_source,
+                    'raw_scan_count' => (int) $log->raw_scan_count,
+                    'is_inferred' => (bool) $log->is_inferred,
+                    'corrected_at' => $log->corrected_at,
+                    'corrected_by_name' => $log->correctedBy?->name,
+                    'is_locked' => (bool) $log->is_locked,
                 ]),
         ]);
     }
@@ -106,7 +114,6 @@ class AttendanceController extends Controller
         };
 
         $overtimeHours = (float) ($data['overtime_hours'] ?? 0);
-        $overtimeApproved = $overtimeHours > 0 && $request->user()->hasRole('ADMIN');
 
         AttendanceLog::updateOrCreate(
             ['employee_id' => $data['employee_id'], 'log_date' => $data['log_date']],
@@ -118,12 +125,6 @@ class AttendanceController extends Controller
                 'late_minutes' => $data['late_minutes'] ?? 0,
                 'penalty_points' => $points,
                 'overtime_hours' => $overtimeHours,
-                'overtime_status' => $overtimeHours > 0
-                    ? ($overtimeApproved ? 'APPROVED' : 'PROPOSED')
-                    : null,
-                'overtime_proposed_by' => $overtimeHours > 0 ? $request->user()->id : null,
-                'overtime_approved_by' => $overtimeApproved ? $request->user()->id : null,
-                'overtime_approved_at' => $overtimeApproved ? now() : null,
                 'absence_weight' => $absenceWeight,
                 'custom_point_override' => $data['custom_point_override'] ?? null,
                 'custom_point_note' => $data['custom_point_note'] ?? null,
@@ -137,36 +138,6 @@ class AttendanceController extends Controller
         return back()->with('success', 'Kehadiran berhasil disimpan.');
     }
 
-    public function overtimeIndex(Request $request): Response
-    {
-        $month = $request->string('month')->toString();
-        if (! preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $month)) {
-            $month = now()->format('Y-m');
-        }
-        $start = Carbon::createFromFormat('Y-m', $month)->startOfMonth();
-        $end = $start->copy()->endOfMonth();
-
-        return Inertia::render('Attendance/Overtime', [
-            'month' => $month,
-            'logs' => AttendanceLog::with('employee')
-                ->whereBetween('log_date', [$start->toDateString(), $end->toDateString()])
-                ->orderByDesc('log_date')
-                ->get()
-                ->map(fn (AttendanceLog $log) => [
-                    'id' => $log->id,
-                    'employee' => $log->employee?->full_name,
-                    'nip' => $log->employee?->nip,
-                    'log_date' => $log->log_date,
-                    'overtime_hours' => (float) $log->overtime_hours,
-                    'overtime_status' => $log->overtime_status,
-                    'overtime_note' => $log->overtime_note,
-                    'is_locked' => $log->is_locked,
-                ]),
-            'canPropose' => request()->user()?->hasRole('MANDOR') ?? false,
-            'canApprove' => request()->user()?->hasAnyRole(['ADMIN', 'ADMIN_ABSENSI']) ?? false,
-        ]);
-    }
-
     public function destroy(AttendanceLog $attendanceLog): RedirectResponse
     {
         if ($attendanceLog->is_locked) {
@@ -178,54 +149,5 @@ class AttendanceController extends Controller
         $attendanceLog->delete();
 
         return back()->with('success', 'Baris kehadiran dihapus.');
-    }
-
-    public function proposeOvertime(Request $request, AttendanceLog $attendanceLog): RedirectResponse
-    {
-        if ($attendanceLog->is_locked) {
-            return back()->withErrors(['attendance' => 'Kehadiran terkunci.']);
-        }
-
-        $data = $request->validate([
-            'overtime_hours' => ['required', 'numeric', 'min:0.25', 'max:12'],
-            'overtime_note' => ['nullable', 'string', 'max:255'],
-        ]);
-
-        $attendanceLog->update([
-            'overtime_hours' => $data['overtime_hours'],
-            'overtime_status' => 'PROPOSED',
-            'overtime_proposed_by' => $request->user()->id,
-            'overtime_approved_by' => null,
-            'overtime_approved_at' => null,
-            'overtime_note' => $data['overtime_note'] ?? null,
-        ]);
-
-        return back()->with('success', 'Usulan lembur dikirim.');
-    }
-
-    public function approveOvertime(Request $request, AttendanceLog $attendanceLog): RedirectResponse
-    {
-        $data = $request->validate([
-            'decision' => ['required', 'in:APPROVED,REJECTED'],
-        ]);
-
-        if ($attendanceLog->is_locked) {
-            return back()->withErrors([
-                'attendance' => 'Kehadiran periode ini terkunci karena payroll sudah disetujui Direksi.',
-            ]);
-        }
-
-        if ($attendanceLog->overtime_status !== 'PROPOSED') {
-            return back()->withErrors(['attendance' => 'Tidak ada usulan lembur yang menunggu.']);
-        }
-
-        $attendanceLog->update([
-            'overtime_status' => $data['decision'],
-            'overtime_hours' => $data['decision'] === 'REJECTED' ? 0 : $attendanceLog->overtime_hours,
-            'overtime_approved_by' => $request->user()->id,
-            'overtime_approved_at' => now(),
-        ]);
-
-        return back()->with('success', 'Usulan lembur diproses.');
     }
 }

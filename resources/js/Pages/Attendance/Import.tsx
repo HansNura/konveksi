@@ -314,6 +314,7 @@ export default function AttendanceImport({
         mappingChips.push({
             key: 'query',
             label: `Cari: “${unmappedQuery.trim()}”`,
+            tone: 'neutral',
             onClear: () => setUnmappedQuery(''),
         });
     }
@@ -504,11 +505,6 @@ export default function AttendanceImport({
                         active:
                             !!route().current('attendance.import') &&
                             activeTab === 'mapping',
-                    },
-                    {
-                        label: 'Lembur',
-                        href: route('attendance.overtime.index'),
-                        active: !!route().current('attendance.overtime.*'),
                     },
                 ]}
             />
@@ -942,15 +938,16 @@ export default function AttendanceImport({
                     summary={`${filteredUnmapped.length} dari ${unmapped_total} baris`}
                     chips={mappingChips}
                     emptyText="Menampilkan semua PIN yang menunggu pemetaan."
-                >
-                    <div className="max-w-xs">
+                    search={
                         <TableSearch
                             value={unmappedQuery}
                             onChange={setUnmappedQuery}
                             placeholder="Cari PIN, status, atau waktu scan…"
+                            label="Cari PIN, status, atau waktu scan"
                         />
-                    </div>
-                </FilterCard>
+                    }
+                    onReset={() => setUnmappedQuery('')}
+                />
             )}
 
             <section

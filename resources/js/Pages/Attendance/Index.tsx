@@ -1,50 +1,61 @@
+import ActionMenu from '@/Components/ui/ActionMenu';
+import ChartCard from '@/Components/ui/ChartCard';
 import ChartLine from '@/Components/ui/ChartLine';
 import ConfirmDialog from '@/Components/ui/ConfirmDialog';
 import CountUp from '@/Components/ui/CountUp';
 import DatePicker from '@/Components/ui/DatePicker';
 import EmptyState from '@/Components/ui/EmptyState';
-import FilterBar, {
-    FilterCheck,
-    FilterReset,
-    FilterSelect,
-} from '@/Components/ui/FilterBar';
+import { FilterCheck, FilterSelect } from '@/Components/ui/FilterBar';
 import FilterCard, { type FilterChip } from '@/Components/ui/FilterCard';
 import FormDialog from '@/Components/ui/FormDialog';
 import FormErrorSummary from '@/Components/ui/FormErrorSummary';
 import FormGuide from '@/Components/ui/FormGuide';
 import FormSection from '@/Components/ui/FormSection';
+import KpiGrid from '@/Components/ui/KpiGrid';
 import MonthPicker from '@/Components/ui/MonthPicker';
 import PageHeader from '@/Components/ui/PageHeader';
 import PageTabs from '@/Components/ui/PageTabs';
+import StatCard from '@/Components/ui/StatCard';
+import TableCard from '@/Components/ui/TableCard';
 import TablePagination from '@/Components/ui/TablePagination';
-import { useDebouncedValue } from '@/Components/ui/TableSearch';
+import TableSearch, { useDebouncedValue } from '@/Components/ui/TableSearch';
 import TimeRangePicker from '@/Components/ui/TimeRangePicker';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
+import {
+    presenceStatusMeta as presence,
+    punctualityStatusMeta as punctuality,
+} from '@/lib/attendance';
 import { localDate, today } from '@/lib/date';
 import { shortDate } from '@/lib/format';
 import { usePageTab } from '@/lib/usePageTab';
 import { usePagination } from '@/lib/usePagination';
+import AttendanceDetailDrawer from './Partials/AttendanceDetailDrawer';
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import {
     AlertCircle,
     Award,
     Briefcase,
+    Building2,
     CalendarCheck,
     Check,
+    CheckCircle2,
     ChevronRight,
     Clock,
+    Eye,
     FileText,
     Lock,
+    Pencil,
     Search,
     Timer,
+    Trash2,
     Upload,
+    UserCheck,
     UserRound,
     Users,
     X,
 } from 'lucide-react';
 import {
     FormEvent,
-    ReactNode,
     useEffect,
     useMemo,
     useRef,
@@ -68,6 +79,7 @@ type Log = {
     employee_id: number;
     employee: string;
     nip: string;
+    division?: string;
     log_date: string;
     scan_in?: string;
     scan_out?: string;
@@ -81,6 +93,11 @@ type Log = {
     custom_point_note?: string;
     correction_reason?: string;
     is_locked: boolean;
+    presence_source?: string;
+    raw_scan_count?: number;
+    is_inferred?: boolean;
+    corrected_at?: string;
+    corrected_by_name?: string;
 };
 
 type DailyRow = {
@@ -97,35 +114,17 @@ type DailyRow = {
     late_minutes: number;
     penalty_points: number;
     overtime_hours: number;
+    absence_weight: number;
     custom_point_override?: number;
     custom_point_note?: string;
     correction_reason?: string;
     is_locked: boolean;
     hasLog: boolean;
-};
-
-const presence: Record<string, { label: string; className: string }> = {
-    UNRECORDED: { label: 'Belum absen', className: 'chip chip-warn' },
-    HADIR: { label: 'Hadir', className: 'chip chip-ok' },
-    IZIN: { label: 'Izin', className: 'chip chip-info' },
-    SAKIT: { label: 'Sakit', className: 'chip chip-violet' },
-    SAKIT_SURAT: {
-        label: 'Sakit (surat)',
-        className: 'chip chip-violet',
-    },
-    SAKIT_TANPA_SURAT: {
-        label: 'Sakit (tanpa surat)',
-        className: 'chip chip-violet',
-    },
-    DINAS_LUAR: { label: 'Dinas Luar', className: 'chip chip-brand' },
-    ALPA: { label: 'Alpa', className: 'chip chip-bad' },
-};
-
-const punctuality: Record<string, { label: string; className: string }> = {
-    TEPAT_WAKTU: { label: 'Tepat', className: 'status status-ok' },
-    TERLAMBAT_1: { label: 'Telat 1', className: 'status status-warn' },
-    TERLAMBAT_2: { label: 'Telat 2', className: 'status status-warn' },
-    PULANG_CEPAT: { label: 'Pulang cepat', className: 'status status-bad' },
+    presence_source?: string;
+    raw_scan_count?: number;
+    is_inferred?: boolean;
+    corrected_at?: string;
+    corrected_by_name?: string;
 };
 
 const avatarTones = [
@@ -230,30 +229,24 @@ export default function AttendanceIndex({
     month,
     employees,
     logs,
+    canManage = true,
 }: {
     month: string;
     employees: Employee[];
     logs: Log[];
+    canManage?: boolean;
 }) {
     const activeTab = usePageTab(['import', 'mapping'] as const, 'import');
-    const dayForMonth = (value: string) => {
-        const todayValue = today();
-
-        if (todayValue.startsWith(value)) return todayValue;
-
-        return (
-            logs
-                .find((log) => log.log_date.startsWith(value))
-                ?.log_date.slice(0, 10) ?? `${value}-01`
-        );
-    };
-    const [dayFilter, setDayFilter] = useState(() => dayForMonth(month));
+    const [dateFilter, setDateFilter] = useState('');
     const [query, setQuery] = useState('');
     const [presenceFilter, setPresenceFilter] = useState('');
     const [punctualityFilter, setPunctualityFilter] = useState('');
     const [divisionFilter, setDivisionFilter] = useState('');
+    const [overtimeFilter, setOvertimeFilter] = useState('');
     const [lateOnly, setLateOnly] = useState(false);
     const [manualOpen, setManualOpen] = useState(false);
+    const [detailRow, setDetailRow] = useState<DailyRow | null>(null);
+    const [openRowId, setOpenRowId] = useState<string | null>(null);
     const [deletingLog, setDeletingLog] = useState<DailyRow | null>(null);
     const [deleteProcessing, setDeleteProcessing] = useState(false);
     const [formError, setFormError] = useState<string | null>(null);
@@ -265,10 +258,15 @@ export default function AttendanceIndex({
     const employeeSearchRef = useRef<HTMLInputElement>(null);
     const divisions = useMemo(
         () =>
-            [...new Set(employees.map((employee) => employee.division))]
+            [
+                ...new Set([
+                    ...employees.map((employee) => employee.division),
+                    ...logs.map((log) => log.division),
+                ]),
+            ]
                 .filter((value): value is string => Boolean(value))
                 .sort(),
-        [employees],
+        [employees, logs],
     );
     const employeeDivision = useMemo(
         () =>
@@ -393,48 +391,15 @@ export default function AttendanceIndex({
         };
     }, [logs]);
 
-    const daySummary = useMemo(() => {
-        const rows = logs.filter(
-            (log) => log.log_date.slice(0, 10) === dayFilter,
-        );
-        const hadir = rows.filter(
-            (log) => log.presence_status === 'HADIR',
-        ).length;
-        const alpa = rows.filter(
-            (log) => log.presence_status === 'ALPA',
-        ).length;
-        const izin = rows.filter(
-            (log) =>
-                ['IZIN', 'DINAS_LUAR'].includes(log.presence_status) ||
-                log.presence_status.startsWith('SAKIT'),
-        ).length;
-        const recorded = new Set(rows.map((log) => log.employee_id)).size;
-        const missing = Math.max(0, employees.length - recorded);
-
-        return {
-            rows: rows.length,
-            hadir,
-            alpa,
-            izin,
-            missing,
-            rate: employees.length
-                ? Math.round((hadir / employees.length) * 100)
-                : 0,
-            late: rows.filter(
-                (log) =>
-                    log.late_minutes > 0 ||
-                    log.punctuality_status === 'TERLAMBAT_1' ||
-                    log.punctuality_status === 'TERLAMBAT_2',
-            ).length,
-        };
-    }, [dayFilter, employees.length, logs]);
-
     const monthStart = `${month}-01`;
     const monthEnd = localDate(
         new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0),
     );
+    const manualDefaultDate =
+        dateFilter ||
+        (today().startsWith(month) ? today() : `${month}-01`);
     const changeMonth = (value: string) => {
-        setDayFilter(dayForMonth(value));
+        setDateFilter('');
         router.get(
             route('attendance.index'),
             { month: value },
@@ -445,51 +410,59 @@ export default function AttendanceIndex({
         );
     };
 
-    const dayRows = useMemo<DailyRow[]>(() => {
-        const byEmployee = new Map(
+    const monthRows = useMemo<DailyRow[]>(
+        () =>
             logs
-                .filter((log) => log.log_date.slice(0, 10) === dayFilter)
-                .map((log) => [log.employee_id, log] as const),
-        );
-
-        return employees.map((employee) => {
-            const log = byEmployee.get(employee.id);
-
-            return {
-                id: log ? `log-${log.id}` : `employee-${employee.id}`,
-                employee_id: employee.id,
-                employee: employee.full_name,
-                nip: employee.nip,
-                division: employee.division,
-                log_date: log?.log_date.slice(0, 10) ?? dayFilter,
-                scan_in: log?.scan_in,
-                scan_out: log?.scan_out,
-                presence_status: log?.presence_status ?? 'UNRECORDED',
-                punctuality_status: log?.punctuality_status,
-                late_minutes: log?.late_minutes ?? 0,
-                penalty_points: log?.penalty_points ?? 0,
-                overtime_hours: log?.overtime_hours ?? 0,
-                custom_point_override: log?.custom_point_override,
-                custom_point_note: log?.custom_point_note,
-                correction_reason: log?.correction_reason,
-                is_locked: log?.is_locked ?? false,
-                hasLog: Boolean(log),
-            };
-        });
-    }, [dayFilter, employees, logs]);
+                .map((log): DailyRow => ({
+                    id: `log-${log.id}`,
+                    employee_id: log.employee_id,
+                    employee: log.employee,
+                    nip: log.nip,
+                    division:
+                        log.division ?? employeeDivision.get(log.employee_id),
+                    log_date: log.log_date.slice(0, 10),
+                    scan_in: log.scan_in,
+                    scan_out: log.scan_out,
+                    presence_status: log.presence_status,
+                    punctuality_status: log.punctuality_status,
+                    late_minutes: log.late_minutes,
+                    penalty_points: log.penalty_points,
+                    overtime_hours: log.overtime_hours,
+                    absence_weight: log.absence_weight,
+                    custom_point_override: log.custom_point_override,
+                    custom_point_note: log.custom_point_note,
+                    correction_reason: log.correction_reason,
+                    presence_source: log.presence_source,
+                    raw_scan_count: log.raw_scan_count,
+                    is_inferred: log.is_inferred,
+                    corrected_at: log.corrected_at,
+                    corrected_by_name: log.corrected_by_name,
+                    is_locked: log.is_locked,
+                    hasLog: true,
+                }))
+                .sort(
+                    (a, b) =>
+                        b.log_date.localeCompare(a.log_date) ||
+                        a.employee.localeCompare(b.employee),
+                ),
+        [employeeDivision, logs],
+    );
 
     const debouncedQuery = useDebouncedValue(query);
 
     const filtered = useMemo(() => {
         const needle = debouncedQuery.trim().toLowerCase();
 
-        return dayRows.filter((row) => {
+        return monthRows.filter((row) => {
+            if (dateFilter && row.log_date !== dateFilter) return false;
             if (
                 needle &&
-                [
+                ![
                     row.employee,
                     row.nip,
+                    row.division,
                     row.log_date,
+                    shortDate(row.log_date),
                     row.presence_status,
                     row.scan_in,
                     row.scan_out,
@@ -510,54 +483,111 @@ export default function AttendanceIndex({
             ) {
                 return false;
             }
+            if (divisionFilter && row.division !== divisionFilter) {
+                return false;
+            }
+            if (overtimeFilter === 'ADA' && row.overtime_hours <= 0) {
+                return false;
+            }
+            if (overtimeFilter === 'TIDAK' && row.overtime_hours > 0) {
+                return false;
+            }
             if (
-                divisionFilter &&
-                employeeDivision.get(row.employee_id) !== divisionFilter
+                lateOnly &&
+                !(
+                    row.late_minutes > 0 ||
+                    row.punctuality_status === 'TERLAMBAT_1' ||
+                    row.punctuality_status === 'TERLAMBAT_2'
+                )
             ) {
                 return false;
             }
-            if (lateOnly && row.late_minutes <= 0) return false;
 
             return true;
         });
     }, [
-        dayRows,
+        monthRows,
+        dateFilter,
         debouncedQuery,
         presenceFilter,
         punctualityFilter,
         divisionFilter,
+        overtimeFilter,
         lateOnly,
-        employeeDivision,
     ]);
 
     const pagination = usePagination(filtered);
-    const dailyChart = Object.entries(
-        logs.reduce<Record<string, { hadir: number; alpa: number }>>(
-            (groups, log) => {
-                const day = log.log_date.slice(0, 10);
-                groups[day] ??= { hadir: 0, alpa: 0 };
-                if (log.presence_status === 'HADIR') groups[day].hadir++;
-                if (log.presence_status === 'ALPA') groups[day].alpa++;
-                return groups;
-            },
-            {},
-        ),
-    )
-        .sort(([a], [b]) => a.localeCompare(b))
-        .slice(-7)
-        .map(([day, values]) => ({
-            label: day.slice(5),
-            values: [
-                { value: values.hadir, kind: 'brand' as const, name: 'Hadir' },
-                { value: values.alpa, kind: 'ink' as const, name: 'Alpa' },
-            ],
-        }));
-    const activeFilters = [
-        query.trim(),
+    const dailyTotals = logs.reduce<
+        Record<string, { hadir: number; alpa: number }>
+    >((groups, log) => {
+        const day = log.log_date.slice(0, 10);
+        groups[day] ??= { hadir: 0, alpa: 0 };
+        if (log.presence_status === 'HADIR') groups[day].hadir++;
+        if (log.presence_status === 'ALPA') groups[day].alpa++;
+        return groups;
+    }, {});
+    const chartYear = Number(month.slice(0, 4));
+    const chartMonthNumber = Number(month.slice(5, 7));
+    const chartDaysInMonth = new Date(
+        chartYear,
+        chartMonthNumber,
+        0,
+    ).getDate();
+    const dailyChart = Array.from(
+        { length: chartDaysInMonth },
+        (_, index) => {
+            const dayNumber = index + 1;
+            const dayKey = `${month}-${String(dayNumber).padStart(2, '0')}`;
+            const values = dailyTotals[dayKey] ?? { hadir: 0, alpa: 0 };
+
+            return {
+                label: String(dayNumber),
+                fullLabel: new Intl.DateTimeFormat('id-ID', {
+                    day: 'numeric',
+                    month: 'short',
+                    year: 'numeric',
+                }).format(
+                    new Date(
+                        chartYear,
+                        chartMonthNumber - 1,
+                        dayNumber,
+                    ),
+                ),
+                values: [
+                    {
+                        value: values.hadir,
+                        kind: 'brand' as const,
+                        name: 'Hadir',
+                    },
+                    { value: values.alpa, kind: 'ink' as const, name: 'Alpa' },
+                ],
+            };
+        },
+    );
+    const chartReferenceDay = dateFilter
+        ? Number(dateFilter.slice(8, 10))
+        : today().startsWith(month)
+          ? Number(today().slice(8, 10))
+          : dailyChart.length;
+    const activeChartDay = dailyChart.findIndex(
+        (point) => point.label === String(chartReferenceDay),
+    );
+    const defaultChartIndex =
+        activeChartDay >= 0
+            ? activeChartDay
+            : Math.max(0, dailyChart.length - 1);
+    const chartMonthLabel = new Intl.DateTimeFormat('id-ID', {
+        month: 'long',
+        year: 'numeric',
+    }).format(
+        new Date(chartYear, chartMonthNumber - 1, 1),
+    );
+    const activeAdvancedFilters = [
+        dateFilter,
         presenceFilter,
         punctualityFilter,
         divisionFilter,
-        lateOnly ? 'late' : '',
+        overtimeFilter,
     ].filter(Boolean).length;
 
     const filterChips: FilterChip[] = [];
@@ -566,48 +596,79 @@ export default function AttendanceIndex({
         filterChips.push({
             key: 'query',
             label: `Cari: “${query.trim()}”`,
+            tone: 'neutral',
             onClear: () => setQuery(''),
+        });
+    }
+    if (dateFilter) {
+        filterChips.push({
+            key: 'date',
+            label: shortDate(dateFilter),
+            tone: 'neutral',
+            onClear: () => setDateFilter(''),
         });
     }
     if (presenceFilter) {
         filterChips.push({
             key: 'presence',
-            label: `Kehadiran: ${
-                presence[presenceFilter]?.label ?? presenceFilter
-            }`,
+            label: presence[presenceFilter]?.label ?? presenceFilter,
+            tone: 'ok',
             onClear: () => setPresenceFilter(''),
         });
     }
     if (punctualityFilter) {
         filterChips.push({
             key: 'punctuality',
-            label: `Ketepatan: ${
-                punctuality[punctualityFilter]?.label ?? punctualityFilter
-            }`,
+            label:
+                punctuality[punctualityFilter]?.label ?? punctualityFilter,
+            tone: 'info',
             onClear: () => setPunctualityFilter(''),
         });
     }
     if (divisionFilter) {
         filterChips.push({
             key: 'division',
-            label: `Divisi: ${divisionFilter}`,
+            label: divisionFilter,
+            tone: 'violet',
             onClear: () => setDivisionFilter(''),
+        });
+    }
+    if (overtimeFilter) {
+        filterChips.push({
+            key: 'overtime',
+            label:
+                overtimeFilter === 'ADA'
+                    ? 'Ada lembur'
+                    : 'Tidak ada lembur',
+            tone: 'violet',
+            onClear: () => setOvertimeFilter(''),
         });
     }
     if (lateOnly) {
         filterChips.push({
             key: 'late-only',
             label: 'Hanya yang telat',
+            tone: 'brand',
             onClear: () => setLateOnly(false),
         });
     }
 
-    const resetFilters = () => {
+    const resetAllFilters = () => {
         setQuery('');
+        setDateFilter('');
         setPresenceFilter('');
         setPunctualityFilter('');
         setDivisionFilter('');
+        setOvertimeFilter('');
         setLateOnly(false);
+    };
+
+    const resetAdvancedFilters = () => {
+        setDateFilter('');
+        setPresenceFilter('');
+        setPunctualityFilter('');
+        setDivisionFilter('');
+        setOvertimeFilter('');
     };
 
     const openEmployeePicker = () => {
@@ -679,6 +740,8 @@ export default function AttendanceIndex({
     const deleteLog = () => {
         if (!deletingLog?.hasLog) return;
 
+        const targetId = deletingLog.id;
+
         router.delete(
             route('attendance.destroy', deletingLog.id.replace('log-', '')),
             {
@@ -688,8 +751,39 @@ export default function AttendanceIndex({
                     setDeleteProcessing(false);
                     setDeletingLog(null);
                 },
+                onSuccess: () => {
+                    setDetailRow((current) =>
+                        current?.id === targetId ? null : current,
+                    );
+                },
             },
         );
+    };
+
+    const openManualForm = (row: DailyRow) => {
+        form.setData({
+            ...form.data,
+            employee_id: String(row.employee_id),
+            log_date: row.log_date,
+            presence_status: row.hasLog ? row.presence_status : 'HADIR',
+            punctuality_status: row.hasLog
+                ? (row.punctuality_status ?? 'TEPAT_WAKTU')
+                : 'TEPAT_WAKTU',
+            scan_in: dateTimeInput(row.scan_in),
+            scan_out: dateTimeInput(row.scan_out),
+            overtime_hours: String(row.overtime_hours),
+            late_minutes: String(row.late_minutes),
+            custom_point_override:
+                row.custom_point_override !== null &&
+                row.custom_point_override !== undefined
+                    ? String(row.custom_point_override)
+                    : '',
+            custom_point_note: row.custom_point_note ?? '',
+            correction_reason: row.correction_reason ?? '',
+        });
+        setRowLocked(true);
+        setFormError(null);
+        setManualOpen(true);
     };
 
     const submit = (event: FormEvent) => {
@@ -746,99 +840,104 @@ export default function AttendanceIndex({
                             value={month}
                             onChange={changeMonth}
                         />
-                        <button
-                            type="button"
-                            className="btn btn-soft btn-sm"
-                            onClick={() => {
-                                form.setData({
-                                    ...form.data,
-                                    employee_id: '',
-                                    log_date: dayFilter,
-                                    presence_status: 'HADIR',
-                                    punctuality_status: 'TEPAT_WAKTU',
-                                    scan_in: '',
-                                    scan_out: '',
-                                    overtime_hours: '0',
-                                    late_minutes: '0',
-                                    custom_point_override: '',
-                                    custom_point_note: '',
-                                    correction_reason: '',
-                                });
-                                setRowLocked(false);
-                                setFormError(null);
-                                setManualOpen(true);
-                            }}
-                        >
-                            <UserRound className="h-3.5 w-3.5" />
-                            Tambah Manual
-                        </button>
-                        <Link
-                            href={route('attendance.import')}
-                            className="btn btn-ink btn-sm"
-                        >
-                            <Upload className="h-3.5 w-3.5" />
-                            Impor Berkas
-                        </Link>
+                        {canManage && (
+                            <>
+                                <button
+                                    type="button"
+                                    className="btn btn-soft btn-sm"
+                                    onClick={() => {
+                                        form.setData({
+                                            ...form.data,
+                                            employee_id: '',
+                                            log_date: manualDefaultDate,
+                                            presence_status: 'HADIR',
+                                            punctuality_status: 'TEPAT_WAKTU',
+                                            scan_in: '',
+                                            scan_out: '',
+                                            overtime_hours: '0',
+                                            late_minutes: '0',
+                                            custom_point_override: '',
+                                            custom_point_note: '',
+                                            correction_reason: '',
+                                        });
+                                        setRowLocked(false);
+                                        setFormError(null);
+                                        setManualOpen(true);
+                                    }}
+                                >
+                                    <UserRound className="h-3.5 w-3.5" />
+                                    Tambah Manual
+                                </button>
+                                <Link
+                                    href={route('attendance.import')}
+                                    className="btn btn-ink btn-sm"
+                                >
+                                    <Upload className="h-3.5 w-3.5" />
+                                    Impor Berkas
+                                </Link>
+                            </>
+                        )}
                     </>
                 }
             />
 
-            <PageTabs
-                ariaLabel="Tampilan presensi"
-                tabs={[
-                    {
-                        label: 'Harian',
-                        href: route('attendance.index'),
-                        active: !!route().current('attendance.index'),
-                    },
-                    {
-                        label: 'Impor',
-                        href: route('attendance.import', { tab: 'import' }),
-                        active:
-                            !!route().current('attendance.import') &&
-                            activeTab === 'import',
-                    },
-                    {
-                        label: 'Pemetaan PIN',
-                        href: route('attendance.import', { tab: 'mapping' }),
-                        active:
-                            !!route().current('attendance.import') &&
-                            activeTab === 'mapping',
-                    },
-                    {
-                        label: 'Lembur',
-                        href: route('attendance.overtime.index'),
-                        active: !!route().current('attendance.overtime.*'),
-                    },
-                ]}
-            />
+            {canManage && (
+                <PageTabs
+                    ariaLabel="Tampilan presensi"
+                    tabs={[
+                        {
+                            label: 'Harian',
+                            href: route('attendance.index'),
+                            active: !!route().current('attendance.index'),
+                        },
+                        {
+                            label: 'Impor',
+                            href: route('attendance.import', {
+                                tab: 'import',
+                            }),
+                            active:
+                                !!route().current('attendance.import') &&
+                                activeTab === 'import',
+                        },
+                        {
+                            label: 'Pemetaan PIN',
+                            href: route('attendance.import', {
+                                tab: 'mapping',
+                            }),
+                            active:
+                                !!route().current('attendance.import') &&
+                                activeTab === 'mapping',
+                        },
+                    ]}
+                />
+            )}
 
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
-                <Metric
+            <KpiGrid columns={6}>
+                <StatCard
                     label="Hadir"
                     value={<CountUp value={summary.hadir} />}
                     tone="ok"
                     hint="pegawai hadir"
                 />
-                <Metric
+                <StatCard
                     label="Terlambat"
                     value={<CountUp value={summary.telat} />}
                     tone="warn"
                     hint="tetap dapat tunjangan"
                 />
-                <Metric
+                <StatCard
                     label="Izin / Sakit"
                     value={<CountUp value={summary.izin} />}
                     tone="info"
                     hint="izin, sakit, dinas"
                 />
-                <Metric
+                <StatCard
                     label="Alpa"
                     value={<CountUp value={summary.alpa} />}
                     tone="bad"
                     hint="perlu konfirmasi"
                 />
-                <Metric
+                <StatCard
                     label="Lembur"
                     value={
                         <CountUp
@@ -850,218 +949,198 @@ export default function AttendanceIndex({
                     }
                     tone="violet"
                     hint="total jam periode"
-                    className="col-span-2 lg:col-span-1"
                 />
-                <Metric
+                <StatCard
                     label="Kehadiran"
                     value={`${summary.rate}%`}
                     tone="info"
                     hint="dari seluruh baris"
                 />
-            </div>
-
-            <section className="card p-5 sm:p-6">
-                <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-start">
-                    <div>
-                        <h2 className="display t-strong text-base font-bold">
-                            Rekap Tanggal
-                        </h2>
-                        <p className="t-muted mt-0.5 text-xs">
-                            Masuk dan tidak masuk pada {shortDate(dayFilter)}.
-                        </p>
-                    </div>
-                    <DatePicker
-                        label="Tanggal Presensi"
-                        value={dayFilter}
-                        min={monthStart}
-                        max={monthEnd}
-                        onChange={setDayFilter}
-                    />
-                </div>
-
-                <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-                    {[
-                        {
-                            label: 'Masuk',
-                            value: daySummary.hadir,
-                            hint: `dari ${employees.length} pegawai aktif`,
-                            tone: 'var(--ok)',
-                        },
-                        {
-                            label: 'Alpa',
-                            value: daySummary.alpa,
-                            hint: 'tidak masuk tanpa keterangan',
-                            tone: 'var(--bad)',
-                        },
-                        {
-                            label: 'Izin / Sakit',
-                            value: daySummary.izin,
-                            hint: 'izin, sakit, dinas luar',
-                            tone: 'var(--info)',
-                        },
-                        {
-                            label: 'Belum Catatan',
-                            value: daySummary.missing,
-                            hint: 'belum ada baris presensi',
-                            tone: 'var(--text-2)',
-                        },
-                    ].map((item) => (
-                        <div
-                            key={item.label}
-                            className="rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-3.5"
-                        >
-                            <div className="flex items-center justify-between">
-                                <span className="t-muted text-[10px] font-semibold uppercase tracking-wide">
-                                    {item.label}
-                                </span>
-                                <span
-                                    className="h-1.5 w-1.5 rounded-full"
-                                    style={{ background: item.tone }}
-                                />
-                            </div>
-                            <p className="display num t-strong mt-1.5 text-2xl font-bold">
-                                {item.value}
-                            </p>
-                            <p className="t-muted mt-0.5 text-[10px]">
-                                {item.hint}
-                            </p>
-                        </div>
-                    ))}
-                </div>
-
-                <div className="mt-3 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-3.5">
-                    <div className="flex items-center gap-3">
-                        <div className="h-2 flex-1 overflow-hidden rounded-full bg-[var(--surface-3)]">
-                            <div
-                                className="h-full rounded-full bg-[var(--brand)] transition-all"
-                                style={{ width: `${daySummary.rate}%` }}
-                            />
-                        </div>
-                        <span className="num t-strong shrink-0 text-xs font-bold">
-                            {daySummary.rate}% masuk
-                        </span>
-                    </div>
-                    <div className="t-muted mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px]">
-                        <span>{daySummary.hadir} hadir</span>
-                        <span>{daySummary.alpa} alpa</span>
-                        <span>{daySummary.izin} izin/sakit</span>
-                        <span>{daySummary.missing} belum catatan</span>
-                        <span>{daySummary.late} terlambat</span>
-                        {daySummary.rows === 0 && (
-                            <span className="chip chip-warn">
-                                Belum ada presensi tanggal ini
-                            </span>
-                        )}
-                    </div>
-                </div>
-            </section>
+            </KpiGrid>
 
             {dailyChart.length > 0 && (
-                <section className="card p-5 sm:p-6">
-                    <div className="mb-3">
-                        <h2 className="display t-strong text-base font-bold">
-                            Kehadiran Harian
-                        </h2>
-                        <p className="t-muted mt-0.5 text-xs">
-                            Tujuh tanggal terakhir pada periode ini.
-                        </p>
-                    </div>
-                    <ChartLine data={dailyChart} height={170} />
-                </section>
+                <ChartCard
+                    title="Kehadiran Harian"
+                    description={`Rekap seluruh tanggal pada ${chartMonthLabel}.`}
+                >
+                    <ChartLine
+                        data={dailyChart}
+                        height={200}
+                        unit="Pegawai"
+                        defaultIndex={defaultChartIndex}
+                    />
+                </ChartCard>
             )}
 
             <FilterCard
                 title="Filter Presensi"
-                description={`Saring presensi tanggal ${shortDate(dayFilter)}.`}
-                summary={`${filtered.length} dari ${dayRows.length} pegawai`}
+                description={
+                    <>
+                        Saring presensi bulan{' '}
+                        <strong className="t-body font-semibold">
+                            {chartMonthLabel}
+                        </strong>
+                        .
+                    </>
+                }
+                summary={
+                    <>
+                        <strong className="t-strong font-bold">
+                            {filtered.length}
+                        </strong>{' '}
+                        dari{' '}
+                        <strong className="t-body font-semibold">
+                            {monthRows.length}
+                        </strong>{' '}
+                        baris
+                    </>
+                }
                 chips={filterChips}
-                emptyText={`Menampilkan semua pegawai aktif pada ${shortDate(dayFilter)}.`}
-            >
-                <FilterBar
-                    columns={5}
-                    action={
-                        <FilterReset
-                            onClick={resetFilters}
-                            activeCount={activeFilters}
-                        />
-                    }
-                >
-                    <div className="relative min-w-0">
-                        <Search className="t-muted absolute left-3.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2" />
-                        <input
-                            className="input pl-9"
-                            placeholder="Cari pegawai / NIP…"
-                            value={query}
-                            onChange={(event) => setQuery(event.target.value)}
-                            aria-label="Cari presensi"
-                        />
-                    </div>
-                    <FilterSelect
-                        label="Filter kehadiran"
-                        value={presenceFilter}
-                        onChange={setPresenceFilter}
-                        allLabel="Semua kehadiran"
-                        options={[
-                            { value: 'UNRECORDED', label: 'Belum absen' },
-                            { value: 'HADIR', label: 'Hadir' },
-                            { value: 'IZIN', label: 'Izin' },
-                            { value: 'SAKIT_SURAT', label: 'Sakit (surat)' },
-                            {
-                                value: 'SAKIT_TANPA_SURAT',
-                                label: 'Sakit (tanpa surat)',
-                            },
-                            { value: 'DINAS_LUAR', label: 'Dinas Luar' },
-                            { value: 'ALPA', label: 'Alpa' },
-                        ]}
+                emptyText={
+                    <>
+                        Menampilkan seluruh presensi{' '}
+                        <strong className="t-body font-semibold">
+                            {chartMonthLabel}
+                        </strong>
+                        .
+                    </>
+                }
+                search={
+                    <TableSearch
+                        value={query}
+                        onChange={setQuery}
+                        placeholder="Cari pegawai / NIP / tanggal…"
+                        label="Cari presensi"
                     />
-                    <FilterSelect
-                        label="Filter ketepatan waktu"
-                        value={punctualityFilter}
-                        onChange={setPunctualityFilter}
-                        allLabel="Semua ketepatan"
-                        options={[
-                            { value: 'TEPAT_WAKTU', label: 'Tepat waktu' },
-                            { value: 'TERLAMBAT_1', label: 'Telat 1' },
-                            { value: 'TERLAMBAT_2', label: 'Telat 2' },
-                            { value: 'PULANG_CEPAT', label: 'Pulang cepat' },
-                        ]}
-                    />
-                    <FilterSelect
-                        label="Filter divisi"
-                        value={divisionFilter}
-                        onChange={setDivisionFilter}
-                        allLabel="Semua divisi"
-                        options={divisions.map((division) => ({
-                            value: division,
-                            label: division,
-                        }))}
-                    />
+                }
+                quick={
                     <FilterCheck
                         label="Hanya yang telat"
                         checked={lateOnly}
                         onChange={setLateOnly}
+                        icon={<Clock className="h-3.5 w-3.5" />}
                     />
-                </FilterBar>
-            </FilterCard>
+                }
+                advancedActiveCount={activeAdvancedFilters}
+                onClearAdvanced={resetAdvancedFilters}
+                onReset={resetAllFilters}
+                advanced={
+                    <>
+                        <div className="space-y-1.5">
+                            <span className="t-body inline-flex items-center gap-1.5 px-1 text-[11px] font-semibold">
+                                <CalendarCheck className="h-3.5 w-3.5 text-[var(--brand)]" />
+                                Tanggal Presensi
+                            </span>
+                            <DatePicker
+                                label="Tanggal Presensi"
+                                value={dateFilter}
+                                min={monthStart}
+                                max={monthEnd}
+                                onChange={setDateFilter}
+                                placeholder="Semua tanggal"
+                                clearable
+                                fullWidth
+                                showLabel={false}
+                            />
+                            {!dateFilter && (
+                                <span className="t-muted block px-1 text-[10px]">
+                                    Default: Semua tanggal
+                                </span>
+                            )}
+                        </div>
+                        <FilterSelect
+                            label="Kehadiran"
+                            value={presenceFilter}
+                            onChange={setPresenceFilter}
+                            allLabel="Semua kehadiran"
+                            icon={
+                                <UserCheck className="h-3.5 w-3.5 text-[var(--ok)]" />
+                            }
+                            options={[
+                                { value: 'HADIR', label: 'Hadir' },
+                                { value: 'IZIN', label: 'Izin' },
+                                { value: 'SAKIT', label: 'Sakit' },
+                                {
+                                    value: 'SAKIT_SURAT',
+                                    label: 'Sakit (surat)',
+                                },
+                                {
+                                    value: 'SAKIT_TANPA_SURAT',
+                                    label: 'Sakit (tanpa surat)',
+                                },
+                                { value: 'DINAS_LUAR', label: 'Dinas Luar' },
+                                { value: 'ALPA', label: 'Alpa' },
+                            ]}
+                        />
+                        <FilterSelect
+                            label="Ketepatan"
+                            value={punctualityFilter}
+                            onChange={setPunctualityFilter}
+                            allLabel="Semua ketepatan"
+                            icon={
+                                <CheckCircle2 className="h-3.5 w-3.5 text-[var(--info)]" />
+                            }
+                            options={[
+                                {
+                                    value: 'TEPAT_WAKTU',
+                                    label: 'Tepat waktu',
+                                },
+                                { value: 'TERLAMBAT_1', label: 'Telat 1' },
+                                { value: 'TERLAMBAT_2', label: 'Telat 2' },
+                                {
+                                    value: 'PULANG_CEPAT',
+                                    label: 'Pulang cepat',
+                                },
+                            ]}
+                        />
+                        <FilterSelect
+                            label="Divisi"
+                            value={divisionFilter}
+                            onChange={setDivisionFilter}
+                            allLabel="Semua divisi"
+                            icon={
+                                <Building2 className="h-3.5 w-3.5 text-[var(--violet)]" />
+                            }
+                            options={divisions.map((division) => ({
+                                value: division,
+                                label: division,
+                            }))}
+                        />
+                        <FilterSelect
+                            label="Lembur"
+                            value={overtimeFilter}
+                            onChange={setOvertimeFilter}
+                            allLabel="Semua lembur"
+                            icon={
+                                <Timer className="h-3.5 w-3.5 text-[var(--violet)]" />
+                            }
+                            options={[
+                                { value: 'ADA', label: 'Ada lembur' },
+                                { value: 'TIDAK', label: 'Tidak ada lembur' },
+                            ]}
+                        />
+                    </>
+                }
+            />
 
-            <section className="card p-5 sm:p-6">
-                <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-                    <div>
-                        <h2 className="display t-strong text-base font-bold">
-                            Presensi Harian
-                        </h2>
-                        <p className="t-muted mt-0.5 text-xs">
-                            {filtered.length} dari {dayRows.length} pegawai ·{' '}
-                            {shortDate(dayFilter)}
-                        </p>
-                    </div>
-                </div>
-
-                <p className="table-hint">
-                    Geser ke samping untuk kolom lain →
-                </p>
+            <TableCard
+                title="Presensi Harian"
+                description={`${filtered.length} dari ${monthRows.length} baris · ${chartMonthLabel}`}
+                hint="Klik baris atau ikon ⋯ di kolom Aksi untuk membuka drawer detail."
+                footer={
+                    <TablePagination
+                        page={pagination.page}
+                        pageCount={pagination.pageCount}
+                        total={pagination.total}
+                        perPage={pagination.perPage}
+                        start={pagination.start}
+                        onPageChange={pagination.setPage}
+                        onPerPageChange={pagination.setPerPage}
+                    />
+                }
+            >
                 <div className="table-wrap">
-                    <table className="data">
+                    <table className="data table-refined">
                         <thead>
                             <tr>
                                 <th scope="col">Pegawai</th>
@@ -1096,7 +1175,16 @@ export default function AttendanceIndex({
                                     ];
 
                                 return (
-                                    <tr key={row.id}>
+                                    <tr
+                                        key={row.id}
+                                        onClick={() => setDetailRow(row)}
+                                        className={`cursor-pointer ${
+                                            openRowId === row.id ||
+                                            detailRow?.id === row.id
+                                                ? 'is-selected'
+                                                : ''
+                                        }`}
+                                    >
                                         <td className="whitespace-nowrap">
                                             <div className="flex items-center gap-2.5">
                                                 <span
@@ -1197,88 +1285,83 @@ export default function AttendanceIndex({
                                                     </span>
                                                 )}
                                         </td>
-                                        <td className="text-right">
-                                            <div className="flex items-center justify-end gap-1">
-                                                <button
-                                                    type="button"
-                                                    className="btn btn-soft btn-xs"
-                                                    disabled={row.is_locked}
-                                                    onClick={() => {
-                                                        form.setData({
-                                                            ...form.data,
-                                                            employee_id: String(
-                                                                row.employee_id,
-                                                            ),
-                                                            log_date:
-                                                                row.log_date,
-                                                            presence_status:
-                                                                row.hasLog
-                                                                    ? row.presence_status
-                                                                    : 'HADIR',
-                                                            punctuality_status:
-                                                                row.hasLog
-                                                                    ? (row.punctuality_status ??
-                                                                      'TEPAT_WAKTU')
-                                                                    : 'TEPAT_WAKTU',
-                                                            scan_in:
-                                                                dateTimeInput(
-                                                                    row.scan_in,
-                                                                ),
-                                                            scan_out:
-                                                                dateTimeInput(
-                                                                    row.scan_out,
-                                                                ),
-                                                            overtime_hours:
-                                                                String(
-                                                                    row.overtime_hours,
-                                                                ),
-                                                            late_minutes:
-                                                                String(
-                                                                    row.late_minutes,
-                                                                ),
-                                                            custom_point_override:
-                                                                row.custom_point_override !==
-                                                                    null &&
-                                                                row.custom_point_override !==
-                                                                    undefined
-                                                                    ? String(
-                                                                          row.custom_point_override,
-                                                                      )
-                                                                    : '',
-                                                            custom_point_note:
-                                                                row.custom_point_note ??
-                                                                '',
-                                                            correction_reason:
-                                                                row.correction_reason ??
-                                                                '',
-                                                        });
-                                                        setRowLocked(true);
-                                                        setFormError(null);
-                                                        setManualOpen(true);
-                                                    }}
-                                                >
-                                                    {row.hasLog
-                                                        ? 'Koreksi'
-                                                        : 'Catat'}
-                                                </button>
-                                                {row.hasLog &&
-                                                    !row.is_locked && (
-                                                        <button
-                                                            type="button"
-                                                            className="btn btn-ghost btn-xs"
-                                                            style={{
-                                                                color: 'var(--bad)',
-                                                            }}
-                                                            onClick={() =>
-                                                                setDeletingLog(
-                                                                    row,
-                                                                )
-                                                            }
-                                                        >
-                                                            Hapus
-                                                        </button>
-                                                    )}
-                                            </div>
+                                        <td
+                                            className="text-right"
+                                            onClick={(event) =>
+                                                event.stopPropagation()
+                                            }
+                                        >
+                                            <ActionMenu
+                                                ariaLabel={`Aksi presensi ${row.employee}`}
+                                                headerMeta={row.nip}
+                                                onOpenChange={(open) =>
+                                                    setOpenRowId((current) =>
+                                                        open
+                                                            ? row.id
+                                                            : current === row.id
+                                                              ? null
+                                                              : current,
+                                                    )
+                                                }
+                                                items={[
+                                                    {
+                                                        key: 'detail',
+                                                        label: 'Detail',
+                                                        icon: (
+                                                            <Eye className="h-3.5 w-3.5" />
+                                                        ),
+                                                        iconClass:
+                                                            'bg-[var(--info-bg)] text-[var(--info)]',
+                                                        onClick: () =>
+                                                            setDetailRow(row),
+                                                    },
+                                                    ...(canManage
+                                                        ? [
+                                                              {
+                                                                  key: 'edit',
+                                                                  label: row.hasLog
+                                                                      ? 'Koreksi'
+                                                                      : 'Catat',
+                                                                  icon: (
+                                                                      <Pencil className="h-3.5 w-3.5" />
+                                                                  ),
+                                                                  iconClass:
+                                                                      'bg-[var(--brand-soft)] text-[var(--brand)]',
+                                                                  hint: row.is_locked
+                                                                      ? 'Terkunci payroll'
+                                                                      : undefined,
+                                                                  disabled:
+                                                                      row.is_locked,
+                                                                  onClick: () =>
+                                                                      openManualForm(
+                                                                          row,
+                                                                      ),
+                                                              },
+                                                          ]
+                                                        : []),
+                                                    ...(canManage &&
+                                                    row.hasLog &&
+                                                    !row.is_locked
+                                                        ? [
+                                                              {
+                                                                  key: 'delete',
+                                                                  label: 'Hapus',
+                                                                  icon: (
+                                                                      <Trash2 className="h-3.5 w-3.5" />
+                                                                  ),
+                                                                  iconClass:
+                                                                      'bg-[var(--bad-bg)] text-[var(--bad)]',
+                                                                  tone: 'danger' as const,
+                                                                  dividerBefore: true,
+                                                                  onClick: () =>
+                                                                      setDeletingLog(
+                                                                          row,
+                                                                      ),
+                                                              },
+                                                          ]
+                                                        : []),
+                                                ]}
+                                            />
                                         </td>
                                     </tr>
                                 );
@@ -1297,16 +1380,7 @@ export default function AttendanceIndex({
                         </tbody>
                     </table>
                 </div>
-                <TablePagination
-                    page={pagination.page}
-                    pageCount={pagination.pageCount}
-                    total={pagination.total}
-                    perPage={pagination.perPage}
-                    start={pagination.start}
-                    onPageChange={pagination.setPage}
-                    onPerPageChange={pagination.setPerPage}
-                />
-            </section>
+            </TableCard>
 
             <FormDialog
                 open={manualOpen}
@@ -1931,6 +2005,15 @@ export default function AttendanceIndex({
                 </div>
             </FormDialog>
 
+            {detailRow && (
+                <AttendanceDetailDrawer
+                    row={detailRow}
+                    canEdit={canManage}
+                    onClose={() => setDetailRow(null)}
+                    onEdit={() => detailRow && openManualForm(detailRow)}
+                />
+            )}
+
             <ConfirmDialog
                 open={deletingLog !== null}
                 title="Hapus baris presensi?"
@@ -2196,37 +2279,5 @@ export default function AttendanceIndex({
                     document.body,
                 )}
         </AuthenticatedLayout>
-    );
-}
-
-function Metric({
-    label,
-    value,
-    tone,
-    hint,
-    className,
-}: {
-    label: string;
-    value: ReactNode;
-    tone: 'ok' | 'warn' | 'info' | 'bad' | 'violet';
-    hint: string;
-    className?: string;
-}) {
-    return (
-        <div className={`card p-4 ${className ?? ''}`}>
-            <div className="flex items-center justify-between">
-                <span className="t-muted text-[11px] font-semibold uppercase tracking-wide">
-                    {label}
-                </span>
-                <span
-                    className="h-1.5 w-1.5 rounded-full"
-                    style={{ background: `var(--${tone})` }}
-                />
-            </div>
-            <p className="display t-strong num mt-2 text-2xl font-bold">
-                {value}
-            </p>
-            <p className="t-muted mt-0.5 text-[11px]">{hint}</p>
-        </div>
     );
 }
