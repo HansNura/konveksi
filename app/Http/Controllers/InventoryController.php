@@ -253,7 +253,7 @@ class InventoryController extends Controller
         return Inertia::render('Inventory/Transfers', [
             'month' => $month,
             'warehouses' => Warehouse::orderBy('code')->get(),
-            'items' => InventoryItem::whereNotNull('parent_item_id')
+            'items' => InventoryItem::where('is_active', true)
                 ->orderBy('sku')
                 ->get(['id', 'sku', 'name', 'base_unit', 'color', 'size']),
             'transfers' => WarehouseTransfer::with(['fromWarehouse', 'toWarehouse', 'items.item'])

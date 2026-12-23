@@ -214,6 +214,18 @@ class InventoryHistoryTest extends TestCase
         return $transfer;
     }
 
+    public function test_transfer_form_lists_stock_bearing_root_items(): void
+    {
+        $response = $this->actingAs($this->admin())->get(route('inventory.transfers'));
+
+        $response->assertOk();
+        $response->assertInertia(fn (AssertableInertia $page) => $page
+            ->component('Inventory/Transfers')
+            ->where('items', fn ($items) => collect($items)->contains(
+                fn ($item) => ($item['sku'] ?? null) === 'KAIN-001'
+            )));
+    }
+
     private function admin(): User
     {
         return User::where('username', 'admin_konveksi')->firstOrFail();
