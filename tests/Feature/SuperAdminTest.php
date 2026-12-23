@@ -37,14 +37,19 @@ class SuperAdminTest extends TestCase
             'users.index',
             'dashboard',
             'payroll.index',
-            'inventory.master',
+            'inventory.master.items',
+            'inventory.master.categories',
+            'inventory.master.warehouses',
             'inventory.movements',
             'inventory.transfers',
             'purchasing.index',
-            'purchasing.receipts',
             'audit.index',
-            'employees.master',
-            'salary-levels.index',
+            'employees.master.divisions',
+            'employees.master.job-roles',
+            'employees.master.work-schedules',
+            'employees.master.work-calendars',
+            'salary-levels.levels',
+            'salary-levels.allowances',
         ] as $routeName) {
             $this->actingAs($super)->get(route($routeName))->assertOk();
         }

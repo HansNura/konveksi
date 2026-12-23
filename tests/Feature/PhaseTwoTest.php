@@ -211,7 +211,7 @@ class PhaseTwoTest extends TestCase
         $response = $this->actingAs($admin)->get(URL::temporarySignedRoute(
             'payroll.slip',
             now()->addMinutes(60),
-            ['payroll' => $payroll->id, 'item' => $item->id]
+            ['payroll' => $payroll->public_token, 'item' => $item->id]
         ));
         $response->assertOk();
         $this->assertStringContainsString('application/pdf', (string) $response->headers->get('content-type'));

@@ -10,7 +10,6 @@ use App\Models\ItemCategory;
 use App\Models\JobRole;
 use App\Models\Payroll;
 use App\Models\PurchaseOrder;
-use App\Models\SpkProduction;
 use App\Models\User;
 use App\Models\Vendor;
 use App\Models\Warehouse;
@@ -115,36 +114,29 @@ class PhaseThreeTest extends TestCase
         $direksi = User::where('username', 'direksi')->firstOrFail();
         $mandor = User::where('username', 'mandor')->firstOrFail();
 
-        $this->actingAs($direksi)->get(route('salary-levels.index'))->assertOk();
-        $this->actingAs($mandor)->get(route('salary-levels.index'))->assertOk();
+        $this->actingAs($direksi)->get(route('salary-levels.levels'))->assertOk();
+        $this->actingAs($mandor)->get(route('salary-levels.levels'))->assertOk();
+        $this->actingAs($mandor)->get(route('salary-levels.allowances'))->assertOk();
         $this->actingAs($mandor)->post(route('salary-levels.store'), [])->assertForbidden();
     }
 
-    public function test_overtime_proposal_requires_approval_before_payroll(): void
+    public function test_overtime_hours_are_stored_without_approval_flow(): void
     {
-        $mandor = User::where('username', 'mandor')->firstOrFail();
         $adminAbsensi = User::where('username', 'admin_absensi')->firstOrFail();
         $employee = Employee::firstOrFail();
 
-        $log = AttendanceLog::create([
+        $this->actingAs($adminAbsensi)->post(route('attendance.store'), [
             'employee_id' => $employee->id,
             'log_date' => now()->toDateString(),
             'presence_status' => 'HADIR',
-            'overtime_hours' => 0,
-        ]);
-
-        $this->actingAs($mandor)->post(route('attendance.overtime.propose', $log), [
             'overtime_hours' => 2,
-            'overtime_note' => 'Lembur packing',
         ])->assertRedirect();
 
-        $this->assertSame('PROPOSED', $log->fresh()->overtime_status);
+        $log = AttendanceLog::where('employee_id', $employee->id)
+            ->whereDate('log_date', now()->toDateString())
+            ->firstOrFail();
 
-        $this->actingAs($adminAbsensi)->post(route('attendance.overtime.approve', $log), [
-            'decision' => 'APPROVED',
-        ])->assertRedirect();
-
-        $this->assertSame('APPROVED', $log->fresh()->overtime_status);
+        $this->assertSame(2.0, (float) $log->overtime_hours);
     }
 
     public function test_admin_can_mark_approved_payroll_as_paid(): void
@@ -207,12 +199,12 @@ class PhaseThreeTest extends TestCase
         $this->assertSame('CANCELLED', $po->fresh()->status);
     }
 
-    public function test_mandor_can_open_overtime_page_and_admin_can_export_xlsx(): void
+    public function test_mandor_can_open_attendance_page_and_admin_can_export_xlsx(): void
     {
         $mandor = User::where('username', 'mandor')->firstOrFail();
         $admin = User::where('username', 'admin_konveksi')->firstOrFail();
 
-        $this->actingAs($mandor)->get(route('attendance.overtime.index'))->assertOk();
+        $this->actingAs($mandor)->get(route('attendance.index'))->assertOk();
 
         $response = $this->actingAs($admin)->get(route('inventory.export'));
         $response->assertOk();
@@ -277,29 +269,5 @@ class PhaseThreeTest extends TestCase
                 ->where('showSystemStock', false)
                 ->where('items.0.stocks', [])
             );
-    }
-
-    public function test_spk_starts_as_draft_and_can_be_released(): void
-    {
-        $admin = User::where('username', 'admin_konveksi')->firstOrFail();
-        $employee = Employee::firstOrFail();
-        $item = InventoryItem::where('sku', 'JDI-001')->firstOrFail();
-
-        $this->actingAs($admin)->post(route('spk.store'), [
-            'model_name' => 'Uji Draft',
-            'tailor_employee_id' => $employee->id,
-            'issued_date' => now()->toDateString(),
-            'items' => [[
-                'item_id' => $item->id,
-                'size' => 'M',
-                'target_pcs' => 1,
-            ]],
-        ])->assertRedirect();
-
-        $spk = SpkProduction::firstOrFail();
-        $this->assertSame('DRAFT', $spk->status);
-
-        $this->actingAs($admin)->post(route('spk.release', $spk))->assertRedirect();
-        $this->assertSame('RELEASED', $spk->fresh()->status);
     }
 }

@@ -5,9 +5,7 @@ namespace Tests\Feature;
 use App\Models\AttendanceLog;
 use App\Models\Employee;
 use App\Models\InventoryItem;
-use App\Models\InventoryStock;
 use App\Models\Payroll;
-use App\Models\SpkProduction;
 use App\Models\StockOpname;
 use App\Models\User;
 use App\Models\Warehouse;
@@ -59,27 +57,6 @@ class MvpHardeningTest extends TestCase
         $this->assertSame('APPROVED', $payroll->fresh()->status);
     }
 
-    public function test_locked_attendance_cannot_approve_overtime(): void
-    {
-        $adminAbsensi = User::where('username', 'admin_absensi')->firstOrFail();
-        $log = AttendanceLog::create([
-            'employee_id' => Employee::firstOrFail()->id,
-            'log_date' => now()->toDateString(),
-            'presence_status' => 'HADIR',
-            'overtime_status' => 'PROPOSED',
-            'overtime_hours' => 2,
-            'is_locked' => true,
-        ]);
-
-        $this->actingAs($adminAbsensi)
-            ->post(route('attendance.overtime.approve', $log), [
-                'decision' => 'APPROVED',
-            ])
-            ->assertSessionHasErrors('attendance');
-
-        $this->assertSame('PROPOSED', $log->fresh()->overtime_status);
-    }
-
     public function test_reimport_keeps_manual_attendance_correction(): void
     {
         $admin = User::where('username', 'admin_konveksi')->firstOrFail();
@@ -116,90 +93,6 @@ class MvpHardeningTest extends TestCase
         $this->assertSame('IZIN', $fresh->presence_status);
         $this->assertSame('MANUAL', $fresh->presence_source);
         $this->assertNotNull($fresh->scan_out);
-    }
-
-    public function test_spk_reject_is_not_added_to_finished_goods_stock(): void
-    {
-        $admin = User::where('username', 'admin_konveksi')->firstOrFail();
-        $gudang = User::where('username', 'gudang')->firstOrFail();
-        $employee = Employee::where('nip', 'EMP001')->firstOrFail();
-        $kemeja = InventoryItem::where('sku', 'JDI-001')->firstOrFail();
-        $jadi = Warehouse::where('code', 'BARANG_JADI')->firstOrFail();
-
-        $this->actingAs($admin)->post('/spk', [
-            'model_name' => 'Kemeja Reject Test',
-            'tailor_employee_id' => $employee->id,
-            'issued_date' => now()->toDateString(),
-            'items' => [[
-                'item_id' => $kemeja->id,
-                'size' => 'M',
-                'target_pcs' => 5,
-            ]],
-        ])->assertRedirect();
-
-        $spk = SpkProduction::firstOrFail();
-        $this->actingAs($admin)->post(route('spk.release', $spk))->assertRedirect();
-
-        $before = (float) InventoryStock::where('warehouse_id', $jadi->id)
-            ->where('item_id', $kemeja->id)
-            ->value('qty');
-
-        $this->actingAs($gudang)->post(route('spk.output', $spk), [
-            'spk_item_id' => $spk->items()->firstOrFail()->id,
-            'warehouse_id' => $jadi->id,
-            'operation' => 'JAHIT',
-            'qty_good' => 2,
-            'qty_reject' => 3,
-        ])->assertRedirect();
-
-        $after = (float) InventoryStock::where('warehouse_id', $jadi->id)
-            ->where('item_id', $kemeja->id)
-            ->value('qty');
-
-        $this->assertSame($before + 2, $after);
-    }
-
-    public function test_admin_can_override_stock_for_emergency_issue(): void
-    {
-        $admin = User::where('username', 'admin_konveksi')->firstOrFail();
-        $employee = Employee::where('nip', 'EMP001')->firstOrFail();
-        $kemeja = InventoryItem::where('sku', 'JDI-001')->firstOrFail();
-        $kain = InventoryItem::where('sku', 'KAIN-001')->firstOrFail();
-        $kainWarehouse = Warehouse::where('code', 'KAIN')->firstOrFail();
-        $stock = InventoryStock::where('warehouse_id', $kainWarehouse->id)
-            ->where('item_id', $kain->id)
-            ->firstOrFail();
-
-        $this->actingAs($admin)->post('/spk', [
-            'model_name' => 'Kemeja Override Test',
-            'tailor_employee_id' => $employee->id,
-            'issued_date' => now()->toDateString(),
-            'items' => [[
-                'item_id' => $kemeja->id,
-                'size' => 'M',
-                'target_pcs' => 5,
-            ]],
-        ])->assertRedirect();
-
-        $spk = SpkProduction::firstOrFail();
-        $this->actingAs($admin)->post(route('spk.release', $spk))->assertRedirect();
-
-        $qty = (float) $stock->qty + 5;
-
-        $this->actingAs($admin)->post(route('spk.material', $spk), [
-            'item_id' => $kain->id,
-            'warehouse_id' => $kainWarehouse->id,
-            'qty' => $qty,
-            'override_stock' => true,
-            'override_reason' => 'Fisik sudah diterima, GR belum diinput.',
-        ])->assertRedirect();
-
-        $this->assertSame(-5.0, (float) $stock->fresh()->qty);
-        $this->assertDatabaseHas('audit_trail_logs', [
-            'action' => 'STOCK_OVERRIDE',
-            'module' => 'SPK',
-            'record_id' => (string) $spk->id,
-        ]);
     }
 
     public function test_machine_profile_can_be_saved_and_used(): void
@@ -248,7 +141,7 @@ class MvpHardeningTest extends TestCase
                 ->where('transfers.0.to_warehouse', $to->name));
     }
 
-    public function test_split_inventory_and_purchasing_pages_render(): void
+    public function test_inventory_and_unified_purchasing_pages_render(): void
     {
         $admin = User::where('username', 'admin_konveksi')->firstOrFail();
 
@@ -260,12 +153,18 @@ class MvpHardeningTest extends TestCase
                 ->has('ledger'));
 
         $this->actingAs($admin)
-            ->get(route('purchasing.receipts'))
+            ->get(route('purchasing.index'))
             ->assertOk()
             ->assertInertia(fn (AssertableInertia $page) => $page
-                ->component('Purchasing/Receipts')
+                ->component('Purchasing/Index')
                 ->has('orders')
-                ->has('receipts'));
+                ->has('items')
+                ->has('warehouses')
+                ->where('canReceive', true));
+
+        $this->actingAs($admin)
+            ->get(route('purchasing.receipts'))
+            ->assertRedirect(route('purchasing.index'));
     }
 
     public function test_opname_row_with_difference_requires_reason(): void

@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Models\Warehouse;
 use Database\Seeders\InitialSetupSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Inertia\Testing\AssertableInertia;
 use Tests\TestCase;
 
 class SecurityAndPayrollTest extends TestCase
@@ -39,6 +40,60 @@ class SecurityAndPayrollTest extends TestCase
 
         $this->actingAs($direksi)->get('/payroll')->assertOk();
         $this->actingAs($direksi)->get(route('payroll.show', $payroll))->assertOk();
+    }
+
+    public function test_payroll_url_uses_unpredictable_public_token(): void
+    {
+        $admin = User::where('username', 'admin_konveksi')->firstOrFail();
+
+        $this->actingAs($admin)->post('/payroll/generate', [
+            'period_start' => now()->startOfMonth()->toDateString(),
+            'period_end' => now()->endOfMonth()->toDateString(),
+        ]);
+
+        $payroll = Payroll::firstOrFail();
+
+        $this->assertNotEmpty($payroll->public_token);
+        $this->assertNotSame((string) $payroll->id, $payroll->public_token);
+        $this->assertStringContainsString(
+            '/payroll/'.$payroll->public_token,
+            route('payroll.show', $payroll)
+        );
+        $this->actingAs($admin)
+            ->get('/payroll/'.$payroll->id)
+            ->assertNotFound();
+        $this->actingAs($admin)
+            ->get('/payroll/'.$payroll->public_token)
+            ->assertOk();
+    }
+
+    public function test_payroll_detail_exposes_salary_breakdown_context(): void
+    {
+        $admin = User::where('username', 'admin_konveksi')->firstOrFail();
+
+        $this->actingAs($admin)->post('/payroll/generate', [
+            'period_start' => now()->startOfMonth()->toDateString(),
+            'period_end' => now()->endOfMonth()->toDateString(),
+        ]);
+
+        $payroll = Payroll::firstOrFail();
+
+        $this->actingAs($admin)
+            ->get(route('payroll.show', $payroll))
+            ->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->component('Payroll/Show')
+                ->has('payroll.rates.attendance_allowance_daily')
+                ->has('payroll.rates.overtime_rate_per_hour')
+                ->has('payroll.rates.penalty_rupiah_per_point')
+                ->has('payroll.items.0.employment_status')
+                ->has('payroll.items.0.pay_scheme')
+                ->has('payroll.items.0.overtime_hours')
+                ->has('payroll.items.0.absence_days_effective')
+                ->has('payroll.items.0.total_penalty_points')
+                ->has('payroll.items.0.attendance.hadir_days')
+                ->has('payroll.items.0.attendance.alpa_days')
+                ->has('payroll.items.0.attendance.penalties'));
     }
 
     public function test_direksi_approval_requires_password_confirmation(): void
@@ -89,10 +144,11 @@ class SecurityAndPayrollTest extends TestCase
         $this->assertSame('APPROVED', $payroll->fresh()->status);
     }
 
-    public function test_gudang_cannot_create_spk(): void
+    public function test_spk_routes_are_disabled(): void
     {
         $gudang = User::where('username', 'gudang')->firstOrFail();
 
+        $this->actingAs($gudang)->get('/spk')->assertNotFound();
         $this->actingAs($gudang)->post('/spk', [
             'model_name' => 'Tanpa Izin',
             'issued_date' => now()->toDateString(),
@@ -101,7 +157,7 @@ class SecurityAndPayrollTest extends TestCase
                 'size' => 'M',
                 'target_pcs' => 1,
             ]],
-        ])->assertForbidden();
+        ])->assertNotFound();
     }
 
     public function test_gudang_can_open_payroll_or_employees(): void

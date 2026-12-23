@@ -2,9 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Models\InventoryItem;
 use App\Models\ItemCategory;
-use App\Models\ItemUnit;
 use App\Models\User;
 use App\Models\Vendor;
 use App\Models\Warehouse;
@@ -48,34 +46,6 @@ class MasterCrudTest extends TestCase
             ]
         )->assertRedirect();
         $this->assertSame('Gudang Jadi Baru', $warehouse->fresh()->name);
-    }
-
-    public function test_unit_can_be_updated_and_deleted(): void
-    {
-        $admin = User::where('username', 'admin_konveksi')->firstOrFail();
-        $item = InventoryItem::where('sku', 'KAIN-001')->firstOrFail();
-        $unit = ItemUnit::where('item_id', $item->id)->firstOrFail();
-
-        $this->actingAs($admin)->put(
-            route('inventory.items.units.update', [
-                'item' => $item->id,
-                'unit' => $unit->id,
-            ]),
-            [
-                'unit_name' => 'ROLL-UJI',
-                'conversion_ratio' => 25,
-                'is_purchase_unit' => true,
-            ]
-        )->assertRedirect();
-        $this->assertSame('ROLL-UJI', $unit->fresh()->unit_name);
-
-        $this->actingAs($admin)->delete(
-            route('inventory.items.units.destroy', [
-                'item' => $item->id,
-                'unit' => $unit->id,
-            ])
-        )->assertRedirect();
-        $this->assertNull($unit->fresh());
     }
 
     public function test_vendor_can_be_edited_from_partner_page(): void
