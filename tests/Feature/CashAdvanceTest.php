@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\AuditTrailLog;
 use App\Models\CashAdvance;
 use App\Models\CashAdvanceMutation;
 use App\Models\Employee;
@@ -90,6 +91,29 @@ class CashAdvanceTest extends TestCase
 
         $this->assertSame(400000.0, (float) $advance->fresh()->principal_amount);
         $this->assertSame(3, CashAdvanceMutation::where('cash_advance_id', $advance->id)->count());
+    }
+
+    public function test_payment_audit_log_uses_record_key_not_model_json(): void
+    {
+        $advance = $this->createAdvance();
+        $admin = $this->admin();
+
+        $this->actingAs($admin)
+            ->post(route('cash-advances.payments.store', $advance), [
+                'amount' => 100000,
+                'payment_channel' => 'CASH',
+                'occurred_at' => '2026-12-16',
+                'note' => 'Audit record key',
+            ])
+            ->assertRedirect();
+
+        $log = AuditTrailLog::where('action', 'POST')
+            ->where('module', 'CASH-ADVANCES')
+            ->latest('id')
+            ->firstOrFail();
+
+        $this->assertSame((string) $advance->id, $log->record_id);
+        $this->assertStringNotContainsString('{', $log->record_id);
     }
 
     public function test_manual_payment_can_be_partial_then_settled(): void

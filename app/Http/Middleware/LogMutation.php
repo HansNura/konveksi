@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
 use Symfony\Component\HttpFoundation\Response;
+use Throwable;
 
 class LogMutation
 {
@@ -28,21 +29,31 @@ class LogMutation
             })
             ->all();
 
-        $model = collect($request->route()?->parameters() ?? [])
-            ->first(fn ($value) => $value instanceof Model);
+        $parameters = collect($request->route()?->parameters() ?? []);
+        $model = $parameters->first(fn ($value) => $value instanceof Model);
+        $record = $parameters->last();
+        $recordId = match (true) {
+            $record instanceof Model => (string) $record->getRouteKey(),
+            is_scalar($record) => (string) $record,
+            default => '',
+        };
 
-        AuditTrailLog::create([
-            'user_id' => $request->user()->id,
-            'action' => $request->method(),
-            'module' => strtoupper((string) str($request->path())->before('/')),
-            'record_id' => (string) ($request->route()?->parameters() ? collect($request->route()->parameters())->last() : ''),
-            'old_values' => $model
-                ? Arr::except($model->getOriginal(), ['password', 'remember_token'])
-                : null,
-            'new_values' => $payload,
-            'ip_address' => $request->ip(),
-            'user_agent' => substr((string) $request->userAgent(), 0, 500),
-        ]);
+        try {
+            AuditTrailLog::create([
+                'user_id' => $request->user()->id,
+                'action' => $request->method(),
+                'module' => mb_substr(strtoupper((string) str($request->path())->before('/')), 0, 50),
+                'record_id' => mb_substr($recordId, 0, 100),
+                'old_values' => $model
+                    ? Arr::except($model->getOriginal(), ['password', 'remember_token'])
+                    : null,
+                'new_values' => $payload,
+                'ip_address' => $request->ip(),
+                'user_agent' => substr((string) $request->userAgent(), 0, 500),
+            ]);
+        } catch (Throwable $exception) {
+            report($exception);
+        }
 
         return $response;
     }
