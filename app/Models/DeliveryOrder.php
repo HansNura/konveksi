@@ -18,6 +18,11 @@ class DeliveryOrder extends Model
         return $this->belongsTo(Warehouse::class, 'warehouse_id');
     }
 
+    public function creator()
+    {
+        return $this->belongsTo(User::class, 'created_by');
+    }
+
     public function items()
     {
         return $this->hasMany(DeliveryOrderItem::class, 'delivery_order_id');
