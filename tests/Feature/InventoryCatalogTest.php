@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\InventoryItem;
+use App\Models\InventoryLedger;
 use App\Models\ItemCategory;
 use App\Models\ItemMaterial;
 use App\Models\User;
@@ -208,6 +209,20 @@ class InventoryCatalogTest extends TestCase
         $this->assertNull($item->sku);
         $this->assertSame(0.0, (float) $item->last_purchase_price);
         $this->assertNull($item->sale_price);
+
+        $this->actingAs($admin)
+            ->post(route('inventory.items.store'), [
+                'name' => 'Kain Tanpa SKU Bersaldo',
+                'category_id' => $category->id,
+                'base_unit' => 'METER',
+                'initial_qty' => 10,
+                'warehouse_id' => $warehouse->id,
+            ])
+            ->assertRedirect();
+
+        $withStock = InventoryItem::where('name', 'Kain Tanpa SKU Bersaldo')->firstOrFail();
+        $ledger = InventoryLedger::where('item_id', $withStock->id)->firstOrFail();
+        $this->assertSame('ITEM-'.$withStock->id, $ledger->reference_number);
 
         $this->actingAs($admin)
             ->post(route('inventory.items.variants.store', $item), [

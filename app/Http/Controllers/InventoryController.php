@@ -1045,7 +1045,7 @@ class InventoryController extends Controller
                     'transaction_type' => 'INITIAL_BALANCE',
                     'reference_type' => 'inventory_items',
                     'reference_id' => $item->id,
-                    'reference_number' => $item->sku,
+                    'reference_number' => $item->sku ?: 'ITEM-'.$item->id,
                     'qty_in' => $qty,
                     'qty_out' => 0,
                     'balance_after' => $qty,
@@ -1080,12 +1080,21 @@ class InventoryController extends Controller
     {
         $hasStock = $item->stocks()->where('qty', '>', 0)->exists();
         $hasLedger = InventoryLedger::where('item_id', $item->id)->exists();
+        $hasVariants = $item->variants()->exists();
+        $hasLots = $item->lots()->exists();
+        $usedAsMaterial = ItemMaterial::where('material_item_id', $item->id)->exists();
 
-        if ($hasStock || $hasLedger) {
-            return back()->withErrors(['item' => 'Barang sudah memiliki stok/ledger; nonaktifkan saja.']);
+        if ($hasStock || $hasLedger || $hasVariants || $hasLots || $usedAsMaterial) {
+            return back()->withErrors([
+                'item' => 'Barang masih memiliki stok, ledger, varian, lot, atau dipakai di BOM; nonaktifkan saja.',
+            ]);
         }
 
-        $item->delete();
+        DB::transaction(function () use ($item) {
+            $item->stocks()->delete();
+            $item->materials()->delete();
+            $item->delete();
+        });
 
         return back()->with('success', 'Barang dihapus.');
     }
