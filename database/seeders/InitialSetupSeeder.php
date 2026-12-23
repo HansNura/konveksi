@@ -145,11 +145,11 @@ class InitialSetupSeeder extends Seeder
         $configs = [
             ['attendance_allowance_daily', 10000, 'MONEY', 'Tunjangan hadir per hari'],
             ['overtime_rate_per_hour', 10000, 'MONEY', 'Tarif lembur per jam (flat)'],
-            ['absence_divisor_days', 26, 'INT', 'Pembagi gaji pokok untuk absen'],
-            ['sick_days_per_penalty', 3, 'INT', 'Jumlah hari sakit dihitung 1 hari'],
+            ['absence_divisor_days', 26, 'INTEGER', 'Pembagi gaji pokok untuk absen'],
+            ['sick_days_per_penalty', 3, 'INTEGER', 'Jumlah hari sakit dihitung 1 hari'],
             ['penalty_rupiah_per_point', 10000, 'MONEY', 'Tarif denda per poin'],
             ['deduction_ceiling_percent', 50, 'PERCENT', 'Plafon potongan upah'],
-            ['rounding_step', 100, 'INT', 'Pembulatan rupiah'],
+            ['rounding_step', 100, 'INTEGER', 'Pembulatan rupiah'],
         ];
         foreach ($configs as [$key, $value, $type, $description]) {
             PayrollConfig::firstOrCreate(
@@ -185,11 +185,14 @@ class InitialSetupSeeder extends Seeder
         ]);
 
         $categories = collect([
-            ['KAI', 'Bahan Baku Kain'],
-            ['AKS', 'Aksesoris'],
-            ['JDI', 'Barang Jadi Kemeja'],
+            ['KAI', 'Bahan Baku Kain', 'BAHAN_BAKU'],
+            ['AKS', 'Aksesoris', 'BAHAN_BAKU'],
+            ['JDI', 'Barang Jadi Kemeja', 'BARANG_JADI'],
         ])->mapWithKeys(fn ($row) => [
-            $row[0] => ItemCategory::firstOrCreate(['code' => $row[0]], ['name' => $row[1]]),
+            $row[0] => ItemCategory::firstOrCreate(
+                ['code' => $row[0]],
+                ['name' => $row[1], 'group_type' => $row[2]]
+            ),
         ]);
 
         $items = [

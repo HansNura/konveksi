@@ -13,6 +13,9 @@ class DatabaseSeeder extends Seeder
             DemoAttendanceSeeder::class,
             DemoOperationsSeeder::class,
             WildShellDemoSeeder::class,
+            InventoryDummySeeder::class,
+            PurchaseOrderDummySeeder::class,
+            DeliveryDummySeeder::class,
         ]);
     }
 }
