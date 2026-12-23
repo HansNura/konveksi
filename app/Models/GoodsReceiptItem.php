@@ -19,4 +19,9 @@ class GoodsReceiptItem extends Model
     {
         return $this->belongsTo(InventoryItem::class, 'item_id');
     }
+
+    public function lot()
+    {
+        return $this->hasOne(ItemLot::class, 'goods_receipt_item_id');
+    }
 }

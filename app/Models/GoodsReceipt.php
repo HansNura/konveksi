@@ -20,6 +20,11 @@ class GoodsReceipt extends Model
         return $this->belongsTo(Warehouse::class, 'warehouse_id');
     }
 
+    public function receivedBy()
+    {
+        return $this->belongsTo(User::class, 'received_by');
+    }
+
     public function items()
     {
         return $this->hasMany(GoodsReceiptItem::class, 'goods_receipt_id');
