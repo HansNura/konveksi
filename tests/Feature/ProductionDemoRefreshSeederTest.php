@@ -141,6 +141,22 @@ class ProductionDemoRefreshSeederTest extends TestCase
                 ->assertInertia(fn (Assert $page) => $page->component('Dashboard'));
         }
 
+        $this->assertSame('BAHAN_BAKU', DB::table('item_categories')->where('code', 'KAI')->value('group_type'));
+        $this->assertSame('BAHAN_BAKU', DB::table('item_categories')->where('code', 'AKS')->value('group_type'));
+        $this->assertSame('BARANG_JADI', DB::table('item_categories')->where('code', 'JDI')->value('group_type'));
+
+        $this->actingAs(User::where('username', 'admin_konveksi')->firstOrFail())
+            ->get(route('delivery.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Delivery/Index')
+                ->where('items', function ($items) {
+                    $items = collect($items);
+
+                    return $items->count() >= 40
+                        && $items->contains(fn (array $item) => collect($item['stocks'])->sum('qty') > 0);
+                }));
+
         $snapshot = [
             'employees' => DB::table('employees')->count(),
             'inventory_items' => DB::table('inventory_items')->count(),

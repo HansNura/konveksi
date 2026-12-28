@@ -9,6 +9,7 @@ use App\Models\Division;
 use App\Models\DivisionAllowanceRate;
 use App\Models\Employee;
 use App\Models\EmployeeSalaryHistory;
+use App\Models\ItemCategory;
 use App\Models\JobRole;
 use App\Models\Payroll;
 use App\Models\PayrollConfig;
@@ -145,6 +146,17 @@ class ProductionDemoRefreshSeeder extends Seeder
 
     private function seedReferenceMaster(User $admin): void
     {
+        foreach ([
+            ['KAI', 'Bahan Baku Kain Outdoor', 'BAHAN_BAKU'],
+            ['AKS', 'Aksesoris & Trim', 'BAHAN_BAKU'],
+            ['JDI', 'Barang Jadi WildShell', 'BARANG_JADI'],
+        ] as [$code, $name, $groupType]) {
+            ItemCategory::updateOrCreate(
+                ['code' => $code],
+                ['name' => $name, 'group_type' => $groupType]
+            );
+        }
+
         $divisions = collect([
             ['LANE', 'Lane'],
             ['CUTTING', 'Cutting'],
