@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Models\Warehouse;
 use Database\Seeders\InitialSetupSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Tests\TestCase;
 
 class KonveksiCoreTest extends TestCase
@@ -18,7 +19,14 @@ class KonveksiCoreTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        Carbon::setTestNow('2026-12-15 10:00:00');
         $this->seed(InitialSetupSeeder::class);
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+        parent::tearDown();
     }
 
     public function test_admin_can_login_with_username(): void
